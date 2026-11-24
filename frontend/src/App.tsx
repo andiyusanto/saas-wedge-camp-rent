@@ -548,16 +548,9 @@ function App() {
             <span>
               Akun demo bisa dilihat & di-reset siapa saja — jangan isi data pelanggan asli.
             </span>
-            <button
-              type="button"
-              onClick={async () => {
-                await supabase?.auth.signOut();
-                window.location.href = '/?daftar=1';
-              }}
-              className="underline font-bold"
-            >
+            <a href="https://sewalog.com" target="_blank" rel="noopener noreferrer" className="underline font-bold">
               Daftar gratis untuk akun sendiri →
-            </button>
+            </a>
           </p>
         ) : (
           <SubscriptionBanner subscription={subscription} isOwner={role === 'owner'} businessName={business.name} />
