@@ -398,21 +398,20 @@ function ItemFormModal({
                             : 'Isi "Sewa /Hari" di atas dulu dengan harga paket, baru isi tarif lewat paket kalau ingin ada denda otomatis.'}
                         </p>
                       ) : (
-                        // Koreksi koordinator (lanjutan) poin 2 -- paket
-                        // >5 hari tidak bisa direpresentasikan tepat oleh
-                        // tarif bertingkat ini (cuma ada 5 kolom eksplisit
-                        // + satu tarif "hari ke-6 dst" yang berlaku rata
-                        // untuk SEMUA hari setelahnya) -- memaksa N ke 5
-                        // akan diam-diam membuat hari ke-6/7 yang
-                        // SEHARUSNYA masih termasuk paket ikut dikenai
-                        // tarif lewat paket. Tidak ada tombol "Isi 50%"
-                        // di sini -- arahkan ke pengisian manual/kontak.
+                        // Koreksi koordinator (lanjutan, kedua) -- "isi
+                        // kolom Hari ke-2 s/d Hari ke-6 dst manual" JUGA
+                        // salah: kolom "Hari ke-6 dst" itu SATU tarif
+                        // rata untuk SEMUA hari setelah hari ke-5, jadi
+                        // mengisinya supaya hari ke-6/7 ikut paket (Rp0)
+                        // otomatis membuat hari ke-8 dst (yang SEHARUSNYA
+                        // sudah lewat paket, kena tarif) ikut jadi Rp0
+                        // juga -- TIDAK ADA kombinasi isian yang benar
+                        // untuk paket >5 hari dengan tarif bertingkat ini.
+                        // Tidak diarahkan ke isian apa pun -- cukup ke
+                        // Proses Pengembalian (manual, per transaksi).
                         <p className="text-[11px] text-[#A65C2A] font-semibold">
-                          Terdeteksi harga paket {packageDetection.days} hari, tapi tarif otomatis di sini cuma
-                          mendukung sampai 5 hari eksplisit — hari ke-6 dst akan ikut tarif lewat paket yang sama,
-                          yang bisa salah untuk paket lebih dari 5 hari. Isi kolom Hari ke-2 sampai Hari ke-6 dst di
-                          bawah secara manual sesuai kebutuhan (tombol Paket tidak mendukung N&gt;5), atau hubungi
-                          kami kalau perlu bantuan.
+                          Paket lebih dari 5 hari belum bisa punya denda otomatis tanpa mengubah harga paketnya. Isi
+                          denda manual saat Proses Pengembalian.
                         </p>
                       )
                     ) : (
