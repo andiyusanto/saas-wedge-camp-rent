@@ -153,6 +153,79 @@ function clearInviteCode() {
   }
 }
 
+// Satu jalur logout dipakai di SEMUA tombol Keluar (brief layar pilihan
+// demo→daftar, 25 Nov 2026, koreksi koordinator poin 2) -- sebelumnya
+// `clearAllBookingDraftsOnLogout(); supabase?.auth.signOut();` diulang
+// inline di 2 tempat (AdminOnlyView, Navbar utama); DemoDaftarChoiceScreen
+// jadi pemakai ketiga, jadi diekstrak supaya ketiganya SELALU membersihkan
+// draf yang sama sebelum signOut, tidak ada jalur logout yang lupa.
+//
+// `isDemo` -- koreksi koordinator poin 2: `signOut()` TANPA argumen di
+// supabase-js v2 memakai scope 'global' (mencabut refresh token SEMUA
+// sesi akun itu, bukan cuma tab ini). Akun demo dipakai BERSAMA banyak
+// pengunjung sekaligus (satu login dibagi di landing/sewalog.com) --
+// satu pengunjung yang keluar lewat layar ini TIDAK BOLEH ikut mencabut
+// sesi pengunjung demo lain di perangkat/tab lain. Untuk akun demo,
+// `scope: 'local'` (cuma hapus sesi LOKAL tab/perangkat ini, token akun
+// demo lain tetap valid). Akun ASLI (bukan demo) TETAP scope default
+// (global) -- perilaku Keluar yang sudah ada untuk akun sungguhan TIDAK
+// diubah sama sekali oleh brief ini.
+function performLogout(isDemo: boolean) {
+  clearAllBookingDraftsOnLogout();
+  if (!supabase) return Promise.resolve({ error: null });
+  return supabase.auth.signOut(isDemo ? { scope: 'local' } : undefined);
+}
+
+// Layar pilihan demo->daftar (brief 25 Nov 2026) -- ditampilkan kalau
+// `?daftar=1` dibuka SELAGI sesi aktif adalah akun demo (lihat App(),
+// kondisi `forceDaftar && isDemoAccount`). Alasan perlu layar ANTARA
+// (bukan langsung signOut otomatis): sesi Supabase di localStorage
+// dipakai BERSAMA semua tab origin yang sama -- signOut otomatis di
+// tab ini akan ikut melogout tab demo lain yang sedang dipakai orang
+// (mis. pengunjung sewalog.com yang sedang lihat-lihat demo di tab lain
+// sebelum memutuskan daftar), tanpa sempat diberi tahu/dipilih sendiri.
+function DemoDaftarChoiceScreen({
+  loggingOut,
+  error,
+  onLeave,
+  onStay,
+}: {
+  loggingOut: boolean;
+  error: string | null;
+  onLeave: () => void;
+  onStay: () => void;
+}) {
+  return (
+    <main className="min-h-screen flex items-center justify-center p-4 bg-[#F1EEE2]">
+      <div className="w-full max-w-sm bg-[#FBFAF4] rounded-2xl border border-[#DBD5C1] shadow-sm p-6 space-y-4">
+        <h2 className="text-lg font-bold text-[#26302B] text-center">Kamu sedang masuk ke akun demo.</h2>
+        <p className="text-xs text-[#6E6853] text-center">
+          Untuk daftar akun sendiri, keluar dulu dari akun demo ini. Tab lain yang membuka demo akan ikut keluar.
+        </p>
+        {error && <p className="text-xs font-semibold text-[#A8412E] text-center">{error}</p>}
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            disabled={loggingOut}
+            onClick={onLeave}
+            className="w-full px-4 py-2.5 rounded-xl bg-[#2B4739] hover:bg-[#1E3429] text-white font-bold text-sm shadow-sm transition active:scale-95 disabled:opacity-60"
+          >
+            {loggingOut ? 'Keluar dari demo...' : 'Keluar dari demo & daftar akun sendiri'}
+          </button>
+          <button
+            type="button"
+            disabled={loggingOut}
+            onClick={onStay}
+            className="w-full px-4 py-2.5 rounded-xl border border-[#DBD5C1] hover:bg-[#F1EEE2] text-[#26302B] font-semibold text-sm transition disabled:opacity-60"
+          >
+            Kembali ke demo
+          </button>
+        </div>
+      </div>
+    </main>
+  );
+}
+
 // Bug nyata ditemukan Andi 3 Nov 2026: akun admin (app_admins, migration
 // 044) yang SENGAJA tidak punya business (mis. sewalogdotcomcorp@gmail.com,
 // akun admin murni buat pakai Alat Admin, bukan vendor) jatuh ke
@@ -370,6 +443,16 @@ function App() {
   // menjawab konfirmasi ("Gabung"/"Bukan saya") — beda dari inviteCode
   // yang disimpan lintas-reload, flag ini sengaja TIDAK persisten.
   const [inviteDismissed, setInviteDismissed] = useState(false);
+  // Layar pilihan demo->daftar (brief 25 Nov 2026) — dilempar ke `false`
+  // begitu "Kembali ke demo" ditekan, supaya layar ini tidak muncul lagi
+  // di tab ini walau `daftar` masih ada di URL (ditangani juga lewat
+  // replaceState di onStay, dua lapis sama pola inviteDismissed di atas).
+  // HARUS dideklarasikan di sini (bersama hook lain, sebelum early return
+  // apa pun) — ditaruh setelah early return akan melanggar urutan hooks
+  // React begitu session berubah (login/logout), lihat review koordinator.
+  const [demoChoiceDismissed, setDemoChoiceDismissed] = useState(false);
+  const [loggingOutOfDemo, setLoggingOutOfDemo] = useState(false);
+  const [demoLogoutError, setDemoLogoutError] = useState<string | null>(null);
 
   if (authLoading) return null;
 
@@ -380,6 +463,46 @@ function App() {
   if (isPasswordRecovery) return <ResetPasswordScreen onDone={clearPasswordRecovery} />;
 
   if (!session) return <AuthScreen inviteCode={inviteCode} forceDaftar={forceDaftar} signupSource={signupSource} />;
+
+  // Layar pilihan demo->daftar (brief 25 Nov 2026) — `?daftar=1` dibuka
+  // SELAGI sesi aktif adalah akun demo. Akun ASLI (bukan demo) yang
+  // membuka `?daftar=1` sengaja TIDAK pernah kena kondisi ini (`isDemoAccount`
+  // false) — lanjut ke app seperti sekarang, tanpa logout/layar tambahan,
+  // persis perilaku sebelum brief ini (diverifikasi Playwright).
+  if (forceDaftar && isDemoAccount && !demoChoiceDismissed) {
+    return (
+      <DemoDaftarChoiceScreen
+        loggingOut={loggingOutOfDemo}
+        error={demoLogoutError}
+        onLeave={async () => {
+          setLoggingOutOfDemo(true);
+          setDemoLogoutError(null);
+          try {
+            const { error } = await performLogout(true);
+            // Koreksi koordinator poin 1: pada SUKSES, sesi jadi null lewat
+            // onAuthStateChange (useAuth.ts) -- App() merender ulang ke
+            // `!session` -> AuthScreen, layar ini ikut unmount, jadi reset
+            // loggingOut di bawah (finally) tidak kelihatan lagi di sini.
+            // Tapi state App() TETAP harus direset supaya kalau tab ini
+            // nanti login demo lagi (forceDaftar masih true dari mount awal)
+            // dan layar ini muncul kembali, kedua tombol TIDAK terkunci dari
+            // sisa status percobaan sebelumnya.
+            if (error) setDemoLogoutError('Gagal keluar dari demo. Coba lagi.');
+          } catch {
+            setDemoLogoutError('Gagal keluar dari demo. Coba lagi.');
+          } finally {
+            setLoggingOutOfDemo(false);
+          }
+        }}
+        onStay={() => {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('daftar');
+          window.history.replaceState({}, '', url.toString());
+          setDemoChoiceDismissed(true);
+        }}
+      />
+    );
+  }
 
   // Review -c1: konfirmasi undangan WAJIB tampil begini pun akun ini
   // SUDAH punya business sendiri — device bisa dipakai gantian (lihat
@@ -453,7 +576,7 @@ function App() {
     // selesai (race dua loading independen, lihat useIsAppAdmin.ts).
     if (isAppAdminLoading) return null;
     if (isAppAdmin) {
-      return <AdminOnlyView session={session} onLogout={() => { clearAllBookingDraftsOnLogout(); supabase?.auth.signOut(); }} />;
+      return <AdminOnlyView session={session} onLogout={() => performLogout(isDemoAccountEmail(session.user.email))} />;
     }
     return (
       <OnboardingScreen
@@ -529,7 +652,7 @@ function App() {
         onOpenNewBooking={() => openNewBooking()}
         businessName={business.name}
         role={role}
-        onLogout={() => { clearAllBookingDraftsOnLogout(); supabase?.auth.signOut(); }}
+        onLogout={() => performLogout(isDemoAccount)}
         pendingRequestCount={pendingRequestCount}
         draftCount={draftCount}
         onOpenDrafts={() => setIsDraftListOpen(true)}
