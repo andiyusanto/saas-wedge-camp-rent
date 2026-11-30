@@ -15,6 +15,7 @@ import { AdvancedSettingsSection } from './AdvancedSettingsSection';
 import { deriveSchemeOption, labelForOption, type RentalSchemeSettings } from '../utils/rentalScheme';
 import { MoneyInput } from './MoneyInput';
 import { numberToCanonicalDigits } from '../utils/money';
+import { buildDueAtExampleSentence } from '../utils/lateFeeExample';
 
 export function BusinessInfoSection({
   session,
@@ -390,6 +391,13 @@ export function BusinessInfoSection({
           <p className="text-[11px] text-[#6E6853]">
             Jam tetap berlaku untuk transaksi BARU yang dicatat setelah disimpan — transaksi yang sudah ada tidak
             ikut berubah. Toleransi telat di atas tetap berlaku di atas batas ini.
+          </p>
+          {/* Bagian D (brief lanjutan, Tahap 2, 30 Nov 2026) -- satu
+              kalimat contoh LIVE dari nilai FORM saat ini (belum
+              Simpan), memakai tanggal/jam contoh TETAP (bukan waktu
+              sungguhan/zona browser) supaya deterministik. */}
+          <p className="text-[11px] font-semibold text-[#2B4739] bg-[#E8EFEA] p-2 rounded-lg border border-[#2B4739]/20">
+            {buildDueAtExampleSentence(Math.max(0, Number(toleranceHours) || 0), timezone, returnDeadlineTime || null, returnDeadlineNextDay)}
           </p>
         </div>
 
