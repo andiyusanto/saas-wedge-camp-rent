@@ -6,7 +6,14 @@ import { useItems } from '../hooks/useItems';
 import type { Item, ItemInput } from '../hooks/useItems';
 import { useTeam } from '../hooks/useTeam';
 import { apiFetch } from '../lib/api';
-import { formatDateIndo, formatIDR, computeItemRentalPrice, computePackageTierRates } from '../utils/formatters';
+import {
+  formatDateIndo,
+  formatIDR,
+  computeItemRentalPrice,
+  computePackageTierRates,
+  detectPackageDaysFromTiers,
+  tierAfterPackageDays,
+} from '../utils/formatters';
 import { resizeImageToDataUrl } from '../utils/imageResize';
 import { matchesSearchQuery } from '../utils/search';
 import { ScrollableRow } from './ScrollableRow';
@@ -66,6 +73,8 @@ function ItemFormModal({
   variantOptions,
   sizeOptions,
   colorOptions,
+  lateFeeMode,
+  minRentalDays,
   onSave,
   onClose,
 }: {
@@ -76,6 +85,8 @@ function ItemFormModal({
   variantOptions: string[];
   sizeOptions: string[];
   colorOptions: string[];
+  lateFeeMode: 'bertahap_12jam' | 'per_hari_24jam' | 'per_jam' | 'tanpa_denda';
+  minRentalDays: number | null;
   onSave: (input: ItemInput) => Promise<{ error: string | null }>;
   onClose: () => void;
 }) {
@@ -148,17 +159,26 @@ function ItemFormModal({
   }
 
   const resolvedTiers = resolveTiers();
-  const previewTotal = computeItemRentalPrice(
-    {
-      price_per_day: Number(form.price_per_day) || 0,
-      day2_rate: resolvedTiers.day2_rate,
-      day3_rate: resolvedTiers.day3_rate,
-      day4_rate: resolvedTiers.day4_rate,
-      day5_rate: resolvedTiers.day5_rate,
-      extra_day_rate: resolvedTiers.extra_day_rate,
-    },
-    3,
-  );
+  const fullResolvedTiers = {
+    price_per_day: Number(form.price_per_day) || 0,
+    day2_rate: resolvedTiers.day2_rate,
+    day3_rate: resolvedTiers.day3_rate,
+    day4_rate: resolvedTiers.day4_rate,
+    day5_rate: resolvedTiers.day5_rate,
+    extra_day_rate: resolvedTiers.extra_day_rate,
+  };
+  const previewTotal = computeItemRentalPrice(fullResolvedTiers, 3);
+
+  // Denda Rp0 (brief 30 Nov 2026, Bagian B -- koreksi koordinator poin
+  // 1) -- MURNI dari tarif HASIL (fullResolvedTiers), BUKAN dari
+  // templateOverRate (yang selalu kosong saat form baru dibuka,
+  // menyebabkan peringatan salah muncul di SETIAP alat termasuk yang
+  // flat/bertingkat normal). Dihormati mode tanpa_denda/per_jam --
+  // denda tidak relevan sama sekali di kedua mode itu.
+  const detectedPackageDays = detectPackageDaysFromTiers(fullResolvedTiers, minRentalDays);
+  const tierAfterPackage = detectedPackageDays !== null ? tierAfterPackageDays(fullResolvedTiers, detectedPackageDays) : null;
+  const showZeroDendaWarning =
+    detectedPackageDays !== null && tierAfterPackage === 0 && lateFeeMode !== 'tanpa_denda' && lateFeeMode !== 'per_jam';
 
   async function handleUploadImage(file: File) {
     setUploadingImage(true);
@@ -339,8 +359,10 @@ function ItemFormModal({
                   "Sewa /Hari" di atas saja, biarkan semua ini kosong.
                 </p>
                 <label className="block text-[11px] text-[#6E6853]">
-                  Tarif lewat paket (Rp/hari, opsional) — selain dipakai kalau pelanggan sewa lebih lama dari paket,
-                  angka ini JUGA jadi dasar hitung denda telat. Dikosongkan/Rp0 berarti denda telat alat ini jadi Rp0.
+                  Tarif lewat paket (Rp/hari, opsional) — dipakai kalau pelanggan sewa lebih lama dari paket. Kalau
+                  diisi lewat tombol "Paket N hari" di bawah, angka ini JUGA jadi tarif hari setelah paket untuk
+                  hitung denda telat — kosong/Rp0 di situ berarti denda telat alat ini jadi Rp0 (lihat peringatan di
+                  bawah kalau itu terjadi).
                   <MoneyInput
                     value={templateOverRate}
                     onChange={setTemplateOverRate}
@@ -348,21 +370,44 @@ function ItemFormModal({
                     className="mt-1 w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base"
                   />
                 </label>
-                {/* Brief denda Rp0 (30 Nov 2026, Bagian B) -- peringatan NON-
-                    BLOCKING saat tarif lewat paket kosong/Rp0, sebelum Paket
-                    N hari ditekan (data lapangan: 31 alat Sewainaja ber-
-                    tarif lewat paket 0 -> denda Rp0 semua, karena teks lama
-                    menyarankan dikosongkan). Tetap boleh 0 -- tombol "Isi
-                    50%" cuma usulan cepat, bukan dipaksa. */}
-                {(templateOverRate.trim() === '' || Number(templateOverRate) === 0) && (
+                {/* Brief denda Rp0 (30 Nov 2026, Bagian B -- koreksi
+                    koordinator poin 1-3) -- diturunkan dari TARIF HASIL
+                    (fullResolvedTiers), BUKAN dari templateOverRate yang
+                    selalu kosong saat form dibuka (itu salah: muncul di
+                    SETIAP alat termasuk yang flat/bertingkat normal).
+                    Cuma tampil kalau pola harga paket SUNGGUHAN terdeteksi
+                    (day2=0) DAN tarif hari setelah paket itu juga 0, DAN
+                    mode denda bukan tanpa_denda/per_jam. */}
+                {showZeroDendaWarning && (
                   <div className="p-2.5 rounded-lg bg-[#FAF0EE] border border-[#A65C2A]/40 space-y-1.5">
                     <p className="text-[11px] text-[#A65C2A] font-semibold">
-                      Denda telat alat ini akan Rp0. Isi tarif lewat paket kalau ingin ada denda otomatis (mis. 50%
-                      harga paket = {formatIDR(roundToNearest500Local((Number(form.price_per_day) || 0) / 2))}).
+                      Denda telat alat ini akan Rp0 (terdeteksi harga paket {detectedPackageDays} hari, tarif hari
+                      ke-{(detectedPackageDays ?? 0) + 1} masih Rp0). Isi tarif lewat paket kalau ingin ada denda
+                      otomatis (mis. 50% harga paket = {formatIDR(roundToNearest500Local((Number(form.price_per_day) || 0) / 2))}).
                     </p>
                     <button
                       type="button"
-                      onClick={() => setTemplateOverRate(numberToCanonicalDigits(roundToNearest500Local((Number(form.price_per_day) || 0) / 2)))}
+                      onClick={() => {
+                        // Koreksi koordinator poin 2 -- langsung terapkan
+                        // ke TINGKAT HARGA (bukan cuma templateOverRate,
+                        // yang kalau cuma itu yang diisi, tingkat yang
+                        // sudah 0 tetap 0 -- alat tetap kena denda Rp0
+                        // walau vendor merasa sudah memperbaiki). Dipakai
+                        // ULANG computePackageTierRates persis N yang
+                        // terdeteksi -- rumus TIDAK berubah.
+                        const n = Math.min(5, Math.max(2, detectedPackageDays ?? 2)) as 2 | 3 | 4 | 5;
+                        const suggested = roundToNearest500Local((Number(form.price_per_day) || 0) / 2);
+                        const tiers = computePackageTierRates(suggested, n);
+                        setTierRaw((prev) => ({
+                          ...prev,
+                          day2: tiers.day2_rate,
+                          day3: tiers.day3_rate,
+                          day4: tiers.day4_rate,
+                          day5: tiers.day5_rate,
+                          extra: tiers.extra_day_rate,
+                        }));
+                        setTemplateOverRate(numberToCanonicalDigits(suggested));
+                      }}
                       className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white border border-[#A65C2A]/40 text-[#A65C2A] hover:bg-[#FAF0EE]"
                     >
                       Isi 50%
@@ -643,6 +688,8 @@ export function ItemsScreen({
   session,
   role,
   writable = true,
+  lateFeeMode,
+  minRentalDays,
 }: {
   businessId: string;
   session: Session;
@@ -650,6 +697,13 @@ export function ItemsScreen({
   // Rencana langganan — default true supaya pemanggil lama (kalau ada)
   // tidak pecah; App.tsx selalu mengirim nilai sungguhan dari useSubscription.
   writable?: boolean;
+  // Brief denda Rp0 Bagian B (30 Nov 2026, koreksi koordinator poin 1) --
+  // dibutuhkan ItemFormModal untuk peringatan "Denda telat alat ini akan
+  // Rp0": harus dihormati mode tanpa_denda/per_jam (denda tidak relevan
+  // sama sekali), dan min_rental_days TERSIMPAN membantu mendeteksi
+  // panjang paket (N) lebih presisi daripada menghitung 0 beruntun saja.
+  lateFeeMode: 'bertahap_12jam' | 'per_hari_24jam' | 'per_jam' | 'tanpa_denda';
+  minRentalDays: number | null;
 }) {
   const { items, inactiveItems, loading, addItem, updateItem, setItemActive, refresh } = useItems(businessId);
   const { members } = useTeam(session, businessId);
@@ -851,6 +905,8 @@ export function ItemsScreen({
           variantOptions={variantOptions}
           sizeOptions={sizeOptions}
           colorOptions={colorOptions}
+          lateFeeMode={lateFeeMode}
+          minRentalDays={minRentalDays}
           onSave={(input) => (modalItem === 'new' ? addItem(input) : updateItem(modalItem.id, input))}
           onClose={() => setModalItem(null)}
         />

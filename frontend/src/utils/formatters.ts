@@ -226,6 +226,46 @@ export function computePackageTierRates(
   };
 }
 
+// Denda Rp0 Bagian B (brief 30 Nov 2026, koreksi koordinator) -- deteksi
+// MURNI dari data tarif (TIDAK PERNAH menebak dari nama alat): sebuah
+// alat "berharga paket" kalau day2_rate sungguhan 0 (computePackageTierRates
+// SELALU membuat hari ke-2 jadi 0 untuk SEMUA paket >=2 hari) -- day2_rate
+// bukan 0 berarti alat flat/bertingkat NORMAL, bukan pola paket sama
+// sekali, kembalikan null (tidak ada peringatan apa pun).
+//
+// Panjang paket (N) lebih dipercaya dari `minRentalDays` TERSIMPAN
+// (skema Paket business, migration 054) kalau ada -- fallback ke hitung
+// 0 beruntun mulai day2 (day2, day3, day4, day5) kalau business tidak
+// punya skema Paket eksplisit (bisa saja alat ini diatur manual tanpa
+// skema Paket formal di Kelola Usaha).
+export function detectPackageDaysFromTiers(
+  tiers: ItemDayRates,
+  minRentalDays: number | null,
+): number | null {
+  if (tiers.day2_rate !== 0) return null;
+  if (minRentalDays !== null && minRentalDays >= 2) return minRentalDays;
+  const seq = [tiers.day2_rate, tiers.day3_rate, tiers.day4_rate, tiers.day5_rate];
+  let days = 1;
+  for (const v of seq) {
+    if (v === 0) days++;
+    else break;
+  }
+  return days;
+}
+
+// Tarif "lewat paket" (hari ke-(N+1)) untuk panjang paket N yang
+// SUDAH terdeteksi di atas -- day2..day5 kalau N<5, extra_day_rate
+// kalau N>=5 (computePackageTierRates menyamakan day(N+1)..day5 DENGAN
+// extra_day_rate, jadi membaca kolom mana pun di antaranya untuk N
+// yang sama selalu konsisten).
+export function tierAfterPackageDays(tiers: ItemDayRates, days: number): number {
+  if (days <= 1) return tiers.day2_rate;
+  if (days === 2) return tiers.day3_rate;
+  if (days === 3) return tiers.day4_rate;
+  if (days === 4) return tiers.day5_rate;
+  return tiers.extra_day_rate;
+}
+
 // Paket Alat Tahap 1 (brief 15 Nov 2026, migration 064) -- salinan
 // frontend dari backend/src/lib/pricing.ts allocateBundlePrice dkk
 // (satu definisi per runtime, pola sama computeItemRentalPrice di atas

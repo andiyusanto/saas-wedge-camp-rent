@@ -4,8 +4,8 @@
 // sebelum fitur ini ada (regresi).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateWhatsAppReceipt } from '../formatters.js';
-import type { ReceiptData, ReceiptItem } from '../formatters.js';
+import { generateWhatsAppReceipt, detectPackageDaysFromTiers, tierAfterPackageDays } from '../formatters.js';
+import type { ReceiptData, ReceiptItem, ItemDayRates } from '../formatters.js';
 
 function item(overrides: Partial<ReceiptItem>): ReceiptItem {
   return { name: 'Tenda Dome', quantity: 1, price_per_day: 20_000, subtotal: 20_000, ...overrides };
@@ -136,4 +136,64 @@ test('generateWhatsAppReceipt: "Rencana bayar" TIDAK tampil kalau sudah LUNAS', 
 test('generateWhatsAppReceipt: tanpa paymentPlan, baris "Rencana bayar" tidak muncul (regresi)', () => {
   const text = generateWhatsAppReceipt(receipt({ items: [item({ subtotal: 20_000 })], totalPrice: 20_000, dpPaid: 0 }));
   assert.ok(!text.includes('Rencana bayar'));
+});
+
+// ================================================================
+// detectPackageDaysFromTiers / tierAfterPackageDays (brief denda Rp0,
+// 30 Nov 2026, koreksi koordinator poin 1) -- deteksi MURNI dari tarif,
+// tidak pernah dari nama alat.
+// ================================================================
+
+function tiers(overrides: Partial<ItemDayRates>): ItemDayRates {
+  return { price_per_day: 60_000, day2_rate: 60_000, day3_rate: 60_000, day4_rate: 60_000, day5_rate: 60_000, extra_day_rate: 60_000, ...overrides };
+}
+
+test('detectPackageDaysFromTiers: alat FLAT (semua tingkat sama, tidak 0) -> null, tidak ada peringatan', () => {
+  assert.equal(detectPackageDaysFromTiers(tiers({}), null), null);
+});
+
+test('detectPackageDaysFromTiers: alat bertingkat NORMAL (turun tapi tidak pernah 0) -> null', () => {
+  assert.equal(detectPackageDaysFromTiers(tiers({ day2_rate: 50_000, day3_rate: 40_000, day4_rate: 30_000, day5_rate: 20_000, extra_day_rate: 20_000 }), null), null);
+});
+
+test('detectPackageDaysFromTiers: form alat BARU (semua tingkat mewarisi price_per_day, tidak 0) -> null', () => {
+  assert.equal(detectPackageDaysFromTiers(tiers({ price_per_day: 25_000, day2_rate: 25_000, day3_rate: 25_000, day4_rate: 25_000, day5_rate: 25_000, extra_day_rate: 25_000 }), null), null);
+});
+
+test('detectPackageDaysFromTiers: pola paket 3 hari (day2=day3=0, day4 terisi) -> 3, dari hitung 0 beruntun', () => {
+  const t = tiers({ day2_rate: 0, day3_rate: 0, day4_rate: 20_000, day5_rate: 20_000, extra_day_rate: 20_000 });
+  assert.equal(detectPackageDaysFromTiers(t, null), 3);
+  assert.equal(tierAfterPackageDays(t, 3), 20_000); // sudah diisi -> tidak Rp0
+});
+
+test('detectPackageDaysFromTiers: SEMUA tingkat 0 (lupa isi tarif lewat paket sama sekali, tanpa min_rental_days) -- N ambigu, tapi tierAfterPackageDays tetap 0 di N manapun hasilnya', () => {
+  // Tanpa min_rental_days, pola "semua 0" tidak bisa dibedakan dari N=2
+  // sampai N=5 murni dari tarifnya saja -- hitung 0 beruntun mengembalikan
+  // N=5 (interpretasi terpanjang). Ini TIDAK masalah untuk peringatan
+  // Rp0: extra_day_rate (dibaca untuk N=5) SELALU 0 juga di sini, jadi
+  // kesimpulan "dendanya akan Rp0" tetap benar terlepas dari N presisinya.
+  const t = tiers({ day2_rate: 0, day3_rate: 0, day4_rate: 0, day5_rate: 0, extra_day_rate: 0 });
+  assert.equal(detectPackageDaysFromTiers(t, null), 5);
+  assert.equal(tierAfterPackageDays(t, 5), 0);
+});
+
+test('detectPackageDaysFromTiers: min_rental_days tersimpan LEBIH DIPERCAYA daripada hitung 0 beruntun', () => {
+  // day2=0 (pola paket ada), day3 KEBETULAN juga 0 (diskon lain, BUKAN
+  // bagian paket) -- tanpa min_rental_days, hitung 0 beruntun akan
+  // salah menyimpulkan N=3. Dengan min_rental_days=2 tersimpan, N=2
+  // dipercaya, tierAfterPackageDays membaca day3 (bukan day4).
+  const t = tiers({ day2_rate: 0, day3_rate: 0, day4_rate: 15_000, day5_rate: 15_000, extra_day_rate: 15_000 });
+  assert.equal(detectPackageDaysFromTiers(t, 2), 2);
+  assert.equal(tierAfterPackageDays(t, 2), 0); // day3_rate, bukan day4
+});
+
+test('detectPackageDaysFromTiers: day2_rate bukan 0 -> null WALAU min_rental_days tersimpan (bukan pola paket sama sekali)', () => {
+  const t = tiers({ day2_rate: 55_000 });
+  assert.equal(detectPackageDaysFromTiers(t, 3), null);
+});
+
+test('tierAfterPackageDays: N>=5 membaca extra_day_rate', () => {
+  const t = tiers({ day2_rate: 0, day3_rate: 0, day4_rate: 0, day5_rate: 0, extra_day_rate: 0 });
+  assert.equal(tierAfterPackageDays(t, 5), 0);
+  assert.equal(tierAfterPackageDays(t, 6), 0);
 });

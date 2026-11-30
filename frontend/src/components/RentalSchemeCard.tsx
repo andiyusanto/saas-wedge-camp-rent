@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ListChecks, Check } from 'lucide-react';
 import type { Business, BusinessUpdateInput } from '../hooks/useBusiness';
 import { useItems } from '../hooks/useItems';
@@ -11,21 +11,38 @@ import {
   type RentalSchemeOption,
   type RentalSchemeSettings,
 } from '../utils/rentalScheme';
-import { computePackageTierRates, formatIDR } from '../utils/formatters';
-import type { Item } from '../hooks/useItems';
+import { computePackageTierRates, formatIDR, tierAfterPackageDays } from '../utils/formatters';
+import { matchesSearchQuery } from '../utils/search';
 
-// Brief denda Rp0 (30 Nov 2026, Bagian B) -- tarif "lewat paket" untuk N
-// hari paket adalah day(N+1) (day2..day5), ATAU extra_day_rate kalau
-// N>=5. computePackageTierRates() SELALU menyamakan extra_day_rate
-// dengan tarif ini apa pun N-nya (lihat formatters.ts) -- helper ini
-// cuma membaca kolom yang sesuai, TIDAK mengubah computePackageTierRates
-// atau rumus denda sama sekali.
-function tierAfterPackageDays(item: Item, days: number): number {
-  if (days <= 1) return item.day2_rate;
-  if (days === 2) return item.day3_rate;
-  if (days === 3) return item.day4_rate;
-  if (days === 4) return item.day5_rate;
-  return item.extra_day_rate;
+// B2 (brief denda Rp0, 30 Nov 2026) -- "Sengaja Rp0, sembunyikan" per
+// alat, PER PERANGKAT (localStorage, pola sama usePrinterSettings.ts --
+// try/catch, gagal diam-diam tidak boleh menjatuhkan halaman), key
+// terpisah per business SUPAYA alat business lain tidak ikut
+// tersembunyi (owner bisa jadi anggota banyak business).
+const RP0_DISMISS_KEY = 'sewalog_rp0_dismissed_items_v1';
+
+function readDismissedRp0(businessId: string): Set<string> {
+  try {
+    const raw = localStorage.getItem(RP0_DISMISS_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    const ids = parsed && typeof parsed === 'object' ? parsed[businessId] : null;
+    return new Set(Array.isArray(ids) ? ids : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function writeDismissedRp0(businessId: string, ids: Set<string>): void {
+  try {
+    const raw = localStorage.getItem(RP0_DISMISS_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    const store = parsed && typeof parsed === 'object' ? parsed : {};
+    store[businessId] = [...ids];
+    localStorage.setItem(RP0_DISMISS_KEY, JSON.stringify(store));
+  } catch {
+    // localStorage penuh/diblokir -- diamkan, cuma berarti dismiss tidak tersimpan.
+  }
 }
 
 // "Skema Sewa Kamu" (brief Pilih Skema Sewa 24 Nov 2026) -- satu kartu
@@ -92,22 +109,62 @@ export function RentalSchemeCard({
   // selalu tampil tiap kali, karena dihitung LANGSUNG dari data tiap
   // render, bukan dari state ini).
   const [showZeroTarifList, setShowZeroTarifList] = useState(false);
-  // B2: centang per alat di pratinjau "Terapkan harga paket" -- default
-  // SEMUA tercentang (perilaku lama = terapkan ke semua), owner boleh
-  // uncheck alat tertentu sebelum menekan Terapkan.
-  const [applyItemIds, setApplyItemIds] = useState<Set<string> | null>(null);
+  // Koreksi koordinator poin 8 (30 Nov 2026) -- disimpan sebagai daftar
+  // yang DIKECUALIKAN (bukan yang tercentang): alat BARU yang baru
+  // muncul di katalog SETELAH owner pertama kali meng-uncheck sesuatu
+  // otomatis tetap TERCENTANG (default ikut) -- kalau disimpan sebagai
+  // daftar tercentang, alat baru itu absen dari set dan jadi tidak
+  // tercentang tanpa sengaja.
+  const [excludedItemIds, setExcludedItemIds] = useState<Set<string>>(new Set());
+  // Koreksi koordinator poin 4 (B2) -- "Sengaja Rp0, sembunyikan" per
+  // alat, per perangkat (localStorage, lihat readDismissedRp0 di atas).
+  const [dismissedRp0Ids, setDismissedRp0Ids] = useState<Set<string>>(() => readDismissedRp0(businessId));
+  // Koreksi koordinator poin 5 -- kotak cari kalau alat aktif >5.
+  const [applySearchQuery, setApplySearchQuery] = useState('');
+  // Koreksi koordinator poin 7 -- catatan transien "pilihan direset"
+  // ditampilkan sesaat setelah packageDays berubah DAN sebelumnya ada
+  // pengecualian (supaya owner tahu kenapa centangnya kembali semua).
+  const [resetNotice, setResetNotice] = useState(false);
+  // Koreksi koordinator poin 7 -- pilihan centang direset kalau N
+  // (packageDays) berubah (angka hari paket baru bikin baris "harga
+  // paket lama/baru" di pratinjau berbeda total, pengecualian lama bisa
+  // jadi tidak relevan lagi). Ref murni untuk mendeteksi PERUBAHAN
+  // (bukan nilai awal) -- effect pertama saat mount TIDAK mereset apa
+  // pun atau menampilkan notice.
+  const prevPackageDaysRef = useRef(packageDays);
+  useEffect(() => {
+    if (prevPackageDaysRef.current === packageDays) return;
+    prevPackageDaysRef.current = packageDays;
+    setExcludedItemIds((prevExcluded) => {
+      if (prevExcluded.size > 0) {
+        setResetNotice(true);
+        setTimeout(() => setResetNotice(false), 4000);
+      }
+      return new Set();
+    });
+  }, [packageDays]);
 
   const { items, refresh: refreshItems } = useItems(businessId);
   const activeItems = items.filter((i) => !i.deactivated_at);
 
   const packageDaysSaved = currentOption.kind === 'paket' ? currentOption.days : null;
-  const zeroTarifItems =
+  const zeroTarifItemsAll =
     packageDaysSaved !== null ? activeItems.filter((i) => tierAfterPackageDays(i, packageDaysSaved) === 0) : [];
+  const zeroTarifItems = zeroTarifItemsAll.filter((i) => !dismissedRp0Ids.has(i.id));
   const showZeroTarifWarning =
     packageDaysSaved !== null &&
     business.late_fee_mode !== 'tanpa_denda' &&
     business.late_fee_mode !== 'per_jam' &&
     zeroTarifItems.length > 0;
+  const dismissedZeroTarifCount = zeroTarifItemsAll.length - zeroTarifItems.length;
+
+  function dismissRp0(itemId: string) {
+    setDismissedRp0Ids((prev) => {
+      const next = new Set(prev).add(itemId);
+      writeDismissedRp0(businessId, next);
+      return next;
+    });
+  }
 
   function buildOption(): RentalSchemeOption | null {
     if (selected === 'per_hari') return { kind: 'per_hari' };
@@ -117,6 +174,13 @@ export function RentalSchemeCard({
   }
 
   const pendingOption = buildOption();
+  // Koreksi koordinator poin 9 -- `priceApplied && !saved` keliru kalau
+  // skema SEBENARNYA sudah tersimpan sama persis sebelum sesi ini mulai
+  // (mis. owner buka kartu yang sudah "Paket 3 hari", langsung Terapkan
+  // tanpa pernah menyentuh radio/Simpan -- `saved` tidak pernah jadi
+  // true, padahal skemanya memang SUDAH sesuai). Dibandingkan ke DATA
+  // (currentOption, bukan flag sesi), bukan flag `saved` semata.
+  const pendingMatchesSaved = pendingOption !== null && JSON.stringify(pendingOption) === JSON.stringify(currentOption);
 
   // Setelan SEKARANG (tersimpan di DB, bukan draf radio di kartu ini) --
   // dipakai Bagian A (ringkasan "setelan yang sedang berlaku") dan
@@ -216,21 +280,32 @@ export function RentalSchemeCard({
     });
   }
 
-  // B2 (30 Nov 2026) -- centang per alat di pratinjau: default SEMUA
-  // tercentang (perilaku lama = terapkan ke semua), dibaca lazy di sini
-  // (bukan di useState initializer) supaya selalu ikut `activeItems`
-  // terbaru kalau katalog berubah SELAGI pratinjau terbuka.
+  // B2 (30 Nov 2026, koreksi koordinator poin 8) -- centang per alat di
+  // pratinjau: `excludedItemIds` SELALU menyimpan daftar yang
+  // DIKECUALIKAN (bukan yang tercentang), supaya alat BARU yang muncul
+  // di katalog default ikut tercentang (absen dari set pengecualian).
   function isApplyChecked(itemId: string): boolean {
-    return applyItemIds === null ? true : applyItemIds.has(itemId);
+    return !excludedItemIds.has(itemId);
   }
   function toggleApplyItem(itemId: string) {
-    setApplyItemIds((prev) => {
-      const next = new Set(prev ?? activeItems.map((i) => i.id));
+    setExcludedItemIds((prev) => {
+      const next = new Set(prev);
       if (next.has(itemId)) next.delete(itemId);
       else next.add(itemId);
       return next;
     });
   }
+  // Koreksi koordinator poin 5 -- kotak cari kalau alat aktif >5. Baris
+  // yang sudah tercentang TIDAK dipaksa tetap tampil di sini (beda dari
+  // pola `filterKeepingSelected` di form lain) -- brief eksplisit minta
+  // "jumlah tercentang DI LUAR hasil cari" sebagai angka terpisah,
+  // supaya owner tetap sadar ada baris tercentang yang sedang
+  // tersembunyi oleh kata kunci, bukan dipaksa selalu kelihatan.
+  const applyRows = previewRows();
+  const visibleApplyRows = applyRows.filter((r) => matchesSearchQuery([r.item.name, r.item.code, r.item.category], applySearchQuery));
+  const checkedOutsideSearchCount = applyRows.filter(
+    (r) => isApplyChecked(r.item.id) && !visibleApplyRows.some((v) => v.item.id === r.item.id),
+  ).length;
 
   async function handleApplyPackagePricing() {
     const rows = previewRows().filter(({ item }) => isApplyChecked(item.id));
@@ -267,36 +342,70 @@ export function RentalSchemeCard({
           dari `business`/`activeItems` tiap render (bukan dari state radio
           di kartu ini), jadi SELALU tampil kalau kondisinya terpenuhi --
           termasuk tepat setelah Simpan dan setelah halaman dimuat ulang. */}
-      {showZeroTarifWarning && (
+      {/* Bungkus TERPISAH dari `showZeroTarifWarning` -- kalau SATU-
+          SATUNYA alat Rp0 baru saja di-dismiss, `zeroTarifItems` jadi
+          kosong dan `showZeroTarifWarning` jadi false, TAPI catatan
+          "N alat disembunyikan" + tautan "Tampilkan lagi" harus TETAP
+          ada (bukan ikut lenyap bersama bannernya) -- itu satu-satunya
+          jalan untuk membatalkan dismiss. */}
+      {(showZeroTarifWarning || dismissedZeroTarifCount > 0) && (
         <div className="p-2.5 rounded-xl bg-[#FAF0EE] border border-[#A65C2A]/40 space-y-1.5">
-          <p className="text-xs text-[#A65C2A] font-semibold">
-            {zeroTarifItems.length} alat belum punya tarif lewat paket, dendanya akan Rp0.
-          </p>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setShowZeroTarifList((v) => !v)}
-              className="text-[11px] font-semibold text-[#6E6853] hover:underline"
-            >
-              {showZeroTarifList ? 'Sembunyikan daftar' : 'Lihat daftar alat'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setShowPriceHelper(true);
-                document.getElementById('terapkan-harga-paket-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              }}
-              className="text-[11px] font-semibold text-[#2B4739] hover:underline"
-            >
-              Terapkan harga paket →
-            </button>
-          </div>
-          {showZeroTarifList && (
-            <ul className="text-[11px] text-[#6E6853] list-disc pl-4 space-y-0.5">
-              {zeroTarifItems.map((i) => (
-                <li key={i.id}>{i.name}</li>
-              ))}
-            </ul>
+          {showZeroTarifWarning && (
+            <>
+              <p className="text-xs text-[#A65C2A] font-semibold">
+                {zeroTarifItems.length} alat belum punya tarif lewat paket, dendanya akan Rp0.
+              </p>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowZeroTarifList((v) => !v)}
+                  className="text-[11px] font-semibold text-[#6E6853] hover:underline"
+                >
+                  {showZeroTarifList ? 'Sembunyikan daftar' : 'Lihat daftar alat'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPriceHelper(true);
+                    document.getElementById('terapkan-harga-paket-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
+                  className="text-[11px] font-semibold text-[#2B4739] hover:underline"
+                >
+                  Terapkan harga paket →
+                </button>
+              </div>
+              {showZeroTarifList && (
+                <ul className="text-[11px] text-[#6E6853] space-y-1">
+                  {zeroTarifItems.map((i) => (
+                    <li key={i.id} className="flex items-center justify-between gap-2">
+                      <span>{i.name}</span>
+                      <button type="button" onClick={() => dismissRp0(i.id)} className="text-[10px] font-semibold text-[#A65C2A] hover:underline shrink-0">
+                        Sengaja Rp0, sembunyikan
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+          {dismissedZeroTarifCount > 0 && (
+            <p className="text-[10px] text-[#6E6853]">
+              {dismissedZeroTarifCount} alat disembunyikan dari peringatan ini.{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setDismissedRp0Ids((prev) => {
+                    const next = new Set(prev);
+                    for (const i of zeroTarifItemsAll) next.delete(i.id);
+                    writeDismissedRp0(businessId, next);
+                    return next;
+                  });
+                }}
+                className="font-semibold text-[#2B4739] hover:underline"
+              >
+                Tampilkan lagi
+              </button>
+            </p>
           )}
         </div>
       )}
@@ -444,19 +553,51 @@ export function RentalSchemeCard({
                     %
                   </label>
 
+                  {resetNotice && (
+                    <p className="text-[11px] font-semibold text-[#A65C2A]">
+                      Jumlah hari paket berubah — pilihan alat direset ke semua tercentang.
+                    </p>
+                  )}
+
+                  {/* Koreksi koordinator poin 6 -- tombol teks eksplisit
+                      (bukan cuma checkbox kepala tabel) supaya aksinya
+                      jelas tanpa harus menebak dari simbol centang. */}
+                  <div className="flex items-center gap-3">
+                    <button type="button" onClick={() => setExcludedItemIds(new Set())} className="text-[11px] font-semibold text-[#2B4739] hover:underline">
+                      Pilih semua
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setExcludedItemIds(new Set(activeItems.map((i) => i.id)))}
+                      className="text-[11px] font-semibold text-[#6E6853] hover:underline"
+                    >
+                      Kosongkan
+                    </button>
+                  </div>
+
+                  {/* Koreksi koordinator poin 5 -- kotak cari kalau alat
+                      aktif >5, dengan angka "tercentang di luar hasil
+                      cari" supaya tidak terasa ada yang hilang diam-diam. */}
+                  {activeItems.length > 5 && (
+                    <div className="space-y-1">
+                      <input
+                        type="text"
+                        value={applySearchQuery}
+                        onChange={(e) => setApplySearchQuery(e.target.value)}
+                        placeholder="Cari alat (nama/kode)..."
+                        className="w-full px-2 py-1.5 rounded-lg border border-[#DBD5C1] text-[#26302B] text-xs"
+                      />
+                      {checkedOutsideSearchCount > 0 && (
+                        <p className="text-[11px] text-[#6E6853]">{checkedOutsideSearchCount} alat tercentang di luar hasil cari ini.</p>
+                      )}
+                    </div>
+                  )}
+
                   <div className="rounded-lg border border-[#DBD5C1] overflow-x-auto">
                     <table className="w-full text-[11px]">
                       <thead>
                         <tr className="bg-[#F1EEE2] text-left">
-                          <th className="p-1.5">
-                            <input
-                              type="checkbox"
-                              checked={activeItems.length > 0 && activeItems.every((i) => isApplyChecked(i.id))}
-                              onChange={(e) => setApplyItemIds(e.target.checked ? null : new Set())}
-                              className="accent-[#2B4739]"
-                              aria-label="Pilih semua alat"
-                            />
-                          </th>
+                          <th className="p-1.5"></th>
                           <th className="p-1.5">Alat</th>
                           <th className="p-1.5 text-right">Harga paket lama</th>
                           <th className="p-1.5 text-right">Harga paket baru</th>
@@ -464,23 +605,34 @@ export function RentalSchemeCard({
                         </tr>
                       </thead>
                       <tbody>
-                        {previewRows().map(({ item, packagePrice, overRate }) => (
-                          <tr key={item.id} className="border-t border-[#E6E1D2]">
-                            <td className="p-1.5">
-                              <input
-                                type="checkbox"
-                                checked={isApplyChecked(item.id)}
-                                onChange={() => toggleApplyItem(item.id)}
-                                className="accent-[#2B4739]"
-                                aria-label={`Terapkan ke ${item.name}`}
-                              />
-                            </td>
-                            <td className="p-1.5">{item.name}</td>
-                            <td className="p-1.5 text-right text-[#6E6853]">{formatIDR(item.price_per_day)}</td>
-                            <td className="p-1.5 text-right font-bold">{formatIDR(packagePrice)}</td>
-                            <td className="p-1.5 text-right">{formatIDR(overRate)}/hari</td>
-                          </tr>
-                        ))}
+                        {visibleApplyRows.map(({ item, packagePrice, overRate }) => {
+                          const checked = isApplyChecked(item.id);
+                          return (
+                            <tr key={item.id} className={`border-t border-[#E6E1D2] ${checked ? '' : 'opacity-50'}`}>
+                              <td className="p-1.5">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleApplyItem(item.id)}
+                                  className="accent-[#2B4739]"
+                                  aria-label={`Terapkan ke ${item.name}`}
+                                />
+                              </td>
+                              <td className="p-1.5">{item.name}</td>
+                              {checked ? (
+                                <>
+                                  <td className="p-1.5 text-right text-[#6E6853]">{formatIDR(item.price_per_day)}</td>
+                                  <td className="p-1.5 text-right font-bold">{formatIDR(packagePrice)}</td>
+                                  <td className="p-1.5 text-right">{formatIDR(overRate)}/hari</td>
+                                </>
+                              ) : (
+                                <td colSpan={3} className="p-1.5 text-right text-[#6E6853] italic">
+                                  tidak diubah
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -504,7 +656,8 @@ export function RentalSchemeCard({
                       onClick={() => {
                         setShowPriceHelper(false);
                         setPriceMeaning(null);
-                        setApplyItemIds(null);
+                        setExcludedItemIds(new Set());
+                        setApplySearchQuery('');
                       }}
                       className="px-3 py-1.5 rounded-lg border border-[#DBD5C1] text-[#6E6853] text-xs"
                     >
@@ -546,7 +699,7 @@ export function RentalSchemeCard({
             Skema tersimpan — jangan lupa "Terapkan harga paket" juga kalau katalog belum diperbarui.
           </span>
         )}
-        {priceApplied && !saved && (
+        {priceApplied && !saved && !pendingMatchesSaved && (
           <span className="text-[11px] font-semibold text-[#A65C2A]">
             Harga diterapkan — jangan lupa tekan "Simpan" juga supaya skema Paket tersimpan.
           </span>

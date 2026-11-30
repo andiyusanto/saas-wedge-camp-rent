@@ -745,7 +745,16 @@ function App() {
             }}
           />
         )}
-        {tab === 'alat' && <ItemsScreen businessId={business.id} session={session} role={role} writable={subscription?.writable ?? true} />}
+        {tab === 'alat' && (
+          <ItemsScreen
+            businessId={business.id}
+            session={session}
+            role={role}
+            writable={subscription?.writable ?? true}
+            lateFeeMode={business.late_fee_mode}
+            minRentalDays={business.min_rental_days}
+          />
+        )}
         {tab === 'pelanggan' && (
           <CustomersScreen
             session={session}
