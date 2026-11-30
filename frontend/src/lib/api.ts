@@ -1,7 +1,14 @@
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabaseClient';
 
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3001';
+// `import.meta.env?.` -- sama alasan dengan supabaseClient.ts: supaya
+// file ini bisa diimpor di unit test (lib/__tests__/api.test.ts) lewat
+// `node --import tsx --test`, yang tidak pernah mengisi `import.meta.env`
+// sama sekali (fitur Vite). Tidak mengubah nilai efektif di build/dev
+// Vite -- `import.meta.env.VITE_API_BASE_URL` di sana sudah diganti
+// Vite jadi literal string/undefined saat build, `?.` di depannya tidak
+// berpengaruh ke hasil.
+export const API_BASE_URL = import.meta.env?.VITE_API_BASE_URL ?? 'http://localhost:3001';
 
 // Satu titik masuk buat semua panggilan ke backend Express — dulu tiap
 // komponen/hook nulis ulang fetch+Authorization+parse-error sendiri-sendiri
@@ -72,7 +79,18 @@ export async function apiFetch<T = unknown>(session: Session, path: string, init
       // session jadi null -- tidak perlu UI baru di sini. Error OTORISASI
       // (403, dsb) TIDAK PERNAH masuk sini -- isAuthTokenFailure() di atas
       // sengaja tidak mencocokkan status selain 401.
-      await supabase?.auth.signOut();
+      //
+      // Keputusan koordinator 25 Nov 2026: scope 'local' untuk SEMUA akun
+      // di jalur OTOMATIS ini (bukan cuma akun demo seperti App.tsx
+      // performLogout()) -- signOut TANPA argumen (default 'global')
+      // mencabut refresh token SEMUA sesi akun itu, tapi token basi di
+      // SATU perangkat/tab tidak semestinya ikut mengeluarkan perangkat
+      // lain milik owner/karyawan yang sama (atau pengunjung demo lain,
+      // kalau kebetulan akun demo yang kena). Beda dari tombol Keluar
+      // manual (App.tsx) yang TETAP scope default untuk akun asli --
+      // jalur ini bukan permintaan logout dari user, murni reaksi token
+      // tidak valid di perangkat INI saja.
+      await supabase?.auth.signOut({ scope: 'local' });
       throw new Error('Sesi berakhir, silakan masuk lagi.');
     }
     throw new Error(body.error ?? `HTTP ${res.status}`);
