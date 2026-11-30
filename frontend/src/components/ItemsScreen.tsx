@@ -10,6 +10,8 @@ import { formatDateIndo, formatIDR, computeItemRentalPrice, computePackageTierRa
 import { resizeImageToDataUrl } from '../utils/imageResize';
 import { matchesSearchQuery } from '../utils/search';
 import { ScrollableRow } from './ScrollableRow';
+import { MoneyInput } from './MoneyInput';
+import { numberToCanonicalDigits } from '../utils/money';
 import { SelectOrAddField } from './SelectOrAddField';
 import { ConfirmModal } from './ConfirmModal';
 import { ImportItemsModal } from './ImportItemsModal';
@@ -87,12 +89,26 @@ function ItemFormModal({
   // ditampilkan apa adanya (nilai yang benar-benar tersimpan), bukan
   // dikosongkan lagi — supaya tidak terlihat seperti harganya hilang.
   const isNewItem = !initial.name;
-  const [tierRaw, setTierRaw] = useState(() => ({
-    day2: isNewItem ? '' : String(initial.day2_rate),
-    day3: isNewItem ? '' : String(initial.day3_rate),
-    day4: isNewItem ? '' : String(initial.day4_rate),
-    day5: isNewItem ? '' : String(initial.day5_rate),
-    extra: isNewItem ? '' : String(initial.extra_day_rate),
+  // number|null (BUKAN string) -- koreksi koordinator: menyimpan nilai
+  // tingkat sebagai string kanonik yang SUDAH dibulatkan di useState
+  // initializer berarti nilai pecahan asli dari DB (mis. hasil alokasi
+  // harga paket) ditulis ulang jadi bilangan bulat begitu form dibuka,
+  // WALAU field itu tidak pernah disentuh user -- payload "edit tanpa
+  // ubah" jadi tidak identik. Dengan number|null, MoneyInput cuma dipakai
+  // untuk TAMPILAN (numberToCanonicalDigits di titik render) -- nilai
+  // asli dari DB tetap persis sampai user benar-benar mengetik.
+  const [tierRaw, setTierRaw] = useState<{
+    day2: number | null;
+    day3: number | null;
+    day4: number | null;
+    day5: number | null;
+    extra: number | null;
+  }>(() => ({
+    day2: isNewItem ? null : initial.day2_rate,
+    day3: isNewItem ? null : initial.day3_rate,
+    day4: isNewItem ? null : initial.day4_rate,
+    day5: isNewItem ? null : initial.day5_rate,
+    extra: isNewItem ? null : initial.extra_day_rate,
   }));
   // Input "tarif lewat paket" dipakai tombol "Paket N hari" di bawah —
   // field terpisah, bukan field tier langsung, supaya satu angka bisa
@@ -108,11 +124,9 @@ function ItemFormModal({
         initial.extra_day_rate !== initial.price_per_day),
   );
 
-  function resolveTier(raw: string, previousResolved: number): number {
-    const trimmed = raw.trim();
-    if (trimmed === '') return previousResolved;
-    const n = Number(trimmed);
-    return Number.isFinite(n) ? n : previousResolved;
+  function resolveTier(raw: number | null, previousResolved: number): number {
+    if (raw === null) return previousResolved;
+    return Number.isFinite(raw) ? raw : previousResolved;
   }
 
   function resolveTiers() {
@@ -161,6 +175,10 @@ function ItemFormModal({
     e.preventDefault();
     if (!form.name.trim()) {
       setError('Isi nama alat.');
+      return;
+    }
+    if (!(Number(form.price_per_day) >= 0)) {
+      setError('Isi Sewa /Hari dengan angka yang valid.');
       return;
     }
     setSubmitting(true);
@@ -270,13 +288,10 @@ function ItemFormModal({
             </div>
             <div>
               <label className="block font-semibold text-[#26302B] mb-1">Sewa /Hari (Rp) *</label>
-              <input
-                type="number"
-                required
-                min={0}
-                value={form.price_per_day}
-                onChange={(e) => set('price_per_day', Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold"
+              <MoneyInput
+                value={numberToCanonicalDigits(form.price_per_day)}
+                onChange={(digits) => set('price_per_day', Number(digits || '0'))}
+                className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold text-base"
               />
             </div>
           </div>
@@ -317,13 +332,11 @@ function ItemFormModal({
                 </p>
                 <label className="block text-[11px] text-[#6E6853]">
                   Tarif lewat paket (Rp/hari, opsional — kosongkan kalau tidak melayani sewa lebih lama dari paket)
-                  <input
-                    type="number"
-                    min={0}
+                  <MoneyInput
                     value={templateOverRate}
-                    onChange={(e) => setTemplateOverRate(e.target.value)}
+                    onChange={setTemplateOverRate}
                     placeholder="mis. 20000"
-                    className="mt-1 w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
+                    className="mt-1 w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base"
                   />
                 </label>
                 <div className="flex flex-wrap gap-2">
@@ -354,11 +367,11 @@ function ItemFormModal({
                         const tiers = computePackageTierRates(over, n);
                         setTierRaw((prev) => ({
                           ...prev,
-                          day2: String(tiers.day2_rate),
-                          day3: String(tiers.day3_rate),
-                          day4: String(tiers.day4_rate),
-                          day5: String(tiers.day5_rate),
-                          extra: String(tiers.extra_day_rate),
+                          day2: tiers.day2_rate,
+                          day3: tiers.day3_rate,
+                          day4: tiers.day4_rate,
+                          day5: tiers.day5_rate,
+                          extra: tiers.extra_day_rate,
                         }));
                       }}
                       className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-white border border-[#DBD5C1] text-[#2B4739] hover:bg-[#E8EFEA]"
@@ -384,11 +397,9 @@ function ItemFormModal({
                   ).map(([key, label]) => (
                     <div key={key}>
                       <label className="block font-semibold text-[#26302B] mb-1">{label}</label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={tierRaw[key]}
-                        onChange={(e) => setTierRaw((prev) => ({ ...prev, [key]: e.target.value }))}
+                      <MoneyInput
+                        value={numberToCanonicalDigits(tierRaw[key])}
+                        onChange={(digits) => setTierRaw((prev) => ({ ...prev, [key]: digits === '' ? null : Number(digits) }))}
                         placeholder={formatIDR(
                           key === 'day2'
                             ? Number(form.price_per_day) || 0
@@ -400,7 +411,7 @@ function ItemFormModal({
                                   ? resolvedTiers.day4_rate
                                   : resolvedTiers.day5_rate,
                         )}
-                        className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
+                        className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base"
                       />
                     </div>
                   ))}

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
 import { formatIDR } from '../utils/formatters';
+import { MoneyInput } from './MoneyInput';
+import { numberToCanonicalDigits } from '../utils/money';
 
 // Pelunasan (brief 17 Nov 2026, migration 067) -- dipakai dari dua tempat
 // (Transaksi Aktif & Riwayat) buat "Catat Pembayaran"/"Lunasi sisa"/"Catat
@@ -44,7 +46,7 @@ export function PaymentModal({
 
   useEffect(() => {
     if (isOpen) {
-      setAmount(mode === 'refund' ? String(Math.round(Math.abs(remaining))) : remaining > 0 ? String(Math.round(remaining)) : '');
+      setAmount(mode === 'refund' ? numberToCanonicalDigits(Math.abs(remaining)) : remaining > 0 ? numberToCanonicalDigits(remaining) : '');
       setMethod(defaultMethod === 'cash' ? 'tunai' : defaultMethod || 'tunai');
       setNote('');
       setError(null);
@@ -103,16 +105,15 @@ export function PaymentModal({
           )}
           <div>
             <label className="block text-xs font-bold text-[#6E6853] mb-1">Nominal</label>
-            <input
-              type="number"
+            <MoneyInput
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-[#DBD5C1] text-sm"
+              onChange={setAmount}
+              className="w-full px-3 py-2 rounded-xl border border-[#DBD5C1] text-base"
             />
             {mode === 'bayar' && remaining > 0 && (
               <button
                 type="button"
-                onClick={() => setAmount(String(Math.round(remaining)))}
+                onClick={() => setAmount(numberToCanonicalDigits(remaining))}
                 className="mt-1 text-xs font-bold text-[#2B4739] underline"
               >
                 Lunasi sisa {formatIDR(remaining)}

@@ -17,6 +17,8 @@ import { saveBookingDraft, deleteBookingDraft, getBookingDraft, isDraftDataMeani
 import type { BookingDraftData } from '../hooks/useBookingDrafts';
 import { resizeImageToDataUrl } from '../utils/imageResize';
 import { filterKeepingSelected, matchesSearchQuery } from '../utils/search';
+import { MoneyInput } from './MoneyInput';
+import { sanitizePastedAmount } from '../utils/money';
 import {
   formatIDR,
   formatDateIndo,
@@ -576,9 +578,14 @@ export function NewBookingModal({
         setPickedUpNow(datesExpired ? false : d.pickedUpNow);
         setDepositType(d.depositType as DepositType);
         setDepositNote(d.depositNote);
-        setDepositAmount(d.depositAmount);
+        // Draf lama (sebelum MoneyInput, brief kolom rupiah 30 Nov 2026) bisa
+        // berisi string ketikan APA ADANYA, termasuk salah format seperti
+        // "45.000" (bug asli: Number("45.000")=45) -- disanitasi ke digit
+        // kanonik SEKALI saat draf dimuat, supaya tampilan & nilai submit
+        // selalu konsisten, bukan menampilkan "45.000" tapi mengirim 45.
+        setDepositAmount(sanitizePastedAmount(d.depositAmount));
         setNoDepositConfirmed(d.noDepositConfirmed);
-        setDpPaid(d.dpPaid);
+        setDpPaid(sanitizePastedAmount(d.dpPaid));
         setDpMethod(d.dpMethod);
         setAutoOpenWA(d.autoOpenWA);
         setDraftHadPhoto(d.hadPhoto);
@@ -1944,12 +1951,10 @@ export function NewBookingModal({
               {depositType === 'uang' && (
                 <div className="sm:col-span-2">
                   <label className="block font-semibold text-[#26302B] mb-1">Jumlah Deposit Uang (Rp) *</label>
-                  <input
-                    type="number"
-                    min={0}
+                  <MoneyInput
                     value={depositAmount}
-                    onChange={(e) => setDepositAmount(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+                    onChange={setDepositAmount}
+                    className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold text-base focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
                   />
                 </div>
               )}
@@ -1972,12 +1977,10 @@ export function NewBookingModal({
 
               <div>
                 <label className="block font-semibold text-[#26302B] mb-1">Uang Muka (DP)</label>
-                <input
-                  type="number"
-                  min={0}
+                <MoneyInput
                   value={dpPaid}
-                  onChange={(e) => setDpPaid(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+                  onChange={setDpPaid}
+                  className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold text-base focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
                 />
               </div>
               {Number(dpPaid) > 0 && (

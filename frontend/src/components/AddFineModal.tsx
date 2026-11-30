@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { X, PlusCircle } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
+import { MoneyInput } from './MoneyInput';
 import type { TrackingBooking } from '../hooks/useTrackings';
 import { apiFetch } from '../lib/api';
 
@@ -165,13 +166,10 @@ export function AddFineModal({
 
           <div>
             <label className="block font-semibold text-[#26302B] mb-1">Nominal Denda (Rupiah) *</label>
-            <input
-              type="number"
-              required
-              min={0}
+            <MoneyInput
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold text-sm focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+              onChange={setAmount}
+              className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold text-base focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
             />
           </div>
 

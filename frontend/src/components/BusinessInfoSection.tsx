@@ -13,6 +13,8 @@ import { usePrinterSettings } from '../hooks/usePrinterSettings';
 import { PrinterSetupWizard } from './PrinterSetupWizard';
 import { AdvancedSettingsSection } from './AdvancedSettingsSection';
 import { deriveSchemeOption, labelForOption, type RentalSchemeSettings } from '../utils/rentalScheme';
+import { MoneyInput } from './MoneyInput';
+import { numberToCanonicalDigits } from '../utils/money';
 
 export function BusinessInfoSection({
   session,
@@ -63,7 +65,13 @@ export function BusinessInfoSection({
   // coba mode "Per jam" lalu pindah balik tidak kehilangan angka yang
   // sudah diketik kalau mau kembali ke mode itu lagi.
   const [lateFeeMode, setLateFeeMode] = useState(business.late_fee_mode);
-  const [lateFeePerHour, setLateFeePerHour] = useState(business.late_fee_per_hour != null ? String(business.late_fee_per_hour) : '');
+  // number|null (BUKAN string kanonik yang sudah dibulatkan) -- koreksi
+  // koordinator: menyeed state EDIT langsung dari numberToCanonicalDigits
+  // membulatkan nilai pecahan dari DB begitu form dibuka, walau field ini
+  // tidak pernah disentuh -- payload "edit tanpa ubah" jadi beda dari
+  // nilai asli. numberToCanonicalDigits dipakai HANYA di titik render
+  // (tampilan), bukan jadi sumber kebenaran tersimpan.
+  const [lateFeePerHour, setLateFeePerHour] = useState<number | null>(business.late_fee_per_hour);
   const [lateFeePerHourCapEnabled, setLateFeePerHourCapEnabled] = useState(business.late_fee_per_hour_cap_enabled);
   const [logoUrl, setLogoUrl] = useState(business.logo_url ?? '');
   const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -95,7 +103,7 @@ export function BusinessInfoSection({
     setReturnDeadlineTime(business.return_deadline_time ?? '');
     setReturnDeadlineNextDay(business.return_deadline_next_day ?? false);
     setLateFeeMode(business.late_fee_mode);
-    setLateFeePerHour(business.late_fee_per_hour != null ? String(business.late_fee_per_hour) : '');
+    setLateFeePerHour(business.late_fee_per_hour);
     setLateFeePerHourCapEnabled(business.late_fee_per_hour_cap_enabled);
     setLogoUrl(business.logo_url ?? '');
   }, [business]);
@@ -171,7 +179,7 @@ export function BusinessInfoSection({
       // apa adanya walau mode SAAT INI bukan per_jam (tidak dihapus saat
       // pindah-pindah mode) -- cuma tidak DIPAKAI untuk hitung denda
       // selama mode bukan per_jam (lib/penalty.ts).
-      late_fee_per_hour: lateFeePerHour.trim() ? Number(lateFeePerHour) : null,
+      late_fee_per_hour: lateFeePerHour,
       late_fee_per_hour_cap_enabled: lateFeePerHourCapEnabled,
     });
 
@@ -403,13 +411,11 @@ export function BusinessInfoSection({
             <div className="pl-6 space-y-2">
               <div className="flex items-center gap-2">
                 <span className="text-sm text-[#6E6853]">Rp</span>
-                <input
-                  type="number"
-                  min={0}
-                  value={lateFeePerHour}
-                  onChange={(e) => setLateFeePerHour(e.target.value)}
+                <MoneyInput
+                  value={numberToCanonicalDigits(lateFeePerHour)}
+                  onChange={(digits) => setLateFeePerHour(digits === '' ? null : Number(digits))}
                   placeholder="mis. 10000"
-                  className="w-32 px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+                  className="w-32 px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold text-base focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
                 />
                 <span className="text-sm text-[#6E6853]">/jam</span>
               </div>

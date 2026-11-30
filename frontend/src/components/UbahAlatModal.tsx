@@ -9,6 +9,8 @@ import { buildReceiptData } from '../hooks/useTrackings';
 import type { TrackingBooking } from '../hooks/useTrackings';
 import { formatIDR, rentalDays, computeItemRentalPrice, generateWhatsAppReceipt, getWhatsAppShareUrl } from '../utils/formatters';
 import { filterKeepingSelected, matchesSearchQuery } from '../utils/search';
+import { MoneyInput } from './MoneyInput';
+import { numberToCanonicalDigits } from '../utils/money';
 
 type SavedResultItem = {
   item_id: string;
@@ -221,7 +223,7 @@ export function UbahAlatModal({
     setSaleSearchQuery('');
     setReason('');
     setOverrideTotal(false);
-    setTotalPrice(String(booking.total_price));
+    setTotalPrice(numberToCanonicalDigits(booking.total_price));
     setError(null);
     setSavedResult(null);
     setInitialisedFor(booking.id);
@@ -623,12 +625,10 @@ export function UbahAlatModal({
                 Ubah total harga manual (default: dihitung ulang otomatis)
               </label>
               {overrideTotal ? (
-                <input
-                  type="number"
-                  min={0}
+                <MoneyInput
                   value={totalPrice}
-                  onChange={(e) => setTotalPrice(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold"
+                  onChange={setTotalPrice}
+                  className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold text-base"
                 />
               ) : (
                 <p className="text-[11px] text-[#6E6853]">Perkiraan total baru: {formatIDR(estimatedTotal)} (angka final dihitung server).</p>

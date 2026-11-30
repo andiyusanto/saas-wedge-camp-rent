@@ -6,6 +6,8 @@ import type { AdminBusinessRow } from '../hooks/useAdminBusinesses';
 import { usePricing } from '../hooks/usePricing';
 import { PERIOD_DAYS, isFounderEligible, resolvePriceTier, type BillingPeriod } from '../lib/subscriptionConfig';
 import { todayStr, addDaysStr } from '../utils/formatters';
+import { MoneyInput } from './MoneyInput';
+import { numberToCanonicalDigits } from '../utils/money';
 
 const PERIOD_LABEL: Record<BillingPeriod, string> = { monthly: 'Bulanan (30 hari)', yearly: 'Tahunan (365 hari)' };
 
@@ -55,7 +57,7 @@ export function AdminPaymentModal({
 
   function applySuggestion(period: BillingPeriod) {
     if (!pricing) return;
-    setAmount(String(pricing[tier][period]));
+    setAmount(numberToCanonicalDigits(pricing[tier][period]));
     setPeriodDays(String(PERIOD_DAYS[period]));
   }
 
@@ -117,12 +119,11 @@ export function AdminPaymentModal({
         <div className="space-y-3">
           <div>
             <label className="text-xs font-semibold text-[#6E6853]">Jumlah (Rp)</label>
-            <input
-              type="number"
-              min={0}
+            <MoneyInput
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              className="w-full mt-1 px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-sm"
+              onChange={setAmount}
+              warnIfSmall={false}
+              className="w-full mt-1 px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-base"
               placeholder="0"
             />
           </div>

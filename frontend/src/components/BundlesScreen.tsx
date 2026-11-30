@@ -9,6 +9,8 @@ import { formatIDR } from '../utils/formatters';
 import { resizeImageToDataUrl } from '../utils/imageResize';
 import { apiFetch } from '../lib/api';
 import { matchesSearchQuery } from '../utils/search';
+import { MoneyInput } from './MoneyInput';
+import { numberToCanonicalDigits } from '../utils/money';
 
 // Paket Alat Tahap 1 (brief 15 Nov 2026, migration 064) — Katalog Paket.
 // **Keputusan Andi 15 Nov 2026** (revisi dari rencana awal "owner-only"):
@@ -269,14 +271,22 @@ function BundleFormModal({
                   <option value="percent">Potongan persen</option>
                   <option value="nominal">Potongan per hari (Rp)</option>
                 </select>
-                {form.discount_type && (
+                {form.discount_type === 'percent' && (
                   <input
                     type="number"
                     min={0}
                     value={form.discount_value ?? ''}
                     onChange={(e) => setForm((p) => ({ ...p, discount_value: e.target.value === '' ? null : Number(e.target.value) }))}
-                    placeholder={form.discount_type === 'percent' ? '%' : 'Rp/hari'}
+                    placeholder="%"
                     className="w-28 px-2 py-1.5 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
+                  />
+                )}
+                {form.discount_type === 'nominal' && (
+                  <MoneyInput
+                    value={numberToCanonicalDigits(form.discount_value)}
+                    onChange={(digits) => setForm((p) => ({ ...p, discount_value: digits === '' ? null : Number(digits) }))}
+                    placeholder="Rp/hari"
+                    className="w-28 px-2 py-1.5 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base"
                   />
                 )}
               </div>
@@ -306,13 +316,11 @@ function BundleFormModal({
                 ] as const).map(([key, label]) => (
                   <div key={key}>
                     <label className="block text-[10px] text-[#6E6853] font-semibold">{label}</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={form[key] ?? ''}
-                      onChange={(e) => setForm((p) => ({ ...p, [key]: e.target.value === '' ? null : Number(e.target.value) }))}
+                    <MoneyInput
+                      value={numberToCanonicalDigits(form[key])}
+                      onChange={(digits) => setForm((p) => ({ ...p, [key]: digits === '' ? null : Number(digits) }))}
                       placeholder={key === 'price_per_day' ? 'wajib' : 'kosong = warisi'}
-                      className="w-full px-2 py-1.5 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
+                      className="w-full px-2 py-1.5 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base"
                     />
                   </div>
                 ))}

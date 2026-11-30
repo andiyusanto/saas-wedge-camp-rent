@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { X, CalendarClock, AlertTriangle, Send, CheckCircle2 } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
+import { MoneyInput } from './MoneyInput';
+import { numberToCanonicalDigits } from '../utils/money';
 import { buildReceiptData } from '../hooks/useTrackings';
 import type { TrackingBooking } from '../hooks/useTrackings';
 import {
@@ -75,7 +77,7 @@ export function RescheduleModal({
     setEndDate(booking.end_date);
     setReason('');
     setOverrideTotal(false);
-    setTotalPrice(String(booking.total_price));
+    setTotalPrice(numberToCanonicalDigits(booking.total_price));
     setError(null);
     setSavedResult(null);
     setInitialisedFor(`${mode}:${booking.id}`);
@@ -244,12 +246,10 @@ export function RescheduleModal({
               Ubah total harga manual (default: dihitung ulang otomatis kalau jumlah hari berubah)
             </label>
             {overrideTotal && (
-              <input
-                type="number"
-                min={0}
+              <MoneyInput
                 value={totalPrice}
-                onChange={(e) => setTotalPrice(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold"
+                onChange={setTotalPrice}
+                className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold text-base"
               />
             )}
             {!overrideTotal && (

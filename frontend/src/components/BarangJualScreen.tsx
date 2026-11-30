@@ -8,6 +8,8 @@ import { formatIDR } from '../utils/formatters';
 import { resizeImageToDataUrl } from '../utils/imageResize';
 import { apiFetch } from '../lib/api';
 import { matchesSearchQuery } from '../utils/search';
+import { MoneyInput } from './MoneyInput';
+import { numberToCanonicalDigits } from '../utils/money';
 
 // Barang Jual (habis pakai), v1 (brief 16 Nov 2026, migration 066) --
 // usulan Campease Outdoor: baterai, jas hujan, hand warmer, dkk, dijual
@@ -149,12 +151,10 @@ function SaleItemFormModal({
           <div className="flex gap-3">
             <label className="flex-1 min-w-0 flex flex-col gap-1">
               <span className="font-bold text-[#26302B]">Harga Jual</span>
-              <input
-                type="number"
-                min={0}
-                value={form.price}
-                onChange={(e) => set('price', Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+              <MoneyInput
+                value={numberToCanonicalDigits(form.price)}
+                onChange={(digits) => set('price', Number(digits || '0'))}
+                className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
               />
             </label>
             <label className="flex-1 min-w-0 flex flex-col gap-1">

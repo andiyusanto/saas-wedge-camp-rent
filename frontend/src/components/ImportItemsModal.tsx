@@ -4,6 +4,7 @@ import { X, Upload, Download, AlertTriangle, CheckCircle2, XCircle, ChevronDown,
 import { apiFetch } from '../lib/api';
 import { formatIDR, computeItemRentalPrice } from '../utils/formatters';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
+import { isSuspiciouslySmallAmount } from '../utils/money';
 
 type PreviewRowData = {
   code: string | null;
@@ -51,6 +52,18 @@ function priceLadder(d: PreviewRowData): string {
   const changed = tiers.filter((t, i) => i === 0 || t.value !== tiers[i - 1].value);
   if (changed.length === 1) return `${formatIDR(d.price_per_day)}/hari`;
   return changed.map((t) => (t.label ? `${t.label}: ${formatIDR(t.value)}` : formatIDR(t.value))).join(' · ');
+}
+
+// Pengaman nilai kecil (brief 30 Nov 2026, bagian A) — harga/tarif 1-999
+// di pratinjau impor, SAMA ambangnya dengan MoneyInput (isSuspiciouslySmallAmount)
+// supaya "Jarum Kompas Rp15" semacam ini ketahuan sebelum disimpan, tanpa
+// pernah mengubah angka dari Excel secara otomatis.
+function smallValueWarning(d: PreviewRowData): string | null {
+  const small = isSuspiciouslySmallAmount(d.price_per_day)
+    ? d.price_per_day
+    : [d.day2_rate, d.day3_rate, d.day4_rate, d.day5_rate, d.extra_day_rate].find(isSuspiciouslySmallAmount);
+  if (small === undefined || small === null) return null;
+  return `${formatIDR(small)} — apakah maksudnya ${formatIDR(small * 1000)}?`;
 }
 
 function exampleTotal(d: PreviewRowData): string | null {
@@ -285,7 +298,9 @@ export function ImportItemsModal({
                 </li>
                 <li>
                   <span className="font-bold">2. Isi data alat</span> — satu baris untuk satu jenis alat. Kolom bertanda *
-                  wajib diisi. Harga cukup tulis angka, misalnya 30000. Hapus 3 baris contoh sebelum mengunggah.
+                  wajib diisi. Harga cukup tulis angka, misalnya 30000 (kolom harga di template sudah diatur format
+                  Teks, jadi "25.000" aman ditulis apa adanya — tidak dibaca Excel sebagai angka desimal). Hapus 3
+                  baris contoh sebelum mengunggah.
                 </li>
                 <li>
                   <span className="font-bold">3. Simpan file</span>, lalu pilih file itu di bawah.
@@ -433,6 +448,12 @@ export function ImportItemsModal({
                           <p className="text-[#A65C2A] font-semibold mt-1 text-left flex items-start gap-1">
                             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                             <span>{row.data.warning}</span>
+                          </p>
+                        )}
+                        {row.data && smallValueWarning(row.data) && (
+                          <p className="text-[#A65C2A] font-semibold mt-1 text-left flex items-start gap-1">
+                            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                            <span>{smallValueWarning(row.data)}</span>
                           </p>
                         )}
                       </button>

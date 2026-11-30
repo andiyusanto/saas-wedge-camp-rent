@@ -11,6 +11,8 @@ import { slugify, formatDateTimeIndo } from '../utils/formatters';
 import { API_BASE_URL } from '../lib/api';
 import { apiFetch } from '../lib/api';
 import { resizeImageToDataUrl } from '../utils/imageResize';
+import { MoneyInput } from './MoneyInput';
+import { numberToCanonicalDigits } from '../utils/money';
 
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -67,7 +69,14 @@ export function EtalaseOnlineScreen({
   const [uploadingQris, setUploadingQris] = useState(false);
   const [payCashEnabled, setPayCashEnabled] = useState(false);
   const [dpMode, setDpMode] = useState<DpMode>('none');
-  const [dpValue, setDpValue] = useState('');
+  // number|null -- koreksi koordinator: dp_value persen bisa pecahan
+  // (mis. 12.5%), dan dp_value nominal (rupiah) juga tidak boleh ditulis
+  // ulang/dibulatkan kalau belum disentuh. Dulu nilainya disamakan lewat
+  // numberToCanonicalDigits untuk KEDUA mode, yang membulatkan persen
+  // pecahan jadi bulat hanya dengan membuka+menyimpan form -- cuma mode
+  // 'fixed' (rupiah) yang boleh lewat MoneyInput/canonical digits, mode
+  // 'percent' pakai input number biasa & nilai number persis.
+  const [dpValue, setDpValue] = useState<number | null>(null);
   // Tahap 5 (migration 046) — batas konfirmasi per-business, jam. String
   // (bukan number) supaya input kosong sementara saat diketik ulang tidak
   // dipaksa jadi 0 — divalidasi & di-clamp 2-72 cuma saat Simpan.
@@ -129,7 +138,7 @@ export function EtalaseOnlineScreen({
       setQrisImageUrl(page.qris_image_url ?? '');
       setPayCashEnabled(page.pay_cash_enabled);
       setDpMode(page.dp_mode);
-      setDpValue(page.dp_value != null ? String(page.dp_value) : '');
+      setDpValue(page.dp_value);
       setConfirmationDeadlineHours(String(page.confirmation_deadline_hours));
       setOrderAdminPhone1(page.order_admin_phone_1 ?? '');
       setOrderAdminPhone2(page.order_admin_phone_2 ?? '');
@@ -374,7 +383,7 @@ export function EtalaseOnlineScreen({
       qris_image_url: payQrisEnabled ? qrisImageUrl || null : null,
       pay_cash_enabled: payCashEnabled,
       dp_mode: dpMode,
-      dp_value: dpMode === 'none' ? null : Number(dpValue),
+      dp_value: dpMode === 'none' ? null : dpValue,
       confirmation_deadline_hours: deadlineHoursNum,
       order_admin_phone_1: normalizedAdminPhones.order_admin_phone_1,
       order_admin_phone_2: normalizedAdminPhones.order_admin_phone_2,
@@ -834,14 +843,22 @@ export function EtalaseOnlineScreen({
                   Nominal
                 </label>
               </div>
-              {dpMode !== 'none' && (
+              {dpMode === 'percent' && (
                 <input
                   type="number"
                   min={0}
-                  value={dpValue}
-                  onChange={(e) => setDpValue(e.target.value)}
-                  placeholder={dpMode === 'percent' ? 'mis. 50 (%)' : 'mis. 50000 (Rp)'}
+                  value={dpValue ?? ''}
+                  onChange={(e) => setDpValue(e.target.value === '' ? null : Number(e.target.value))}
+                  placeholder="mis. 50 (%)"
                   className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-sm focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+                />
+              )}
+              {dpMode === 'fixed' && (
+                <MoneyInput
+                  value={numberToCanonicalDigits(dpValue)}
+                  onChange={(digits) => setDpValue(digits === '' ? null : Number(digits))}
+                  placeholder="mis. 50000 (Rp)"
+                  className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
                 />
               )}
             </div>

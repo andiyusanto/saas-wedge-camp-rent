@@ -3,6 +3,8 @@ import { X, PackageCheck, ShieldCheck } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
 import type { TrackingBooking } from '../hooks/useTrackings';
 import { depositLabel, computeRemainingBalance, formatDateIndo, formatIDR, todayStr } from '../utils/formatters';
+import { MoneyInput } from './MoneyInput';
+import { numberToCanonicalDigits } from '../utils/money';
 
 type DepositType = '' | 'ktp' | 'sim' | 'stnk' | 'paspor' | 'uang' | 'lainnya';
 
@@ -57,7 +59,7 @@ export function PickupConfirmModal({
   if (initialisedFor !== booking.id) {
     setDepositType((existingDeposit?.type as DepositType) ?? '');
     setDepositNote(existingDeposit?.note ?? '');
-    setDepositAmount(existingDeposit?.amount != null ? String(existingDeposit.amount) : '');
+    setDepositAmount(numberToCanonicalDigits(existingDeposit?.amount));
     setConfirmed(false);
     setError(null);
     setLunasiSekarang(false);
@@ -154,12 +156,10 @@ export function PickupConfirmModal({
           {depositType === 'uang' && (
             <div>
               <label className="block font-semibold text-[#26302B] mb-1">Jumlah Deposit Uang (Rp) *</label>
-              <input
-                type="number"
-                min={0}
+              <MoneyInput
                 value={depositAmount}
-                onChange={(e) => setDepositAmount(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold"
+                onChange={setDepositAmount}
+                className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold text-base"
               />
             </div>
           )}

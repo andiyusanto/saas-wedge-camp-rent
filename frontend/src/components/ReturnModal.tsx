@@ -2,6 +2,8 @@ import { useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { X, RotateCcw, AlertTriangle, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
+import { MoneyInput } from './MoneyInput';
+import { numberToCanonicalDigits } from '../utils/money';
 import type { TrackingBooking } from '../hooks/useTrackings';
 import { apiFetch } from '../lib/api';
 import {
@@ -64,7 +66,7 @@ export function ReturnModal({
   if (!booking) return null;
 
   if (initialisedFor !== booking.id) {
-    setLateFee(String(Math.round(booking.suggested_late_fee)));
+    setLateFee(numberToCanonicalDigits(booking.suggested_late_fee));
     setDamageAmount('');
     setDamageDesc('');
     setDamageItemId(booking.items.length === 1 ? booking.items[0].item_id : '');
@@ -274,12 +276,10 @@ export function ReturnModal({
             )}
             <div>
               <label className="block font-semibold text-[#26302B] mb-1">Nominal Denda Keterlambatan (Rp)</label>
-              <input
-                type="number"
-                min={0}
+              <MoneyInput
                 value={lateFee}
-                onChange={(e) => setLateFee(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+                onChange={setLateFee}
+                className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold text-base focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
               />
             </div>
             {/* Bebaskan denda telat (brief 24 Nov 2026) -- tombol tidak
@@ -348,12 +348,10 @@ export function ReturnModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block font-semibold text-[#26302B] mb-1">Denda Kerusakan (Rp)</label>
-                <input
-                  type="number"
-                  min={0}
+                <MoneyInput
                   value={damageAmount}
-                  onChange={(e) => setDamageAmount(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold"
+                  onChange={setDamageAmount}
+                  className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold text-base"
                 />
               </div>
               <div>
@@ -385,12 +383,10 @@ export function ReturnModal({
               )}
               <div>
                 <label className="block font-semibold text-[#26302B] mb-1">Denda Kehilangan (Rp)</label>
-                <input
-                  type="number"
-                  min={0}
+                <MoneyInput
                   value={lossAmount}
-                  onChange={(e) => setLossAmount(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold"
+                  onChange={setLossAmount}
+                  className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold text-base"
                 />
               </div>
               <div>
