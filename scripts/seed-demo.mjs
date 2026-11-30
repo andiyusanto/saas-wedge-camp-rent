@@ -730,6 +730,25 @@ async function main() {
     return result;
   }
 
+  // Waktu ambil data demo (brief 30 Nov 2026) -- salinan PERSIS dari
+  // backend/src/lib/demoReset.ts (alasan lengkap & dua pengaman WAJIB
+  // ada di komentar fungsi yang sama di sana): POST /bookings selalu
+  // men-stempel picked_up_at=now(), salah untuk fixture yang dibuat
+  // MUNDUR di sini. TIDAK menyentuh POST /bookings sama sekali.
+  async function backdatePickedUpAt(bookingId, start_date) {
+    const today = todayInWIB();
+    if (start_date >= today) return; // hari ini/masa depan -- biarkan now().
+
+    const picked_up_at = `${start_date}T10:00:00+07:00`;
+    const rows = await rest(`bookings?id=eq.${bookingId}&business_id=eq.${businessId}`, ownerToken, {
+      method: 'PATCH',
+      body: JSON.stringify({ picked_up_at }),
+    });
+    if (rows.length !== 1) {
+      throw new Error(`seed-demo: PATCH picked_up_at booking ${bookingId} mengubah ${rows.length} baris (bukan 1) -- dibatalkan`);
+    }
+  }
+
   await createBooking({
     customer: { name: 'Dimas Prasetyo', phone: '081234000001' },
     start_date: todayPlus(3),
@@ -739,24 +758,28 @@ async function main() {
   });
   console.log('  + Booking "dipesan" (belum diambil, 3 hari lagi): Dimas Prasetyo');
 
-  await createBooking({
+  const rinaStart = todayPlus(-1);
+  const rinaBooking = await createBooking({
     customer: { name: 'Rina Wulandari', phone: '081234000002' },
-    start_date: todayPlus(-1),
+    start_date: rinaStart,
     end_date: todayPlus(3),
     deposit: { type: 'uang', amount: 100000 },
     entries: [['SB-02', 2], ['KP-03', 1], ['HL-06', 2]],
   });
+  await backdatePickedUpAt(rinaBooking.id, rinaStart);
   console.log('  + Booking "aktif" (sedang berjalan, on-time): Rina Wulandari');
 
   // Terlambat, BELUM diproses lewat Pengembalian — nunjukkin badge TERLAMBAT
   // + saran denda keterlambatan yang dihitung live, sebelum staf memprosesnya.
+  const bagusStart = todayPlus(-6);
   const overdueBooking = await createBooking({
     customer: { name: 'Bagus Setiawan', phone: '081234000003' },
-    start_date: todayPlus(-6),
+    start_date: bagusStart,
     end_date: todayPlus(-2),
     deposit: { type: 'sim' },
     entries: [['CR-05', 1], ['TND-01', 1]],
   });
+  await backdatePickedUpAt(overdueBooking.id, bagusStart);
   await api(`/api/bookings/${overdueBooking.id}/penalties`, ownerToken, {
     method: 'POST',
     body: JSON.stringify({
@@ -778,9 +801,10 @@ async function main() {
   // (23 Nov 2026): kalau nomor fixture ini sudah pernah dipakai pelanggan lain
   // (data demo lama/pengujian manual), booking Ahmad Fauzi bisa ditautkan ke
   // customer_id ITU, bukan baris "Ahmad Fauzi" yang dicari persis by nama.
+  const ahmadStart = todayPlus(-3);
   const ahmadFirstBooking = await createBooking({
     customer: { name: 'Ahmad Fauzi', phone: '081234000004' },
-    start_date: todayPlus(-3),
+    start_date: ahmadStart,
     end_date: todayPlus(0),
     deposit: { type: 'paspor' },
     entries: [['MT-04', 1], ['HL-06', 1]],
@@ -795,6 +819,9 @@ async function main() {
     method: 'POST',
     body: JSON.stringify({ late_fee_amount: 0, extra_penalties: [], return_deposits: true }),
   });
+  // WAJIB setelah /return -- lihat alasan di demoReset.ts (status/denda
+  // sudah final sebelum PATCH kosmetik ini).
+  await backdatePickedUpAt(ahmadFirstBooking.id, ahmadStart);
   console.log('  + Booking "selesai" (tepat waktu): Ahmad Fauzi (transaksi pertama)');
 
   await createBooking({
@@ -811,9 +838,10 @@ async function main() {
   // denda dipisah eksplisit" punya contoh transaksi yang benar-benar
   // selesai diproses, bukan cuma tersirat dari badge TERLAMBAT yang belum
   // diproses (lihat booking Bagus Setiawan di atas untuk sisi "sebelum").
+  const sitiStart = todayPlus(-4);
   const lateBooking = await createBooking({
     customer: { name: 'Siti Rahma', phone: '081234000005' },
-    start_date: todayPlus(-4),
+    start_date: sitiStart,
     end_date: todayPlus(-2),
     deposit: { type: 'lainnya', note: 'Jaminan motor — kesepakatan langsung dengan pelanggan, dipegang terpisah' },
     entries: [['CR-05', 1], ['MT-04', 2]],
@@ -828,6 +856,7 @@ async function main() {
       return_deposits: true,
     }),
   });
+  await backdatePickedUpAt(lateBooking.id, sitiStart);
   console.log('  + Booking "telat" (sudah ditutup, denda keterlambatan + kehilangan): Siti Rahma');
 
   // Satu alat PENUH di akhir pekan terdekat — lihat komentar yang sama di

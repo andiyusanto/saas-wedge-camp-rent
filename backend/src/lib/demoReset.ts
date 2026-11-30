@@ -836,6 +836,64 @@ export async function resetDemoData(): Promise<DemoResetResult> {
     });
   }
 
+  // Waktu ambil data demo (brief 30 Nov 2026, koreksi koordinator) --
+  // POST /bookings (create_booking_atomic, migration 072) SELALU men-
+  // stempel `picked_up_at = now()` untuk booking yang langsung 'aktif'
+  // (benar untuk walk-in SUNGGUHAN, yang dicatat PAS saat barang
+  // diambil) -- tapi fixture demo ini membuat booking MUNDUR
+  // (start_date di masa lalu), jadi `picked_up_at` selalu "jam reset
+  // dijalankan", bisa SETELAH `end_date` (kasus Bagus Setiawan: mulai
+  // 24 Nov, kembali 28 Nov, diambil 30 Nov 09:28 -- jam reset). TIDAK
+  // menyentuh POST /bookings/create_booking_atomic sama sekali (dilarang
+  // brief, dan memang benar untuk akun ASLI) -- dikoreksi di SINI lewat
+  // PATCH langsung, SETELAH booking (dan /return kalau ada, lihat
+  // catatan di titik panggil) sudah selesai diproses.
+  //
+  // Dua pengaman WAJIB (koreksi koordinator):
+  // 1. start_date = HARI INI dibiarkan (jam `now()` asli) -- 10:00 WIB
+  //    bisa jatuh di MASA DEPAN kalau reset dijalankan pagi (mis. reset
+  //    07:00, start_date hari ini, "diambil 10:00" belum terjadi).
+  //    Cuma start_date BENAR-BENAR di masa lalu (`< hari ini`) yang
+  //    dikoreksi.
+  // 2. Untuk booking yang DITUTUP via /return di script ini (Ahmad
+  //    Fauzi booking pertama, Siti Rahma) -- PATCH ini HARUS dipanggil
+  //    SETELAH /return, TIDAK SEBELUM. computeDueAt (migration 072)
+  //    memakai TANGGAL end_date tapi JAM dari picked_up_at -- kalau
+  //    dikoreksi ke 10:00 SEBELUM /return dipanggil, dan reset kebetulan
+  //    dijalankan setelah jam 10:00+toleransi, /return akan salah
+  //    menghitung booking itu TELAT (status jadi 'telat' + denda telat
+  //    ikut muncul) padahal fixture ini dirancang "selesai tepat waktu".
+  //    Memanggil SETELAH /return berarti status/denda SUDAH ditentukan
+  //    duluan dari picked_up_at=now() yang asli (perilaku SAMA seperti
+  //    sebelum perbaikan ini) -- PATCH di sini murni kosmetik cetak
+  //    ulang "Diambil" setelah keputusan status terkunci.
+  async function backdatePickedUpAt(bookingId: string, start_date: string) {
+    const today = todayInWIB();
+    if (start_date >= today) return; // hari ini/masa depan -- lihat pengaman 1 di atas.
+
+    // "Jam wajar" tetap (10:00 WIB) -- brief cuma minta "jam wajar, zona
+    // rental demo", zona demo SELALU Asia/Jakarta (lihat PATCH businesses
+    // di atas), offset WIB tetap (+07:00, tanpa DST) jadi bisa ditulis
+    // literal tanpa helper konversi zona.
+    const picked_up_at = `${start_date}T10:00:00+07:00`;
+    // Koreksi koordinator poin 3: PATCH gagal (non-2xx) sudah melempar
+    // lewat rest() -- tapi filter yang cocok 0 baris TIDAK melempar,
+    // cuma balik array kosong (PostgREST). Filter id DAN business_id
+    // demo sekaligus (defense-in-depth, bukan cuma percaya bookingId
+    // benar), dan WAJIB persis 1 baris berubah -- kalau tidak, reset
+    // gagal JELAS (exception), bukan diam-diam membiarkan picked_up_at
+    // salah tanpa sepengetahuan siapa pun.
+    const rows = await rest<{ id: string }[]>(`bookings?id=eq.${bookingId}&business_id=eq.${businessId}`, ownerToken, {
+      method: 'PATCH',
+      body: JSON.stringify({ picked_up_at }),
+    });
+    if (rows.length !== 1) {
+      throw new Error(
+        `resetDemoData: PATCH picked_up_at booking ${bookingId} mengubah ${rows.length} baris (bukan 1) -- dibatalkan`,
+      );
+    }
+  }
+
   await createBooking({
     customer: { name: 'Dimas Prasetyo', phone: '081234000001' },
     start_date: todayPlus(3),
@@ -844,23 +902,32 @@ export async function resetDemoData(): Promise<DemoResetResult> {
     entries: [['TND-01', 1], ['MT-04', 2]],
   });
 
-  await createBooking({
+  const rinaStart = todayPlus(-1);
+  const rinaBooking = await createBooking({
     customer: { name: 'Rina Wulandari', phone: '081234000002' },
-    start_date: todayPlus(-1),
+    start_date: rinaStart,
     end_date: todayPlus(3),
     deposit: { type: 'uang', amount: 100000 },
     entries: [['SB-02', 2], ['KP-03', 1], ['HL-06', 2]],
   });
+  // Booking ini TIDAK ditutup lewat /return di script ini (tetap 'aktif'
+  // sampai staf memprosesnya sendiri) -- aman dikoreksi segera, tidak ada
+  // keputusan status yang bisa ikut terpengaruh urutan PATCH ini.
+  await backdatePickedUpAt(rinaBooking.id, rinaStart);
 
   // Terlambat, BELUM diproses lewat Pengembalian — nunjukkin badge TERLAMBAT
   // + saran denda keterlambatan yang dihitung live, sebelum staf memprosesnya.
+  const bagusStart = todayPlus(-6);
   const overdueBooking = await createBooking({
     customer: { name: 'Bagus Setiawan', phone: '081234000003' },
-    start_date: todayPlus(-6),
+    start_date: bagusStart,
     end_date: todayPlus(-2),
     deposit: { type: 'sim' },
     entries: [['CR-05', 1], ['TND-01', 1]],
   });
+  // Sama seperti Rina -- booking ini TETAP 'aktif'/terlambat, tidak pernah
+  // ditutup lewat /return di script ini, aman dikoreksi segera.
+  await backdatePickedUpAt(overdueBooking.id, bagusStart);
   await selfApi(`/api/bookings/${overdueBooking.id}/penalties`, ownerToken, {
     method: 'POST',
     body: JSON.stringify({
@@ -881,9 +948,10 @@ export async function resetDemoData(): Promise<DemoResetResult> {
   // (23 Nov 2026): kalau nomor fixture ini sudah pernah dipakai pelanggan lain
   // (data demo lama/pengujian manual), booking Ahmad Fauzi bisa ditautkan ke
   // customer_id ITU, bukan baris "Ahmad Fauzi" yang dicari persis by nama.
+  const ahmadStart = todayPlus(-3);
   const ahmadFirstBooking = await createBooking({
     customer: { name: 'Ahmad Fauzi', phone: '081234000004' },
-    start_date: todayPlus(-3),
+    start_date: ahmadStart,
     end_date: todayPlus(0),
     deposit: { type: 'paspor' },
     entries: [['MT-04', 1], ['HL-06', 1]],
@@ -898,6 +966,13 @@ export async function resetDemoData(): Promise<DemoResetResult> {
     method: 'POST',
     body: JSON.stringify({ late_fee_amount: 0, extra_penalties: [], return_deposits: true }),
   });
+  // Koreksi koordinator poin 1: WAJIB SETELAH /return, tidak sebelum --
+  // status 'selesai tepat waktu' dan late_fee_amount=0 di atas sudah
+  // ditentukan dari picked_up_at=now() yang ASLI (perilaku sebelum
+  // perbaikan ini, tidak diubah). PATCH di sini murni kosmetik cetak
+  // ulang "Diambil" setelah keputusannya terkunci -- lihat catatan
+  // lengkap di definisi backdatePickedUpAt().
+  await backdatePickedUpAt(ahmadFirstBooking.id, ahmadStart);
 
   await createBooking({
     customer_id: ahmadCustomerId,
@@ -912,9 +987,10 @@ export async function resetDemoData(): Promise<DemoResetResult> {
   // denda dipisah eksplisit" punya contoh transaksi yang benar-benar
   // selesai diproses, bukan cuma tersirat dari badge TERLAMBAT yang belum
   // diproses (lihat booking Bagus Setiawan di atas untuk sisi "sebelum").
+  const sitiStart = todayPlus(-4);
   const lateBooking = await createBooking({
     customer: { name: 'Siti Rahma', phone: '081234000005' },
-    start_date: todayPlus(-4),
+    start_date: sitiStart,
     end_date: todayPlus(-2),
     deposit: { type: 'lainnya', note: 'Jaminan motor — kesepakatan langsung dengan pelanggan, dipegang terpisah' },
     entries: [['CR-05', 1], ['MT-04', 2]],
@@ -929,6 +1005,9 @@ export async function resetDemoData(): Promise<DemoResetResult> {
       return_deposits: true,
     }),
   });
+  // Sama alasan dengan Ahmad Fauzi di atas -- SETELAH /return, murni
+  // kosmetik, late_fee_amount=110000 di atas sudah final.
+  await backdatePickedUpAt(lateBooking.id, sitiStart);
 
   // --- Satu alat PENUH di akhir pekan terdekat — supaya demo bisa langsung
   // menunjukkan momen "kalender menolak transaksi bentrok" (skrip DM
