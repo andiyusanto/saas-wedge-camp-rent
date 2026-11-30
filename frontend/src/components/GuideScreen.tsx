@@ -704,14 +704,14 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           rows={[
             { label: 'Kode & Nama', desc: 'Kode internal (mis. TND-04) dan nama alat yang tampil di seluruh layar lain.' },
             { label: 'Total Stok', desc: 'Jumlah unit yang dimiliki.' },
-            { label: 'Harga/hari', desc: 'Tarif harian normal.' },
+            { label: 'Harga/hari', desc: 'Tarif harian normal. Boleh ketik titik pemisah ribuan (mis. "25.000") — otomatis terformat sambil mengetik dan tersimpan sebagai angka yang benar (25000), beda dari dulu yang bisa salah tersimpan jadi 25.' },
             {
               label: 'Harga per hari',
               desc: 'Opsional, lewat "Atur harga per hari" — isi tarif hari ke-2 sampai ke-5 dan hari ke-6 dst kalau sewa lama dapat harga lebih murah per hari. Tingkat yang dikosongkan otomatis ikut tarif tingkat sebelumnya, jadi alat dengan harga tetap cukup isi "Sewa /Hari" saja.',
             },
             {
               label: 'Paket N hari',
-              desc: 'Untuk alat sewa flat per-trip (bukan per hari lepas): isi "Sewa /Hari" dengan harga paketnya, isi "Tarif lewat paket" kalau ada tarif untuk sewa melewati paket, lalu klik tombol Paket 2/3/4/5 hari — otomatis mengisi hari ke-2 sampai N dengan Rp0 dan hari setelahnya dengan "Tarif lewat paket" tadi. Lihat juga pengaturan Paket Minimal/Maksimal Hari Sewa (bagian 7).',
+              desc: 'Untuk alat sewa flat per-trip (bukan per hari lepas): isi "Sewa /Hari" dengan harga paketnya, isi "Tarif lewat paket" kalau ada tarif untuk sewa melewati paket, lalu klik tombol Paket 2/3/4/5 hari — otomatis mengisi hari ke-2 sampai N dengan Rp0 dan hari setelahnya dengan "Tarif lewat paket" tadi. "Tarif lewat paket" ini JUGA jadi dasar hitung denda telat — dikosongkan/Rp0 berarti denda telat alat ini jadi Rp0 (muncul peringatan non-blocking kalau itu terjadi, dengan tombol "Isi 50%" sebagai usulan cepat). Lihat juga pengaturan Paket Minimal/Maksimal Hari Sewa (bagian 7).',
             },
             { label: 'Foto', desc: 'Unggah langsung dari galeri/kamera — foto otomatis dikompres sebelum diunggah, tidak perlu tempel URL manual.' },
             {
@@ -981,12 +981,24 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           — kalau diisi, kamu akan ditanya dulu arti harga di Katalog sekarang ("Harga katalog = harga 1 paket (N
           hari)" atau "Harga katalog = harga per hari, harga paket = harga × N") supaya tidak salah kali/bagi, lalu
           isi persentase <Ui>Tarif lewat paket</Ui> (default 50%, dibulatkan ke Rp500 terdekat) — pratinjau menampilkan
-          harga paket lama → baru PER ALAT sebelum ditekan Terapkan. Paket dengan harga <Ui>sendiri</Ui> (bukan ikut
+          harga paket lama → baru PER ALAT, dengan centang di setiap baris (ada kotak cari kalau alat lebih dari 5)
+          supaya kamu bisa pilih alat mana saja yang ikut diterapkan — alat yang tidak dicentang tampil "tidak
+          diubah" dan harganya tetap sama persis. Paket dengan harga <Ui>sendiri</Ui> (bukan ikut
           harga alat, lihat Paket Alat di <SectionLink id="g-katalog">bagian 5</SectionLink>) dilewati — tetap
           harus diatur manual lewat Katalog. Penerapannya atomik (satu per satu alat, atau tidak sama sekali) — kalau
           ada alat yang gagal, tidak ada satu pun harga yang berubah dan aplikasi memberi tahu alat mana yang gagal.
           Harga tiap alat tetap bisa diubah lagi satu-satu di Katalog &amp; Stok Alat sesudahnya.
         </p>
+        <Note>
+          Kalau skema Paket sudah tersimpan tapi ada alat aktif yang <Ui>Tarif lewat paket</Ui>-nya masih Rp0,
+          kartu ini menampilkan peringatan "X alat belum punya tarif lewat paket, dendanya akan Rp0" lengkap dengan
+          daftar namanya dan tautan langsung ke <Ui>Terapkan harga paket</Ui> — peringatan ini tetap muncul kapan
+          pun kartu dibuka (bukan cuma sesaat setelah Simpan) selama kondisinya masih benar. Kalau memang disengaja
+          (mis. alat itu tidak pernah disewa lebih dari sekali paket), tekan <Ui>Sengaja Rp0, sembunyikan</Ui> di
+          samping nama alatnya — tersimpan per perangkat, bisa dibatalkan lewat <Ui>Tampilkan lagi</Ui>. Mengubah
+          angka "N hari" di radio Paket mengosongkan ulang centang pratinjau Terapkan (kembali ke semua tercentang),
+          karena harga paket lama/baru di tabelnya ikut berubah.
+        </Note>
         <p>
           Di bawah opsi yang dipilih, kartu ini juga menampilkan ringkasan setelan yang SEDANG berlaku (mis. "Paket 3
           hari → Cara hitung: per hari · Minimal 3 hari · Maksimal: terima lebih lama · Label: 3H2M") plus tautan{' '}
