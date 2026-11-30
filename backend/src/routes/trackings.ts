@@ -10,6 +10,7 @@ import {
   computeFullDayLateFeeFlat,
   computeHourlyLateFee,
   fullDayLateDays,
+  deriveLateFeeZeroReason,
 } from '../lib/penalty.js';
 import type { LateFeeMode } from '../lib/penalty.js';
 import { rentalDuration, todayInTz, addDays } from '../lib/dates.js';
@@ -270,6 +271,29 @@ router.get('/trackings', async (req, res) => {
     // lateFeeBreakdown=[], lateFeeHourly=null -- nilai awal di atas sudah
     // tepat, tidak perlu cabang eksplisit.
 
+    // Bagian C (brief lanjutan, Tahap 2, 30 Nov 2026) -- ALASAN Rp0,
+    // MURNI dari nilai yang SUDAH dihitung di atas dari SNAPSHOT booking
+    // (late_fee_mode, *_at_booking, rentDuration, toleransi) -- bukan
+    // katalog sekarang, bukan deteksi ulang apa pun. Field TAMBAHAN
+    // saja, TIDAK ADA rumus yang berubah. Cuma relevan kalau SUNGGUHAN
+    // telat (lewat toleransi) DAN total saran Rp0 -- "masih dalam
+    // toleransi" bukan telat sama sekali, tidak pernah dapat alasan ini.
+    // Sebagian alat Rp0 (total masih >0) juga TIDAK dapat alasan --
+    // breakdown per-alat yang sudah ada cukup menjelaskan itu.
+    const isOverdue = !isPendingPickup && hLate > business.late_tolerance_hours;
+    const lateFeeZeroReason = deriveLateFeeZeroReason({
+      isOverdue,
+      suggestedLateFee,
+      lateFeeMode,
+      needsManualInput: lateFeeHourly?.needs_manual_input ?? false,
+      hasBookingItems: bookingItems.length > 0,
+      // Snapshot null (booking dari sebelum migration 034) tidak pernah
+      // bisa dibedakan dari "tarif lewat paket memang 0" lewat data
+      // snapshot-nya sendiri -- dilabeli terpisah ('snapshot_lama')
+      // lewat `hasTieredSnapshot=false` di bawah.
+      hasTieredSnapshot: bookingItems.some((bi) => bi.day2_rate_at_booking != null),
+    });
+
     return {
       id: b.id,
       booking_number: b.booking_number,
@@ -286,7 +310,7 @@ router.get('/trackings', async (req, res) => {
       picked_up_at: b.picked_up_at,
       due_at: dueAt.toISOString(),
       is_pending_pickup: isPendingPickup,
-      is_overdue: !isPendingPickup && hLate > business.late_tolerance_hours,
+      is_overdue: isOverdue,
       hours_late: Math.round(hLate * 10) / 10,
       daily_rate: dailyRate,
       suggested_late_fee: suggestedLateFee,
@@ -296,6 +320,10 @@ router.get('/trackings', async (req, res) => {
       // untuk tampilan mode-aware (badge "tanpa_denda" diperhalus, dsb).
       late_fee_mode: lateFeeMode,
       late_fee_hourly: lateFeeHourly,
+      // Bagian C (brief lanjutan, Tahap 2) -- null kalau tidak relevan
+      // (belum telat/toleransi, atau saran sudah >0) supaya frontend
+      // tidak perlu re-derive kapan harus menampilkan alasan ini.
+      late_fee_zero_reason: lateFeeZeroReason,
       items: ((b.booking_items ?? []) as unknown as BookingItemJoin[]).map((bi) => ({
         item_id: bi.item_id,
         name: bi.items?.name ?? '',

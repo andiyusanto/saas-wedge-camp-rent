@@ -252,3 +252,30 @@ export function computeHourlyLateFee(
   const fee = Math.round(cap != null ? Math.min(rawFee, cap) : rawFee);
   return { fee, hours, cap, capped: cap != null && rawFee > cap, needsManualInput: false };
 }
+
+export type LateFeeZeroReason = 'tanpa_denda' | 'tarif_lewat_paket_nol' | 'per_jam_belum_diisi' | 'snapshot_lama';
+
+// Bagian C (brief lanjutan, Tahap 2, 30 Nov 2026) -- alasan saran denda
+// Rp0 WALAU sudah telat, MURNI dari nilai yang SUDAH dihitung di jalur
+// normal routes/trackings.ts (suggestedLateFee, lateFeeMode,
+// lateFeeHourly.needsManualInput, snapshot *_at_booking) -- diekstrak
+// jadi fungsi murni di sini supaya testable tanpa Express/Supabase.
+// TIDAK ADA rumus denda yang berubah, cuma menjelaskan hasil yang sudah
+// ada. "masih dalam toleransi" (belum lewat toleransi) BUKAN telat sama
+// sekali -- pemanggil WAJIB pass isOverdue=false untuk kasus itu, bukan
+// fungsi ini yang menentukan apa itu telat.
+export function deriveLateFeeZeroReason(params: {
+  isOverdue: boolean;
+  suggestedLateFee: number;
+  lateFeeMode: LateFeeMode;
+  needsManualInput: boolean;
+  hasBookingItems: boolean;
+  hasTieredSnapshot: boolean;
+}): LateFeeZeroReason | null {
+  const { isOverdue, suggestedLateFee, lateFeeMode, needsManualInput, hasBookingItems, hasTieredSnapshot } = params;
+  if (!isOverdue || suggestedLateFee !== 0) return null;
+  if (lateFeeMode === 'tanpa_denda') return 'tanpa_denda';
+  if (lateFeeMode === 'per_jam') return needsManualInput ? 'per_jam_belum_diisi' : null;
+  if (!hasBookingItems) return null;
+  return hasTieredSnapshot ? 'tarif_lewat_paket_nol' : 'snapshot_lama';
+}

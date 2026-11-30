@@ -61,6 +61,17 @@ import {
 
 export type StatusFilter = 'all' | 'overdue' | 'active' | 'pending_pickup';
 
+// Bagian C (brief lanjutan, Tahap 2, 30 Nov 2026) -- teks alasan untuk
+// `late_fee_zero_reason` (GET /trackings, backend/src/routes/trackings.ts) --
+// MURNI tampilan, bukan logika hitung; bahasa awam menjelaskan KENAPA
+// saran denda Rp0 walau sudah telat.
+const ZERO_LATE_FEE_REASON_TEXT: Record<NonNullable<TrackingBooking['late_fee_zero_reason']>, string> = {
+  tanpa_denda: 'Rental ini tidak memungut denda telat (mode "Tanpa denda").',
+  tarif_lewat_paket_nol: 'Tarif lewat paket alat ini masih Rp0 — atur di Katalog & Stok Alat.',
+  per_jam_belum_diisi: 'Nominal Rp/jam belum diisi — atur di Kelola Usaha.',
+  snapshot_lama: 'Transaksi lama, tidak ada data tarif bertingkat untuk dihitung.',
+};
+
 // Mulai Sewa + ambil lebih awal (brief 23 Nov 2026) -- tanggal picked_up_at
 // dibaca lewat Date lokal BROWSER (device staf secara fisik ada di zona
 // rental, pola yang sama dengan todayStr()/formatDateTimeIndo di seluruh
@@ -1099,7 +1110,9 @@ function BookingCard({
             </div>
 
             {b.penalties.length === 0 ? (
-              <p className="text-[10px] text-[#6E6853] italic">Tidak ada denda pada sewa ini.</p>
+              <p className="text-[10px] text-[#6E6853] italic">
+                {b.is_overdue ? 'Belum ada denda tercatat.' : 'Tidak ada denda pada sewa ini.'}
+              </p>
             ) : (
               <div className="space-y-1.5 max-h-32 overflow-y-auto">
                 {lateFines.map((f) => (
@@ -1124,6 +1137,24 @@ function BookingCard({
                   </div>
                 ))}
               </div>
+            )}
+            {/* Bagian C (brief lanjutan, Tahap 2, 30 Nov 2026) -- perkiraan
+                LIVE dari saran yang SAMA dipakai ReturnModal (GET /trackings,
+                dihitung dari SNAPSHOT booking -- bukan rumus baru di sini).
+                Cuma tampilan, TIDAK menambah/mengubah total atau sisa
+                tagihan kartu ini sama sekali. "saat ini" sengaja ditulis --
+                batas jam bergerak terus selama belum dikembalikan. */}
+            {b.is_overdue && (
+              <p className="text-[10px] text-[#6E6853]">
+                Perkiraan denda telat saat ini:{' '}
+                <strong className={b.suggested_late_fee > 0 ? 'text-[#A8412E]' : 'text-[#26302B]'}>
+                  {formatIDR(b.suggested_late_fee)}
+                </strong>{' '}
+                — dicatat saat Proses Pengembalian.
+                {b.suggested_late_fee === 0 && b.late_fee_zero_reason && (
+                  <span className="italic"> {ZERO_LATE_FEE_REASON_TEXT[b.late_fee_zero_reason]}</span>
+                )}
+              </p>
             )}
             {/* Bebaskan denda telat (migration 077) -- hanya tampil kalau
                 pernah dibebaskan, TIDAK membuat baris penalties apa pun. */}

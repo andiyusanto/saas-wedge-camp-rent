@@ -8,6 +8,7 @@ import {
   computeDueAt,
   computeLateFee,
   computeTieredLateFee,
+  deriveLateFeeZeroReason,
   computeFullDayLateFee,
   computeFullDayLateFeeFlat,
   computeHourlyLateFee,
@@ -260,4 +261,53 @@ test('computeTieredLateFee: marginal ganjil pada setengah blok -> dibulatkan ke 
   const fee = computeTieredLateFee(6, 0, 1, rates);
   assert.equal(fee, 18_833);
   assert.equal(Number.isInteger(fee), true);
+});
+
+// ================================================================
+// deriveLateFeeZeroReason (brief lanjutan, Tahap 2 Bagian C, 30 Nov 2026)
+// ================================================================
+
+function zeroReasonArgs(overrides: Partial<Parameters<typeof deriveLateFeeZeroReason>[0]>) {
+  return {
+    isOverdue: true,
+    suggestedLateFee: 0,
+    lateFeeMode: 'bertahap_12jam' as const,
+    needsManualInput: false,
+    hasBookingItems: true,
+    hasTieredSnapshot: true,
+    ...overrides,
+  };
+}
+
+test('deriveLateFeeZeroReason: belum telat (masih toleransi) -> null, TIDAK PERNAH dianggap denda', () => {
+  assert.equal(deriveLateFeeZeroReason(zeroReasonArgs({ isOverdue: false })), null);
+});
+
+test('deriveLateFeeZeroReason: saran sudah >0 (termasuk sebagian alat Rp0, total tetap >0) -> null, tidak ada alasan ditampilkan', () => {
+  assert.equal(deriveLateFeeZeroReason(zeroReasonArgs({ suggestedLateFee: 50_000 })), null);
+});
+
+test('deriveLateFeeZeroReason: mode tanpa_denda -> "tanpa_denda"', () => {
+  assert.equal(deriveLateFeeZeroReason(zeroReasonArgs({ lateFeeMode: 'tanpa_denda' })), 'tanpa_denda');
+});
+
+test('deriveLateFeeZeroReason: mode per_jam, nominal belum diisi -> "per_jam_belum_diisi"', () => {
+  assert.equal(deriveLateFeeZeroReason(zeroReasonArgs({ lateFeeMode: 'per_jam', needsManualInput: true })), 'per_jam_belum_diisi');
+});
+
+test('deriveLateFeeZeroReason: mode per_jam, nominal SUDAH diisi tapi entah kenapa fee 0 -> null (tidak ada alasan jelas, jangan menebak)', () => {
+  assert.equal(deriveLateFeeZeroReason(zeroReasonArgs({ lateFeeMode: 'per_jam', needsManualInput: false })), null);
+});
+
+test('deriveLateFeeZeroReason: bertahap_12jam/per_hari_24jam, snapshot bertingkat ADA (day2_rate_at_booking terisi) -> "tarif_lewat_paket_nol"', () => {
+  assert.equal(deriveLateFeeZeroReason(zeroReasonArgs({ hasTieredSnapshot: true })), 'tarif_lewat_paket_nol');
+  assert.equal(deriveLateFeeZeroReason(zeroReasonArgs({ lateFeeMode: 'per_hari_24jam', hasTieredSnapshot: true })), 'tarif_lewat_paket_nol');
+});
+
+test('deriveLateFeeZeroReason: snapshot bertingkat TIDAK ADA (booking lama, sebelum migration 034) -> "snapshot_lama"', () => {
+  assert.equal(deriveLateFeeZeroReason(zeroReasonArgs({ hasTieredSnapshot: false })), 'snapshot_lama');
+});
+
+test('deriveLateFeeZeroReason: booking tanpa alat sama sekali (tidak realistis, tapi dijaga aman) -> null', () => {
+  assert.equal(deriveLateFeeZeroReason(zeroReasonArgs({ hasBookingItems: false })), null);
 });

@@ -31,6 +31,12 @@ export type TrackingBooking = {
   // bukan per alat) — `late_fee_breakdown` kosong untuk mode itu.
   late_fee_mode: 'bertahap_12jam' | 'per_hari_24jam' | 'per_jam' | 'tanpa_denda';
   late_fee_hourly: { hours: number; per_hour: number; cap: number | null; capped: boolean; needs_manual_input: boolean } | null;
+  // Bagian C (brief lanjutan, Tahap 2, 30 Nov 2026) -- alasan saran
+  // denda Rp0 WALAU sudah telat (lewat toleransi), MURNI dari snapshot
+  // booking yang sama dipakai `suggested_late_fee`/`late_fee_breakdown`
+  // di atas -- bukan katalog sekarang. null kalau belum telat/masih
+  // toleransi, ATAU saran sudah >0 (tidak relevan).
+  late_fee_zero_reason: 'tanpa_denda' | 'tarif_lewat_paket_nol' | 'per_jam_belum_diisi' | 'snapshot_lama' | null;
   items: {
     item_id: string;
     name: string;
