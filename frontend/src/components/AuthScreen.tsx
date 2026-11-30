@@ -13,6 +13,7 @@ export function AuthScreen({
   inviteCode,
   forceDaftar = false,
   signupSource = null,
+  sessionExpired = false,
 }: {
   inviteCode: string | null;
   // Prasyarat tombol "Daftar Gratis" landing (brief 17 Nov 2026) --
@@ -21,6 +22,11 @@ export function AuthScreen({
   // AuthForm di bawah).
   forceDaftar?: boolean;
   signupSource?: string | null;
+  // "Sesi berakhir" (brief 25 Nov 2026) -- true kalau sesi mati TANPA
+  // diminta (lihat useAuth.ts/App.tsx). App.tsx sudah memastikan
+  // `forceDaftar` ikut dimatikan kalau ini true, jadi di sini cukup
+  // tampilkan banner-nya saja di mode 'masuk' (lihat AuthForm).
+  sessionExpired?: boolean;
 }) {
   if (!isSupabaseConfigured) {
     return (
@@ -36,7 +42,9 @@ export function AuthScreen({
     );
   }
 
-  return <AuthForm inviteCode={inviteCode} forceDaftar={forceDaftar} signupSource={signupSource} />;
+  return (
+    <AuthForm inviteCode={inviteCode} forceDaftar={forceDaftar} signupSource={signupSource} sessionExpired={sessionExpired} />
+  );
 }
 
 function Brand() {
@@ -91,10 +99,12 @@ function AuthForm({
   inviteCode,
   forceDaftar = false,
   signupSource = null,
+  sessionExpired = false,
 }: {
   inviteCode: string | null;
   forceDaftar?: boolean;
   signupSource?: string | null;
+  sessionExpired?: boolean;
 }) {
   // Temuan Andi (2 Nov 2026): penerima undangan hampir selalu BELUM
   // punya akun — default ke mode Daftar begitu ada ?invite= di URL,
@@ -262,6 +272,17 @@ function AuthForm({
     <main className="min-h-screen flex items-center justify-center p-4 bg-[#F1EEE2]">
       <div className="w-full max-w-sm bg-[#FBFAF4] rounded-2xl border border-[#DBD5C1] shadow-sm p-6">
         <Brand />
+
+        {/* "Sesi berakhir" (brief 25 Nov 2026) -- cuma mode 'masuk', pisah
+            dari state `error` (login salah password dkk tetap tampil
+            independen, tidak ketimpa/ketimpakan). App.tsx sudah memaksa
+            `forceDaftar` ke false kalau sessionExpired, jadi tidak pernah
+            nabrak sama InviteBanner/mode daftar di bawah. */}
+        {mode === 'masuk' && sessionExpired && (
+          <p className="text-xs font-semibold text-[#A65C2A] bg-[#FAF0EE] border border-[#A65C2A]/30 rounded-lg p-2.5 mt-3">
+            Sesi kamu berakhir, silakan masuk lagi.
+          </p>
+        )}
 
         {inviteCode && <InviteBanner inviteCode={inviteCode} />}
 

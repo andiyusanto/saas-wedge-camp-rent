@@ -90,6 +90,11 @@ export async function apiFetch<T = unknown>(session: Session, path: string, init
       // manual (App.tsx) yang TETAP scope default untuk akun asli --
       // jalur ini bukan permintaan logout dari user, murni reaksi token
       // tidak valid di perangkat INI saja.
+      //
+      // SENGAJA TIDAK memanggil markIntentionalLogout() (brief "Sesi
+      // berakhir" 25 Nov 2026, lib/intentionalLogout.ts) -- signOut di
+      // sini justru harus dikenali sebagai TAK TERDUGA oleh useAuth.ts,
+      // supaya pesan "Sesi berakhir" muncul di AuthScreen.
       await supabase?.auth.signOut({ scope: 'local' });
       throw new Error('Sesi berakhir, silakan masuk lagi.');
     }

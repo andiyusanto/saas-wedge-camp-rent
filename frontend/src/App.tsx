@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { LogOut } from 'lucide-react';
 import { supabase } from './lib/supabaseClient';
 import { useAuth } from './hooks/useAuth';
+import { markIntentionalLogout, clearIntentionalLogoutMarker } from './lib/intentionalLogout';
 import { useBusiness } from './hooks/useBusiness';
 import { useBookingRequests } from './hooks/useBookingRequests';
 import { useSubscription } from './hooks/useSubscription';
@@ -172,8 +173,24 @@ function clearInviteCode() {
 // diubah sama sekali oleh brief ini.
 function performLogout(isDemo: boolean) {
   clearAllBookingDraftsOnLogout();
+  // Tandai logout ini SENGAJA (brief "Sesi berakhir" 25 Nov 2026) --
+  // dipasang SEBELUM signOut() supaya listener SIGNED_OUT (useAuth.ts,
+  // termasuk di tab lain via BroadcastChannel) tahu ini bukan kematian
+  // sesi tak terduga. Kalau signOut TERNYATA gagal/melempar, logout ini
+  // tidak sungguhan terjadi -- marker dibuang lagi supaya tidak diam-diam
+  // menutupi kematian sesi SUNGGUHAN berikutnya.
+  markIntentionalLogout();
   if (!supabase) return Promise.resolve({ error: null });
-  return supabase.auth.signOut(isDemo ? { scope: 'local' } : undefined);
+  return supabase.auth.signOut(isDemo ? { scope: 'local' } : undefined).then(
+    (result) => {
+      if (result?.error) clearIntentionalLogoutMarker();
+      return result;
+    },
+    (err) => {
+      clearIntentionalLogoutMarker();
+      throw err;
+    },
+  );
 }
 
 // Layar pilihan demo->daftar (brief 25 Nov 2026) -- ditampilkan kalau
@@ -283,7 +300,7 @@ function AdminOnlyView({ session, onLogout }: { session: Session; onLogout: () =
 }
 
 function App() {
-  const { session, loading: authLoading, isPasswordRecovery, clearPasswordRecovery } = useAuth();
+  const { session, loading: authLoading, isPasswordRecovery, clearPasswordRecovery, sessionExpired } = useAuth();
   const {
     business,
     role,
@@ -462,7 +479,21 @@ function App() {
   // dengan sesi recovery tanpa sempat ganti password.
   if (isPasswordRecovery) return <ResetPasswordScreen onDone={clearPasswordRecovery} />;
 
-  if (!session) return <AuthScreen inviteCode={inviteCode} forceDaftar={forceDaftar} signupSource={signupSource} />;
+  // sessionExpired MENANG atas forceDaftar -- sesi yang mati tak terduga
+  // selalu mendarat di mode masuk (akun ini SUDAH ada), bukan ikut
+  // ?daftar=1 dari URL tab ini. Jalur "Keluar dari demo & daftar" TIDAK
+  // kena ini sama sekali -- logout itu SENGAJA (marker terpasang), jadi
+  // sessionExpired tidak pernah true untuknya, forceDaftar tetap utuh.
+  if (!session) {
+    return (
+      <AuthScreen
+        inviteCode={inviteCode}
+        forceDaftar={sessionExpired ? false : forceDaftar}
+        signupSource={signupSource}
+        sessionExpired={sessionExpired}
+      />
+    );
+  }
 
   // Layar pilihan demo->daftar (brief 25 Nov 2026) — `?daftar=1` dibuka
   // SELAGI sesi aktif adalah akun demo. Akun ASLI (bukan demo) yang
