@@ -422,7 +422,8 @@ function ItemFormModal({
                       // "terdeteksi harga paket 5 hari" (presisi palsu).
                       <p className="text-[11px] text-[#A65C2A] font-semibold">
                         Hari ke-2 dan seterusnya Rp0: sewa berapa hari pun harganya sama, dan denda telat juga akan
-                        Rp0. Isi tarif lewat paket di atas kalau ingin ada denda otomatis.
+                        Rp0. Kalau ingin ada denda otomatis, isi kolom Hari ke-2 dst secara manual di atas (tombol
+                        Paket tidak relevan di sini karena panjang paketnya tidak diketahui).
                       </p>
                     )}
                     {canShowIsi50 && (
