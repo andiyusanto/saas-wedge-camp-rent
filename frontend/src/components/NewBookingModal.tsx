@@ -18,7 +18,7 @@ import type { BookingDraftData } from '../hooks/useBookingDrafts';
 import { resizeImageToDataUrl } from '../utils/imageResize';
 import { filterKeepingSelected, matchesSearchQuery } from '../utils/search';
 import { MoneyInput } from './MoneyInput';
-import { sanitizePastedAmount } from '../utils/money';
+import { sanitizePastedAmount, numberToCanonicalDigits } from '../utils/money';
 import {
   formatIDR,
   formatDateIndo,
@@ -353,6 +353,13 @@ export function NewBookingModal({
   // supaya tidak menambah friksi di kasus umum (sudah pilih jaminan).
   const [noDepositConfirmed, setNoDepositConfirmed] = useState(false);
   const [dpPaid, setDpPaid] = useState('0');
+  // Bagian E (brief lanjutan, Tahap 2, 30 Nov 2026) -- true SELAMA DP
+  // terakhir diisi lewat tombol "Samakan dengan total" DAN belum diketik
+  // ulang manual sejak itu. Dipakai MURNI untuk peringatan "Total
+  // berubah, DP belum menutup total" kalau totalPrice berubah SETELAH
+  // itu (mis. alat ditambah/dikurangi) -- TIDAK PERNAH mengubah dpPaid
+  // secara otomatis, cuma menampilkan peringatan.
+  const [dpMatchedTotal, setDpMatchedTotal] = useState(false);
   // Cara bayar DP (brief Pelunasan 17 Nov 2026) -- opsional, kolom &
   // trigger log_initial_dp_payment() sudah siap (migration 067). '' =
   // tidak dicatat, pola sama baris lama sebelum fitur ini ada.
@@ -1976,12 +1983,34 @@ export function NewBookingModal({
               )}
 
               <div>
-                <label className="block font-semibold text-[#26302B] mb-1">Uang Muka (DP)</label>
+                <label className="block font-semibold text-[#26302B] mb-1">Uang muka / dibayar sekarang</label>
                 <MoneyInput
                   value={dpPaid}
-                  onChange={setDpPaid}
+                  onChange={(v) => {
+                    setDpPaid(v);
+                    setDpMatchedTotal(false);
+                  }}
                   className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold text-base focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
                 />
+                {/* Bagian E -- "Samakan dengan total" mengisi DP = total
+                    SAAT INI (pola sama "Lunasi sisa" di PaymentModal.tsx).
+                    Nonaktif kalau total Rp0 (tidak ada artinya). */}
+                <button
+                  type="button"
+                  disabled={totalPrice <= 0}
+                  onClick={() => {
+                    setDpPaid(numberToCanonicalDigits(totalPrice));
+                    setDpMatchedTotal(true);
+                  }}
+                  className="mt-1 text-xs font-bold text-[#2B4739] underline disabled:opacity-50 disabled:no-underline"
+                >
+                  Samakan dengan total ({formatIDR(totalPrice)})
+                </button>
+                {dpMatchedTotal && Number(dpPaid) !== totalPrice && (
+                  <p className="mt-1 text-[11px] font-semibold text-[#A65C2A]">
+                    Total berubah, DP belum menutup total.
+                  </p>
+                )}
               </div>
               {Number(dpPaid) > 0 && (
                 <div>
