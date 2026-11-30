@@ -970,6 +970,15 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           Harga tiap alat tetap bisa diubah lagi satu-satu di Katalog &amp; Stok Alat sesudahnya.
         </p>
         <p>
+          Di bawah opsi yang dipilih, kartu ini juga menampilkan ringkasan setelan yang SEDANG berlaku (mis. "Paket 3
+          hari → Cara hitung: per hari · Minimal 3 hari · Maksimal: terima lebih lama · Label: 3H2M") plus tautan{' '}
+          <Ui>Detail di Pengaturan lanjutan ↓</Ui> yang membuka kartu Pengaturan Lanjutan (lihat di bawah) dan
+          langsung scroll ke sana. Kalau salah satu setelan terkait diubah lewat Pengaturan Lanjutan sampai tidak
+          cocok lagi dengan skema yang tersimpan, kartu ini menampilkan <Ui>Skema kustom</Ui> beserta SEBAB-nya (mis.
+          "minimal 2 hari, tidak cocok dengan pilihan di atas") dan tombol <Ui>Kembalikan ke Paket N hari</Ui> untuk
+          langsung mengembalikan ke skema sebelumnya.
+        </p>
+        <p>
           Bagian <Ui>Info Usaha</Ui> di paling atas tab ini untuk ubah nama usaha, nama pemilik, no. telepon, alamat
           usaha, dan toleransi telat (lihat <SectionLink id="g-setup">bagian 1</SectionLink>). Alamat di sini ikut tercetak otomatis di struk WhatsApp dan
           Nota Sewa cetak/PDF kalau diisi — beda dari alamat di tab <Ui>Etalase &amp; Pesanan Online</Ui> (<SectionLink id="g-etalase">bagian 8</SectionLink>) yang tampil
@@ -1006,7 +1015,10 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           disentuh sehari-hari, jadi tersembunyi dulu supaya tidak membingungkan saat pertama kali buka Kelola Usaha.
           <Ui>Cara Hitung Durasi Sewa</Ui> dan <Ui>Label Lama Sewa</Ui> tetap tampil langsung di luar kartu ini (lebih
           sering relevan, dan sudah terwakili oleh kartu <Ui>Skema Sewa Kamu</Ui> di atas). Status terbuka/tertutup
-          diingat per perangkat (default TERTUTUP di perangkat baru), tidak memengaruhi perangkat/staf lain.
+          diingat per perangkat (default TERTUTUP di perangkat baru), tidak memengaruhi perangkat/staf lain. Field di
+          sini yang juga dikendalikan kartu <Ui>Skema Sewa Kamu</Ui> (Minimal/Maksimal Hari, Cara Hitung Durasi Sewa,
+          Label Lama Sewa) punya catatan "Bisa diatur singkat lewat kartu Skema Sewa Kamu ↑" — dan kalau perubahan di
+          sini akan membuat skema jadi Kustom, muncul peringatan non-blocking sebelum ditekan Simpan.
         </p>
         <p className="font-bold text-xs mt-2">Batas Jam Kembali</p>
         <p>

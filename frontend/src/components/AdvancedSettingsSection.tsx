@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronDown, ChevronUp, Settings2 } from 'lucide-react';
 
@@ -38,8 +38,22 @@ export function AdvancedSettingsSection({ children }: { children: ReactNode }) {
     writeStoredOpen(next);
   }
 
+  // Brief "Keterhubungan kartu Skema Sewa ↔ Pengaturan lanjutan" (24
+  // Nov 2026) -- link di RentalSchemeCard (komponen SAUDARA, bukan
+  // induk/anak) memaksa accordion ini terbuka lewat event ini, lalu
+  // tetap menghormati status localStorage yang SUDAH ADA untuk
+  // interaksi berikutnya (toggle manual sesudahnya tetap seperti biasa).
+  useEffect(() => {
+    function handleForceOpen() {
+      setOpen(true);
+      writeStoredOpen(true);
+    }
+    window.addEventListener('sewalog:open-advanced-settings', handleForceOpen);
+    return () => window.removeEventListener('sewalog:open-advanced-settings', handleForceOpen);
+  }, []);
+
   return (
-    <div className="flex flex-col gap-2 pt-2 border-t border-[#E6E1D2]">
+    <div id="pengaturan-lanjutan-section" className="flex flex-col gap-2 pt-2 border-t border-[#E6E1D2]">
       <button
         type="button"
         onClick={toggle}

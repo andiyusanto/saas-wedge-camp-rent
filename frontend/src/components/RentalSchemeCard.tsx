@@ -3,7 +3,14 @@ import { ListChecks, Check } from 'lucide-react';
 import type { Business, BusinessUpdateInput } from '../hooks/useBusiness';
 import { useItems } from '../hooks/useItems';
 import { supabase } from '../lib/supabaseClient';
-import { deriveSchemeOption, settingsForSchemeOption, type RentalSchemeOption } from '../utils/rentalScheme';
+import {
+  deriveSchemeOption,
+  settingsForSchemeOption,
+  labelForOption,
+  nearestSchemeOption,
+  type RentalSchemeOption,
+  type RentalSchemeSettings,
+} from '../utils/rentalScheme';
 import { computePackageTierRates, formatIDR } from '../utils/formatters';
 
 // "Skema Sewa Kamu" (brief Pilih Skema Sewa 24 Nov 2026) -- satu kartu
@@ -17,11 +24,17 @@ function roundToNearest500(value: number): number {
   return Math.round(value / 500) * 500;
 }
 
-function labelForOption(option: RentalSchemeOption): string {
-  if (option.kind === 'per_hari') return 'Per hari';
-  if (option.kind === 'per_malam') return 'Per malam / 24 jam';
-  if (option.kind === 'paket') return `Paket ${option.days} hari`;
-  return 'Skema kustom';
+// Brief "Keterhubungan kartu Skema Sewa ↔ Pengaturan lanjutan" (24 Nov
+// 2026) -- klik ini membuka accordion Pengaturan Lanjutan (yang ada di
+// BusinessInfoSection, komponen SAUDARA, bukan induk/anak) DAN scroll
+// ke sana. Dihubungkan lewat CustomEvent + id DOM, bukan prop-drilling
+// lewat TeamScreen -- AdvancedSettingsSection sudah berdiri sendiri
+// dengan localStorage-nya sendiri, event ini cuma memaksanya terbuka
+// sekali lalu tetap menghormati status localStorage seperti biasa
+// untuk interaksi berikutnya.
+function openAdvancedSettingsAndScroll() {
+  window.dispatchEvent(new CustomEvent('sewalog:open-advanced-settings'));
+  document.getElementById('pengaturan-lanjutan-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 export function RentalSchemeCard({
@@ -70,6 +83,27 @@ export function RentalSchemeCard({
 
   const pendingOption = buildOption();
 
+  // Setelan SEKARANG (tersimpan di DB, bukan draf radio di kartu ini) --
+  // dipakai Bagian A (ringkasan "setelan yang sedang berlaku") dan
+  // Bagian C (teks sebab kustom) dari brief keterhubungan 24 Nov 2026.
+  const currentRaw: RentalSchemeSettings = {
+    rental_day_mode: business.rental_day_mode,
+    duration_label_style: business.duration_label_style,
+    min_rental_days: business.min_rental_days,
+    max_rental_days: business.max_rental_days,
+  };
+  // Koreksi koordinator 25 Nov 2026: TIDAK dihitung dari state radio
+  // lokal (`selected`/`packageDays`/...) -- itu cuma benar selama
+  // komponen belum remount (reload/kunjungan baru akan mengisi radio
+  // dari setelan yang SUDAH kustom, menghilangkan sebab+tombol tepat di
+  // kasus yang paling sering terjadi). `nearestSchemeOption()` dihitung
+  // LANGSUNG dari setelan tersimpan (currentRaw), jadi tetap benar
+  // kapan pun kartu ini dibuka/di-reload.
+  const nearest = currentOption.kind === 'kustom' ? nearestSchemeOption(currentRaw) : null;
+  const schemeDrifted = nearest !== null;
+  const mismatchReason = nearest?.mismatch ?? null;
+  const driftSuggestion: RentalSchemeOption | null = nearest?.option ?? null;
+
   function summaryLines(option: RentalSchemeOption): string[] {
     const s = settingsForSchemeOption(option as Exclude<RentalSchemeOption, { kind: 'kustom' }>);
     const lines = [
@@ -81,12 +115,17 @@ export function RentalSchemeCard({
     return lines;
   }
 
-  async function handleSave() {
-    if (!pendingOption) return;
+  // `optionOverride` -- dipakai tombol "Kembalikan ke ..." (Bagian C,
+  // brief keterhubungan) supaya bisa menyimpan `driftSuggestion`
+  // langsung tanpa harus mencocokkan radio di kartu ini dulu. Simpan
+  // biasa tetap memakai `pendingOption` (dari radio) seperti sebelumnya.
+  async function handleSave(optionOverride?: RentalSchemeOption) {
+    const optionToSave = optionOverride ?? pendingOption;
+    if (!optionToSave) return;
     setSaving(true);
     setError(null);
     setSaved(false);
-    const s = settingsForSchemeOption(pendingOption as Exclude<RentalSchemeOption, { kind: 'kustom' }>);
+    const s = settingsForSchemeOption(optionToSave as Exclude<RentalSchemeOption, { kind: 'kustom' }>);
     const { error: err } = await onSave({
       name: business.name,
       owner_name: business.owner_name,
@@ -172,11 +211,45 @@ export function RentalSchemeCard({
         <span>Skema Sewa Kamu</span>
       </h2>
 
-      {currentOption.kind === 'kustom' && selected === null && (
+      {currentOption.kind === 'kustom' && schemeDrifted && (
+        <div className="p-2.5 rounded-xl bg-[#FAF0EE] border border-[#A65C2A]/40 space-y-1.5">
+          <p className="text-xs text-[#A65C2A] font-semibold">
+            Skema kustom{mismatchReason ? `: ${mismatchReason}` : ''}, tidak cocok dengan pilihan di atas.
+          </p>
+          <p className="text-[11px] text-[#6E6853]">
+            Biasanya karena ada setelan terkait yang diubah lewat Pengaturan Lanjutan. Tidak masalah, tetap bisa
+            dibiarkan begini, atau kembalikan ke skema yang terakhir dipilih di sini.
+          </p>
+          <button
+            type="button"
+            onClick={() => handleSave(driftSuggestion ?? undefined)}
+            disabled={saving}
+            className="text-xs font-semibold text-[#2B4739] hover:underline disabled:opacity-60"
+          >
+            Kembalikan ke {labelForOption(driftSuggestion as RentalSchemeOption)}
+          </button>
+        </div>
+      )}
+
+      {currentOption.kind === 'kustom' && !schemeDrifted && (
         <p className="text-xs text-[#A65C2A] font-semibold">
           Skema kustom — setelanmu sekarang tidak cocok persis dengan salah satu opsi di bawah. Tidak masalah, tetap
           bisa diatur manual lewat Pengaturan Lanjutan. Pilih salah satu opsi di bawah kalau mau menyederhanakan.
         </p>
+      )}
+
+      {currentOption.kind !== 'kustom' && (
+        <div className="p-2.5 rounded-lg bg-[#F1EEE2] border border-[#DBD5C1] text-[11px] text-[#6E6853]">
+          <strong className="text-[#26302B]">{labelForOption(currentOption)}</strong> → Cara hitung:{' '}
+          {currentRaw.rental_day_mode === 'per_malam' ? 'per malam' : 'per hari'} · Minimal{' '}
+          {currentRaw.min_rental_days ?? 'tanpa batas'} hari · Maksimal:{' '}
+          {currentRaw.max_rental_days === null ? 'terima lebih lama' : `hanya ${currentRaw.max_rental_days} hari`} ·
+          Label: {currentRaw.duration_label_style === 'hari_malam' ? 'Hari-malam' : 'Hari'}
+          {' — '}
+          <button type="button" onClick={openAdvancedSettingsAndScroll} className="font-semibold text-[#2B4739] hover:underline">
+            Detail di Pengaturan lanjutan ↓
+          </button>
+        </div>
       )}
 
       <div className="space-y-2">
@@ -347,7 +420,7 @@ export function RentalSchemeCard({
         <button
           type="button"
           disabled={!pendingOption || saving}
-          onClick={handleSave}
+          onClick={() => handleSave()}
           className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2B4739] hover:bg-[#1E3429] text-white font-semibold text-sm shadow-sm transition disabled:opacity-60"
         >
           <Check className="w-4 h-4" />

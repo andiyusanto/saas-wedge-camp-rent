@@ -12,6 +12,7 @@ import { resizeImageToDataUrl } from '../utils/imageResize';
 import { usePrinterSettings } from '../hooks/usePrinterSettings';
 import { PrinterSetupWizard } from './PrinterSetupWizard';
 import { AdvancedSettingsSection } from './AdvancedSettingsSection';
+import { deriveSchemeOption, labelForOption, type RentalSchemeSettings } from '../utils/rentalScheme';
 
 export function BusinessInfoSection({
   session,
@@ -183,6 +184,23 @@ export function BusinessInfoSection({
     setRentalDayModeJustChanged(rentalDayMode !== business.rental_day_mode);
     setTimeout(() => setSaved(false), 2500);
   }
+
+  // Brief "Keterhubungan kartu Skema Sewa ↔ Pengaturan lanjutan" (24
+  // Nov 2026, bagian B) -- bandingkan skema yang TERSIMPAN (business,
+  // belum diubah) dengan DRAF form (state yang baru diketik, belum
+  // Simpan). Kalau draf ini disimpan akan membuat skema jadi Kustom
+  // padahal yang tersimpan sekarang masih skema yang dikenali -- beri
+  // tahu SEBELUM Simpan (non-blocking, tetap boleh dilanjutkan), pakai
+  // deriveSchemeOption yang SUDAH ADA, bukan deteksi baru.
+  const savedSchemeOption = deriveSchemeOption(business);
+  const draftSchemeSettings: RentalSchemeSettings = {
+    rental_day_mode: rentalDayMode,
+    duration_label_style: durationLabelStyle,
+    min_rental_days: minRentalDays.trim() ? Math.max(1, Number(minRentalDays)) : null,
+    max_rental_days: maxRentalDays.trim() ? Math.max(1, Number(maxRentalDays)) : null,
+  };
+  const draftSchemeOption = deriveSchemeOption(draftSchemeSettings);
+  const draftWillBecomeKustom = savedSchemeOption.kind !== 'kustom' && draftSchemeOption.kind === 'kustom';
 
   return (
     <div className="bg-[#FBFAF4] p-4 sm:p-5 rounded-2xl border border-[#DBD5C1] shadow-xs space-y-3">
@@ -459,6 +477,12 @@ export function BusinessInfoSection({
             walk-in (Catat Transaksi) boleh melewatinya, cuma dapat peringatan, dan tanggal kembali otomatis terisi
             sesuai paket (masih bisa diubah manual). Kosongkan salah satu/keduanya untuk tanpa batas.
           </p>
+          <p className="text-[11px] text-[#6E6853]">Bisa diatur singkat lewat kartu Skema Sewa Kamu ↑.</p>
+          {draftWillBecomeKustom && (
+            <p className="text-xs font-semibold text-[#A65C2A]">
+              Skema akan berubah jadi Kustom karena setelan ini berbeda dari {labelForOption(savedSchemeOption)}.
+            </p>
+          )}
         </div>
 
         <div className="flex flex-col gap-2 pt-2 border-t border-[#E6E1D2]">
@@ -510,6 +534,7 @@ export function BusinessInfoSection({
             Tampilan di aplikasi selalu memakai kata "hari", apa pun pilihannya di sini. Cara ini dipakai untuk
             menghitung harga sewa, struk, nota, dan denda telat bertingkat.
           </p>
+          <p className="text-[11px] text-[#6E6853]">Bisa diatur singkat lewat kartu Skema Sewa Kamu ↑.</p>
           {rentalDayModeJustChanged && (
             <p className="text-xs font-semibold text-[#A65C2A]">
               Berlaku untuk transaksi baru. Transaksi lama tetap dihitung seperti saat dibuat.
@@ -556,6 +581,7 @@ export function BusinessInfoSection({
               Murni teks di struk/nota/ringkasan — harga tetap dihitung dan ditampilkan "/hari" di katalog, tidak
               berubah. 1 hari tetap ditulis "1 hari" biasa (tidak ada "1H0M").
             </p>
+            <p className="text-[11px] text-[#6E6853]">Bisa diatur singkat lewat kartu Skema Sewa Kamu ↑.</p>
           </div>
         </div>
 

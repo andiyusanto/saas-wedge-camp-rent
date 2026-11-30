@@ -395,6 +395,12 @@ export async function resetDemoData(): Promise<DemoResetResult> {
       timezone: 'Asia/Jakarta',
       late_tolerance_hours: 6,
       rental_day_mode: DEMO_RENTAL_DAY_MODE,
+      // Label Lama Sewa "2H1M" (migration 072) -- baku 'hari' (default
+      // kolom), sama alasan field lain di patch ini: ditemukan sesi
+      // Playwright 25 Nov 2026 kolom ini TIDAK IKUT direset sebelumnya
+      // (satu-satunya field rental_day_mode/min/maks/H-N di sekitarnya
+      // yang terlewat), jadi bisa drift lintas pengunjung demo.
+      duration_label_style: 'hari',
       min_rental_days: null,
       max_rental_days: null,
       reschedule_deadline_days: null,
