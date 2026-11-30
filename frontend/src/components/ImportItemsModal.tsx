@@ -299,8 +299,9 @@ export function ImportItemsModal({
                 <li>
                   <span className="font-bold">2. Isi data alat</span> — satu baris untuk satu jenis alat. Kolom bertanda *
                   wajib diisi. Harga cukup tulis angka, misalnya 30000 (kolom harga di template sudah diatur format
-                  Teks, jadi "25.000" aman ditulis apa adanya — tidak dibaca Excel sebagai angka desimal). Hapus 3
-                  baris contoh sebelum mengunggah.
+                  Teks, jadi "25.000" aman ditulis apa adanya — tidak dibaca Excel sebagai angka desimal). Hapus 4
+                  baris contoh sebelum mengunggah. Masih pakai template lama (kolom harga belum format Teks)? Unduh
+                  ulang template di atas dulu.
                 </li>
                 <li>
                   <span className="font-bold">3. Simpan file</span>, lalu pilih file itu di bawah.

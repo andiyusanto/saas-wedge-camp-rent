@@ -30,6 +30,14 @@ function getDistinctValues(items: Item[], field: 'category' | 'variant' | 'size'
   return [...values].sort((a, b) => a.localeCompare(b));
 }
 
+// Pola sama `roundToNearest500()` di RentalSchemeCard.tsx -- sengaja
+// disalin lokal (bukan diimpor), angka ini cuma SARAN cepat tombol "Isi
+// 50%", bukan bagian dari computePackageTierRates/rumus denda yang
+// brief eksplisit minta TIDAK diubah.
+function roundToNearest500Local(value: number): number {
+  return Math.round(value / 500) * 500;
+}
+
 const EMPTY_FORM: ItemInput = {
   code: '',
   name: '',
@@ -331,7 +339,8 @@ function ItemFormModal({
                   "Sewa /Hari" di atas saja, biarkan semua ini kosong.
                 </p>
                 <label className="block text-[11px] text-[#6E6853]">
-                  Tarif lewat paket (Rp/hari, opsional — kosongkan kalau tidak melayani sewa lebih lama dari paket)
+                  Tarif lewat paket (Rp/hari, opsional) — selain dipakai kalau pelanggan sewa lebih lama dari paket,
+                  angka ini JUGA jadi dasar hitung denda telat. Dikosongkan/Rp0 berarti denda telat alat ini jadi Rp0.
                   <MoneyInput
                     value={templateOverRate}
                     onChange={setTemplateOverRate}
@@ -339,6 +348,27 @@ function ItemFormModal({
                     className="mt-1 w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base"
                   />
                 </label>
+                {/* Brief denda Rp0 (30 Nov 2026, Bagian B) -- peringatan NON-
+                    BLOCKING saat tarif lewat paket kosong/Rp0, sebelum Paket
+                    N hari ditekan (data lapangan: 31 alat Sewainaja ber-
+                    tarif lewat paket 0 -> denda Rp0 semua, karena teks lama
+                    menyarankan dikosongkan). Tetap boleh 0 -- tombol "Isi
+                    50%" cuma usulan cepat, bukan dipaksa. */}
+                {(templateOverRate.trim() === '' || Number(templateOverRate) === 0) && (
+                  <div className="p-2.5 rounded-lg bg-[#FAF0EE] border border-[#A65C2A]/40 space-y-1.5">
+                    <p className="text-[11px] text-[#A65C2A] font-semibold">
+                      Denda telat alat ini akan Rp0. Isi tarif lewat paket kalau ingin ada denda otomatis (mis. 50%
+                      harga paket = {formatIDR(roundToNearest500Local((Number(form.price_per_day) || 0) / 2))}).
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setTemplateOverRate(numberToCanonicalDigits(roundToNearest500Local((Number(form.price_per_day) || 0) / 2)))}
+                      className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white border border-[#A65C2A]/40 text-[#A65C2A] hover:bg-[#FAF0EE]"
+                    >
+                      Isi 50%
+                    </button>
+                  </div>
+                )}
                 <div className="flex flex-wrap gap-2">
                   {([2, 3, 4, 5] as const).map((n) => (
                     <button

@@ -12,6 +12,21 @@ import {
   type RentalSchemeSettings,
 } from '../utils/rentalScheme';
 import { computePackageTierRates, formatIDR } from '../utils/formatters';
+import type { Item } from '../hooks/useItems';
+
+// Brief denda Rp0 (30 Nov 2026, Bagian B) -- tarif "lewat paket" untuk N
+// hari paket adalah day(N+1) (day2..day5), ATAU extra_day_rate kalau
+// N>=5. computePackageTierRates() SELALU menyamakan extra_day_rate
+// dengan tarif ini apa pun N-nya (lihat formatters.ts) -- helper ini
+// cuma membaca kolom yang sesuai, TIDAK mengubah computePackageTierRates
+// atau rumus denda sama sekali.
+function tierAfterPackageDays(item: Item, days: number): number {
+  if (days <= 1) return item.day2_rate;
+  if (days === 2) return item.day3_rate;
+  if (days === 3) return item.day4_rate;
+  if (days === 4) return item.day5_rate;
+  return item.extra_day_rate;
+}
 
 // "Skema Sewa Kamu" (brief Pilih Skema Sewa 24 Nov 2026) -- satu kartu
 // sederhana menggantikan perlunya owner mengerti Cara Hitung Durasi
@@ -70,9 +85,29 @@ export function RentalSchemeCard({
   const [priceApplying, setPriceApplying] = useState(false);
   const [priceApplyError, setPriceApplyError] = useState<string | null>(null);
   const [priceApplied, setPriceApplied] = useState(false);
+  const [priceAppliedCount, setPriceAppliedCount] = useState(0);
+  // Brief denda Rp0 Bagian B2 (30 Nov 2026) -- daftar alat kena Rp0
+  // ditampilkan terlipat (collapsed) secara default, murni UI (TIDAK
+  // disimpan/di-reset per reload -- banner peringatannya SENDIRI tetap
+  // selalu tampil tiap kali, karena dihitung LANGSUNG dari data tiap
+  // render, bukan dari state ini).
+  const [showZeroTarifList, setShowZeroTarifList] = useState(false);
+  // B2: centang per alat di pratinjau "Terapkan harga paket" -- default
+  // SEMUA tercentang (perilaku lama = terapkan ke semua), owner boleh
+  // uncheck alat tertentu sebelum menekan Terapkan.
+  const [applyItemIds, setApplyItemIds] = useState<Set<string> | null>(null);
 
   const { items, refresh: refreshItems } = useItems(businessId);
   const activeItems = items.filter((i) => !i.deactivated_at);
+
+  const packageDaysSaved = currentOption.kind === 'paket' ? currentOption.days : null;
+  const zeroTarifItems =
+    packageDaysSaved !== null ? activeItems.filter((i) => tierAfterPackageDays(i, packageDaysSaved) === 0) : [];
+  const showZeroTarifWarning =
+    packageDaysSaved !== null &&
+    business.late_fee_mode !== 'tanpa_denda' &&
+    business.late_fee_mode !== 'per_jam' &&
+    zeroTarifItems.length > 0;
 
   function buildOption(): RentalSchemeOption | null {
     if (selected === 'per_hari') return { kind: 'per_hari' };
@@ -181,8 +216,24 @@ export function RentalSchemeCard({
     });
   }
 
+  // B2 (30 Nov 2026) -- centang per alat di pratinjau: default SEMUA
+  // tercentang (perilaku lama = terapkan ke semua), dibaca lazy di sini
+  // (bukan di useState initializer) supaya selalu ikut `activeItems`
+  // terbaru kalau katalog berubah SELAGI pratinjau terbuka.
+  function isApplyChecked(itemId: string): boolean {
+    return applyItemIds === null ? true : applyItemIds.has(itemId);
+  }
+  function toggleApplyItem(itemId: string) {
+    setApplyItemIds((prev) => {
+      const next = new Set(prev ?? activeItems.map((i) => i.id));
+      if (next.has(itemId)) next.delete(itemId);
+      else next.add(itemId);
+      return next;
+    });
+  }
+
   async function handleApplyPackagePricing() {
-    const rows = previewRows();
+    const rows = previewRows().filter(({ item }) => isApplyChecked(item.id));
     if (rows.length === 0) return;
     setPriceApplying(true);
     setPriceApplyError(null);
@@ -200,6 +251,7 @@ export function RentalSchemeCard({
       return;
     }
     setPriceApplied(true);
+    setPriceAppliedCount(rows.length);
     await refreshItems();
     setTimeout(() => setPriceApplied(false), 3000);
   }
@@ -210,6 +262,44 @@ export function RentalSchemeCard({
         <ListChecks className="w-5 h-5 text-[#2B4739]" />
         <span>Skema Sewa Kamu</span>
       </h2>
+
+      {/* Brief denda Rp0 (30 Nov 2026, Bagian B + B2) -- dihitung LANGSUNG
+          dari `business`/`activeItems` tiap render (bukan dari state radio
+          di kartu ini), jadi SELALU tampil kalau kondisinya terpenuhi --
+          termasuk tepat setelah Simpan dan setelah halaman dimuat ulang. */}
+      {showZeroTarifWarning && (
+        <div className="p-2.5 rounded-xl bg-[#FAF0EE] border border-[#A65C2A]/40 space-y-1.5">
+          <p className="text-xs text-[#A65C2A] font-semibold">
+            {zeroTarifItems.length} alat belum punya tarif lewat paket, dendanya akan Rp0.
+          </p>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setShowZeroTarifList((v) => !v)}
+              className="text-[11px] font-semibold text-[#6E6853] hover:underline"
+            >
+              {showZeroTarifList ? 'Sembunyikan daftar' : 'Lihat daftar alat'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowPriceHelper(true);
+                document.getElementById('terapkan-harga-paket-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              className="text-[11px] font-semibold text-[#2B4739] hover:underline"
+            >
+              Terapkan harga paket →
+            </button>
+          </div>
+          {showZeroTarifList && (
+            <ul className="text-[11px] text-[#6E6853] list-disc pl-4 space-y-0.5">
+              {zeroTarifItems.map((i) => (
+                <li key={i.id}>{i.name}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {currentOption.kind === 'kustom' && schemeDrifted && (
         <div className="p-2.5 rounded-xl bg-[#FAF0EE] border border-[#A65C2A]/40 space-y-1.5">
@@ -319,7 +409,7 @@ export function RentalSchemeCard({
       )}
 
       {pendingOption?.kind === 'paket' && (
-        <div className="space-y-2 pt-2 border-t border-[#E6E1D2]">
+        <div id="terapkan-harga-paket-section" className="space-y-2 pt-2 border-t border-[#E6E1D2]">
           {!showPriceHelper ? (
             <button type="button" onClick={() => setShowPriceHelper(true)} className="text-xs font-semibold text-[#2B4739] hover:underline">
               Terapkan harga paket ke semua alat? (opsional) →
@@ -358,6 +448,15 @@ export function RentalSchemeCard({
                     <table className="w-full text-[11px]">
                       <thead>
                         <tr className="bg-[#F1EEE2] text-left">
+                          <th className="p-1.5">
+                            <input
+                              type="checkbox"
+                              checked={activeItems.length > 0 && activeItems.every((i) => isApplyChecked(i.id))}
+                              onChange={(e) => setApplyItemIds(e.target.checked ? null : new Set())}
+                              className="accent-[#2B4739]"
+                              aria-label="Pilih semua alat"
+                            />
+                          </th>
                           <th className="p-1.5">Alat</th>
                           <th className="p-1.5 text-right">Harga paket lama</th>
                           <th className="p-1.5 text-right">Harga paket baru</th>
@@ -367,6 +466,15 @@ export function RentalSchemeCard({
                       <tbody>
                         {previewRows().map(({ item, packagePrice, overRate }) => (
                           <tr key={item.id} className="border-t border-[#E6E1D2]">
+                            <td className="p-1.5">
+                              <input
+                                type="checkbox"
+                                checked={isApplyChecked(item.id)}
+                                onChange={() => toggleApplyItem(item.id)}
+                                className="accent-[#2B4739]"
+                                aria-label={`Terapkan ke ${item.name}`}
+                              />
+                            </td>
                             <td className="p-1.5">{item.name}</td>
                             <td className="p-1.5 text-right text-[#6E6853]">{formatIDR(item.price_per_day)}</td>
                             <td className="p-1.5 text-right font-bold">{formatIDR(packagePrice)}</td>
@@ -381,21 +489,22 @@ export function RentalSchemeCard({
                     harganya mengikuti alat otomatis ikut.
                   </p>
                   {priceApplyError && <p className="text-[11px] text-[#A8412E]">{priceApplyError}</p>}
-                  {priceApplied && <p className="text-[11px] font-semibold text-[#2B4739]">Diterapkan ke {activeItems.length} alat.</p>}
+                  {priceApplied && <p className="text-[11px] font-semibold text-[#2B4739]">Diterapkan ke {priceAppliedCount} alat.</p>}
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      disabled={priceApplying}
+                      disabled={priceApplying || activeItems.filter((i) => isApplyChecked(i.id)).length === 0}
                       onClick={handleApplyPackagePricing}
                       className="px-3 py-1.5 rounded-lg bg-[#2B4739] hover:bg-[#1E3429] text-white font-semibold text-xs disabled:opacity-60"
                     >
-                      {priceApplying ? 'Menerapkan...' : 'Terapkan ke Semua Alat'}
+                      {priceApplying ? 'Menerapkan...' : `Terapkan ke Alat Tercentang (${activeItems.filter((i) => isApplyChecked(i.id)).length})`}
                     </button>
                     <button
                       type="button"
                       onClick={() => {
                         setShowPriceHelper(false);
                         setPriceMeaning(null);
+                        setApplyItemIds(null);
                       }}
                       className="px-3 py-1.5 rounded-lg border border-[#DBD5C1] text-[#6E6853] text-xs"
                     >
@@ -427,6 +536,21 @@ export function RentalSchemeCard({
           {saving ? 'Menyimpan...' : 'Simpan'}
         </button>
         {saved && <span className="text-xs font-semibold text-[#2B4739]">Tersimpan.</span>}
+        {/* Brief denda Rp0 Bagian B (30 Nov 2026): setelah Simpan skema
+            Paket tanpa pernah menekan Terapkan (atau sebaliknya) di SESI
+            INI, ingatkan yang satunya belum dilakukan -- non-blocking,
+            murni pengingat sesi (bukan status tersimpan, makanya tidak
+            dibaca dari `business`/reload seperti banner Rp0 di atas). */}
+        {saved && pendingOption?.kind === 'paket' && !priceApplied && (
+          <span className="text-[11px] font-semibold text-[#A65C2A]">
+            Skema tersimpan — jangan lupa "Terapkan harga paket" juga kalau katalog belum diperbarui.
+          </span>
+        )}
+        {priceApplied && !saved && (
+          <span className="text-[11px] font-semibold text-[#A65C2A]">
+            Harga diterapkan — jangan lupa tekan "Simpan" juga supaya skema Paket tersimpan.
+          </span>
+        )}
         {onSkip && (
           <button type="button" onClick={onSkip} className="text-xs font-semibold text-[#6E6853] hover:underline ml-auto">
             Lewati
