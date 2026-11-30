@@ -410,6 +410,11 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           yang ditambah lewat Ubah Alat tidak pernah ikut jadi bagian paket.
         </Note>
         <Note>
+          Kotak <Ui>Cari alat</Ui> dan <Ui>Cari barang jual</Ui> di <Ui>Ubah Alat</Ui> (barang jual cuma muncul
+          kalau lebih dari 5) ikut aturan yang sama: alat/barang yang sudah dicentang tetap kelihatan walau tidak
+          cocok kata kunci, dan menekan Enter di kotak cari tidak akan menutup/menyimpan form secara tidak sengaja.
+        </Note>
+        <Note>
           Tombol <Ui>Cetak Nota</Ui> di tiap kartu transaksi membuka versi nota yang bisa langsung dicetak atau
           disimpan sebagai PDF lewat dialog print browser (pilih tujuan "Simpan sebagai PDF") — tidak perlu aplikasi
           tambahan. Di jendela yang sama ada juga tombol <Ui>Cetak Struk</Ui> untuk printer struk kecil (thermal) —
@@ -598,13 +603,17 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           lain di luar paket itu lewat daftar alat biasa di bawahnya (dua baris terpisah kalau alatnya sama,
           harganya memang beda). Tidak butuh salah satu komponen paket? Kurangi atau hapus barisnya di rincian
           paket sebelum Simpan — muncul info "Isi paket diubah", harga paket berkurang persis sebesar porsi alat
-          yang dikurangi/dihapus itu, komponen lain tetap harga semula.
+          yang dikurangi/dihapus itu, komponen lain tetap harga semula. Punya lebih dari 5 paket? Kotak{' '}
+          <Ui>Cari paket</Ui> muncul otomatis — bisa cari lewat nama paketnya ATAU nama salah satu alat di
+          dalamnya (mis. ketik "tenda" untuk menemukan paket yang salah satu isinya tenda). Paket yang sudah
+          dicentang tetap kelihatan walau tidak cocok kata kunci, supaya tidak hilang dari pandangan sebelum Simpan.
         </Note>
         <Note>
           Kalau punya Barang Jual (<SectionLink id="g-katalog">bagian 5</SectionLink>), bagian lipat{' '}
           <Ui>Tambahan: barang jual</Ui> muncul di bagian bawah form — harganya flat (tidak tergantung jumlah hari
           sewa), langsung dijumlahkan ke Total Harga. Stok otomatis berkurang saat Simpan, dan kembali otomatis
-          kalau transaksi ini dibatalkan nanti.
+          kalau transaksi ini dibatalkan nanti. Lebih dari 5 barang jual? Kotak <Ui>Cari barang jual</Ui> muncul
+          otomatis, sama aturan kotak Cari Paket — barang yang sudah dipilih tetap kelihatan walau tidak cocok.
         </Note>
         <Note>
           <Ui>Mulai Sewa</Ui> ≠ <Ui>Diambil</Ui>: <Ui>Mulai Sewa</Ui> adalah tanggal masa sewa mulai dihitung (dipakai
@@ -745,6 +754,11 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           peringatan di kartu paket (di layar ini) dan di Catat Transaksi, sampai alat itu diaktifkan lagi atau
           dikeluarkan dari resep paket (lewat <Ui>Ubah</Ui>).
         </Note>
+        <Note>
+          Kotak <Ui>Cari paket</Ui> selalu tampil di atas daftar begitu ada minimal satu paket — cari lewat nama
+          paket ATAU nama salah satu alat komponennya, termasuk paket yang sedang <Ui>Nonaktif</Ui> (tetap muncul
+          di hasil pencarian, sama seperti tetap muncul di daftar biasa).
+        </Note>
         <p>
           Tips: foto semua isi paket dalam satu frame (ditata di lantai/alas) supaya pelanggan langsung tahu
           isinya. Kalau foto paket dikosongkan, Etalase otomatis memakai foto alat pertama dalam paket.
@@ -774,6 +788,10 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           Stok berkurang OTOMATIS saat transaksi disimpan, dan KEMBALI otomatis kalau transaksi itu dibatalkan —
           tidak berubah sama sekali saat alat lain dalam transaksi yang sama ditandai Diambil/Dikembalikan/Selesai
           (barang jual sudah lepas tangan begitu transaksinya tersimpan, beda dari alat sewa yang masih berputar).
+        </Note>
+        <Note>
+          Kotak <Ui>Cari barang jual</Ui> selalu tampil di atas daftar begitu ada minimal satu barang — cari
+          lewat nama, termasuk barang yang sedang <Ui>Nonaktif</Ui>.
         </Note>
         <Note>
           Barang jual yang sudah dinonaktifkan tetap boleh dikurangi/dihapus dari transaksi yang sudah
