@@ -175,10 +175,18 @@ function ItemFormModal({
   // menyebabkan peringatan salah muncul di SETIAP alat termasuk yang
   // flat/bertingkat normal). Dihormati mode tanpa_denda/per_jam --
   // denda tidak relevan sama sekali di kedua mode itu.
-  const detectedPackageDays = detectPackageDaysFromTiers(fullResolvedTiers, minRentalDays);
-  const tierAfterPackage = detectedPackageDays !== null ? tierAfterPackageDays(fullResolvedTiers, detectedPackageDays) : null;
+  const packageDetection = detectPackageDaysFromTiers(fullResolvedTiers, minRentalDays);
+  const tierAfterPackage = packageDetection !== null ? tierAfterPackageDays(fullResolvedTiers, packageDetection.days) : null;
   const showZeroDendaWarning =
-    detectedPackageDays !== null && tierAfterPackage === 0 && lateFeeMode !== 'tanpa_denda' && lateFeeMode !== 'per_jam';
+    packageDetection !== null && tierAfterPackage === 0 && lateFeeMode !== 'tanpa_denda' && lateFeeMode !== 'per_jam';
+  const suggestedOverRate = roundToNearest500Local((Number(form.price_per_day) || 0) / 2);
+  // Koreksi koordinator (lanjutan, 30 Nov 2026) poin 2 -- tombol "Isi
+  // 50%" cuma AMAN untuk N pasti DAN <=5 (computePackageTierRates cuma
+  // menerima 2|3|4|5 -- memaksa N=6/7 ke 5 akan diam-diam membuat hari
+  // ke-6/7 yang SEHARUSNYA masih termasuk paket ikut dikenai tarif
+  // lewat paket, padahal seharusnya gratis) DAN saran persennya > 0
+  // (price_per_day 0 -> saran 50% = 0, tombol jadi tidak berarti apa-apa).
+  const canShowIsi50 = packageDetection !== null && packageDetection.certain && packageDetection.days <= 5 && suggestedOverRate > 0;
 
   async function handleUploadImage(file: File) {
     setUploadingImage(true);
@@ -380,38 +388,71 @@ function ItemFormModal({
                     mode denda bukan tanpa_denda/per_jam. */}
                 {showZeroDendaWarning && (
                   <div className="p-2.5 rounded-lg bg-[#FAF0EE] border border-[#A65C2A]/40 space-y-1.5">
-                    <p className="text-[11px] text-[#A65C2A] font-semibold">
-                      Denda telat alat ini akan Rp0 (terdeteksi harga paket {detectedPackageDays} hari, tarif hari
-                      ke-{(detectedPackageDays ?? 0) + 1} masih Rp0). Isi tarif lewat paket kalau ingin ada denda
-                      otomatis (mis. 50% harga paket = {formatIDR(roundToNearest500Local((Number(form.price_per_day) || 0) / 2))}).
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        // Koreksi koordinator poin 2 -- langsung terapkan
-                        // ke TINGKAT HARGA (bukan cuma templateOverRate,
-                        // yang kalau cuma itu yang diisi, tingkat yang
-                        // sudah 0 tetap 0 -- alat tetap kena denda Rp0
-                        // walau vendor merasa sudah memperbaiki). Dipakai
-                        // ULANG computePackageTierRates persis N yang
-                        // terdeteksi -- rumus TIDAK berubah.
-                        const n = Math.min(5, Math.max(2, detectedPackageDays ?? 2)) as 2 | 3 | 4 | 5;
-                        const suggested = roundToNearest500Local((Number(form.price_per_day) || 0) / 2);
-                        const tiers = computePackageTierRates(suggested, n);
-                        setTierRaw((prev) => ({
-                          ...prev,
-                          day2: tiers.day2_rate,
-                          day3: tiers.day3_rate,
-                          day4: tiers.day4_rate,
-                          day5: tiers.day5_rate,
-                          extra: tiers.extra_day_rate,
-                        }));
-                        setTemplateOverRate(numberToCanonicalDigits(suggested));
-                      }}
-                      className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white border border-[#A65C2A]/40 text-[#A65C2A] hover:bg-[#FAF0EE]"
-                    >
-                      Isi 50%
-                    </button>
+                    {packageDetection?.certain ? (
+                      packageDetection.days <= 5 ? (
+                        <p className="text-[11px] text-[#A65C2A] font-semibold">
+                          Denda telat alat ini akan Rp0 (terdeteksi harga paket {packageDetection.days} hari, tarif
+                          hari ke-{packageDetection.days + 1} masih Rp0).{' '}
+                          {suggestedOverRate > 0
+                            ? `Isi tarif lewat paket kalau ingin ada denda otomatis (mis. 50% harga paket = ${formatIDR(suggestedOverRate)}).`
+                            : 'Isi "Sewa /Hari" di atas dulu dengan harga paket, baru isi tarif lewat paket kalau ingin ada denda otomatis.'}
+                        </p>
+                      ) : (
+                        // Koreksi koordinator (lanjutan) poin 2 -- paket
+                        // >5 hari tidak bisa direpresentasikan tepat oleh
+                        // tarif bertingkat ini (cuma ada 5 kolom eksplisit
+                        // + satu tarif "hari ke-6 dst" yang berlaku rata
+                        // untuk SEMUA hari setelahnya) -- memaksa N ke 5
+                        // akan diam-diam membuat hari ke-6/7 yang
+                        // SEHARUSNYA masih termasuk paket ikut dikenai
+                        // tarif lewat paket. Tidak ada tombol "Isi 50%"
+                        // di sini -- arahkan ke pengisian manual/kontak.
+                        <p className="text-[11px] text-[#A65C2A] font-semibold">
+                          Terdeteksi harga paket {packageDetection.days} hari, tapi tarif otomatis di sini cuma
+                          mendukung sampai 5 hari eksplisit — hari ke-6 dst akan ikut tarif lewat paket yang sama,
+                          yang bisa salah untuk paket lebih dari 5 hari. Isi tarif lewat paket secara manual di atas
+                          sesuai kebutuhan, atau hubungi kami kalau perlu bantuan.
+                        </p>
+                      )
+                    ) : (
+                      // Koreksi koordinator (lanjutan) poin 3 -- semua
+                      // tingkat 0 TANPA min_rental_days tersimpan (mis.
+                      // kasus Jarum Kompas, rental per_malam tanpa skema
+                      // Paket formal): N tidak diketahui, JANGAN klaim
+                      // "terdeteksi harga paket 5 hari" (presisi palsu).
+                      <p className="text-[11px] text-[#A65C2A] font-semibold">
+                        Hari ke-2 dan seterusnya Rp0: sewa berapa hari pun harganya sama, dan denda telat juga akan
+                        Rp0. Isi tarif lewat paket di atas kalau ingin ada denda otomatis.
+                      </p>
+                    )}
+                    {canShowIsi50 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          // Koreksi koordinator poin 2 -- langsung terapkan
+                          // ke TINGKAT HARGA (bukan cuma templateOverRate,
+                          // yang kalau cuma itu yang diisi, tingkat yang
+                          // sudah 0 tetap 0 -- alat tetap kena denda Rp0
+                          // walau vendor merasa sudah memperbaiki). Dipakai
+                          // ULANG computePackageTierRates persis N yang
+                          // terdeteksi -- rumus TIDAK berubah.
+                          const n = packageDetection!.days as 2 | 3 | 4 | 5;
+                          const tiers = computePackageTierRates(suggestedOverRate, n);
+                          setTierRaw((prev) => ({
+                            ...prev,
+                            day2: tiers.day2_rate,
+                            day3: tiers.day3_rate,
+                            day4: tiers.day4_rate,
+                            day5: tiers.day5_rate,
+                            extra: tiers.extra_day_rate,
+                          }));
+                          setTemplateOverRate(numberToCanonicalDigits(suggestedOverRate));
+                        }}
+                        className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white border border-[#A65C2A]/40 text-[#A65C2A] hover:bg-[#FAF0EE]"
+                      >
+                        Isi 50%
+                      </button>
+                    )}
                   </div>
                 )}
                 <div className="flex flex-wrap gap-2">

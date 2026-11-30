@@ -238,19 +238,35 @@ export function computePackageTierRates(
 // 0 beruntun mulai day2 (day2, day3, day4, day5) kalau business tidak
 // punya skema Paket eksplisit (bisa saja alat ini diatur manual tanpa
 // skema Paket formal di Kelola Usaha).
+//
+// `certain` (koreksi koordinator, brief denda Rp0 lanjutan 30 Nov 2026)
+// -- false kalau N cuma TEBAKAN dari hitung 0 beruntun yang kebetulan
+// sampai mentok di day5 TANPA ada tarif lewat paket yang mengkonfirmasi
+// (day2..day5 DAN extra_day_rate semuanya 0, tanpa min_rental_days) --
+// kasus ini TIDAK BOLEH ditulis "terdeteksi harga paket 5 hari" (klaim
+// presisi palsu) karena bisa saja alat ini sebenarnya tidak berpaket
+// sama sekali, cuma kebetulan semua tingkatnya 0 (mis. rental yang
+// belum pernah mengisi harga bertingkat apa pun).
+export type PackageDaysDetection = { days: number; certain: boolean };
+
 export function detectPackageDaysFromTiers(
   tiers: ItemDayRates,
   minRentalDays: number | null,
-): number | null {
+): PackageDaysDetection | null {
   if (tiers.day2_rate !== 0) return null;
-  if (minRentalDays !== null && minRentalDays >= 2) return minRentalDays;
-  const seq = [tiers.day2_rate, tiers.day3_rate, tiers.day4_rate, tiers.day5_rate];
-  let days = 1;
-  for (const v of seq) {
-    if (v === 0) days++;
-    else break;
+  if (minRentalDays !== null && minRentalDays >= 2) return { days: minRentalDays, certain: true };
+  const seq: [number, number][] = [
+    [2, tiers.day3_rate],
+    [3, tiers.day4_rate],
+    [4, tiers.day5_rate],
+  ];
+  for (const [prevDay, rate] of seq) {
+    if (rate !== 0) return { days: prevDay, certain: true };
   }
-  return days;
+  // day2..day5 semua 0 -- day5 (N=5) dianggap pasti HANYA kalau
+  // extra_day_rate mengkonfirmasi (terisi, bukan ikut 0) -- kalau
+  // extra_day_rate JUGA 0, N sungguhan tidak diketahui.
+  return { days: 5, certain: tiers.extra_day_rate !== 0 };
 }
 
 // Tarif "lewat paket" (hari ke-(N+1)) untuk panjang paket N yang

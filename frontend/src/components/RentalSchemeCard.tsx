@@ -102,6 +102,12 @@ export function RentalSchemeCard({
   const [priceApplying, setPriceApplying] = useState(false);
   const [priceApplyError, setPriceApplyError] = useState<string | null>(null);
   const [priceApplied, setPriceApplied] = useState(false);
+  // Koreksi koordinator (lanjutan, 30 Nov 2026) -- `priceApplied` cuma
+  // hidup 3 detik (murni buat pesan sukses "Diterapkan ke N alat."), tapi
+  // pengingat silang Simpan/Terapkan (di bawah) butuh tahu "APAKAH PERNAH
+  // diterapkan di SESI INI", bukan "apakah baru saja". Flag TERPISAH, TIDAK
+  // auto-reset oleh setTimeout yang sama.
+  const [hasAppliedThisSession, setHasAppliedThisSession] = useState(false);
   const [priceAppliedCount, setPriceAppliedCount] = useState(0);
   // Brief denda Rp0 Bagian B2 (30 Nov 2026) -- daftar alat kena Rp0
   // ditampilkan terlipat (collapsed) secara default, murni UI (TIDAK
@@ -326,6 +332,7 @@ export function RentalSchemeCard({
       return;
     }
     setPriceApplied(true);
+    setHasAppliedThisSession(true);
     setPriceAppliedCount(rows.length);
     await refreshItems();
     setTimeout(() => setPriceApplied(false), 3000);
@@ -537,6 +544,15 @@ export function RentalSchemeCard({
                 <input type="radio" checked={priceMeaning === 'per_hari'} onChange={() => setPriceMeaning('per_hari')} className="mt-0.5 accent-[#2B4739]" />
                 Harga di katalog = harga per hari → harga paket = harga × {packageDays}
               </label>
+              {/* Koreksi koordinator poin 1 (lanjutan B2) -- "harga per
+                  hari × N" mengalikan harga KATALOG SEKARANG, jadi alat
+                  yang tidak dicentang (tidak ikut Terapkan) tetap memakai
+                  harga lama APA ADANYA -- bukan ikut dikalikan diam-diam. */}
+              {priceMeaning === 'per_hari' && activeItems.some((i) => !isApplyChecked(i.id)) && (
+                <p className="text-[11px] text-[#6E6853] pl-6">
+                  Alat yang tidak dicentang di tabel bawah tetap memakai harga lama (tidak ikut dikalikan {packageDays}).
+                </p>
+              )}
 
               {priceMeaning && (
                 <>
@@ -584,8 +600,12 @@ export function RentalSchemeCard({
                         type="text"
                         value={applySearchQuery}
                         onChange={(e) => setApplySearchQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.preventDefault();
+                        }}
                         placeholder="Cari alat (nama/kode)..."
-                        className="w-full px-2 py-1.5 rounded-lg border border-[#DBD5C1] text-[#26302B] text-xs"
+                        aria-label="Cari alat di pratinjau Terapkan harga paket"
+                        className="w-full px-2 py-1.5 rounded-lg border border-[#DBD5C1] text-[#26302B] text-base"
                       />
                       {checkedOutsideSearchCount > 0 && (
                         <p className="text-[11px] text-[#6E6853]">{checkedOutsideSearchCount} alat tercentang di luar hasil cari ini.</p>
@@ -694,12 +714,12 @@ export function RentalSchemeCard({
             INI, ingatkan yang satunya belum dilakukan -- non-blocking,
             murni pengingat sesi (bukan status tersimpan, makanya tidak
             dibaca dari `business`/reload seperti banner Rp0 di atas). */}
-        {saved && pendingOption?.kind === 'paket' && !priceApplied && (
+        {saved && pendingOption?.kind === 'paket' && !hasAppliedThisSession && (
           <span className="text-[11px] font-semibold text-[#A65C2A]">
             Skema tersimpan — jangan lupa "Terapkan harga paket" juga kalau katalog belum diperbarui.
           </span>
         )}
-        {priceApplied && !saved && !pendingMatchesSaved && (
+        {hasAppliedThisSession && !saved && !pendingMatchesSaved && (
           <span className="text-[11px] font-semibold text-[#A65C2A]">
             Harga diterapkan — jangan lupa tekan "Simpan" juga supaya skema Paket tersimpan.
           </span>

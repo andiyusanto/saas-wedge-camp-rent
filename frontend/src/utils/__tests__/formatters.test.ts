@@ -160,21 +160,30 @@ test('detectPackageDaysFromTiers: form alat BARU (semua tingkat mewarisi price_p
   assert.equal(detectPackageDaysFromTiers(tiers({ price_per_day: 25_000, day2_rate: 25_000, day3_rate: 25_000, day4_rate: 25_000, day5_rate: 25_000, extra_day_rate: 25_000 }), null), null);
 });
 
-test('detectPackageDaysFromTiers: pola paket 3 hari (day2=day3=0, day4 terisi) -> 3, dari hitung 0 beruntun', () => {
+test('detectPackageDaysFromTiers: pola paket 3 hari (day2=day3=0, day4 terisi) -> {days:3, certain:true}', () => {
   const t = tiers({ day2_rate: 0, day3_rate: 0, day4_rate: 20_000, day5_rate: 20_000, extra_day_rate: 20_000 });
-  assert.equal(detectPackageDaysFromTiers(t, null), 3);
+  assert.deepEqual(detectPackageDaysFromTiers(t, null), { days: 3, certain: true });
   assert.equal(tierAfterPackageDays(t, 3), 20_000); // sudah diisi -> tidak Rp0
 });
 
-test('detectPackageDaysFromTiers: SEMUA tingkat 0 (lupa isi tarif lewat paket sama sekali, tanpa min_rental_days) -- N ambigu, tapi tierAfterPackageDays tetap 0 di N manapun hasilnya', () => {
-  // Tanpa min_rental_days, pola "semua 0" tidak bisa dibedakan dari N=2
-  // sampai N=5 murni dari tarifnya saja -- hitung 0 beruntun mengembalikan
-  // N=5 (interpretasi terpanjang). Ini TIDAK masalah untuk peringatan
-  // Rp0: extra_day_rate (dibaca untuk N=5) SELALU 0 juga di sini, jadi
-  // kesimpulan "dendanya akan Rp0" tetap benar terlepas dari N presisinya.
+test('detectPackageDaysFromTiers: SEMUA tingkat 0 TERMASUK extra_day_rate, tanpa min_rental_days -- {days:5, certain:FALSE} (N sungguhan tidak diketahui)', () => {
+  // Koreksi koordinator (lanjutan) poin 3 -- kasus Jarum Kompas: tidak
+  // ada sinyal apa pun yang mengkonfirmasi N=5 (extra_day_rate juga 0,
+  // bukan terisi) -- bisa jadi alat ini TIDAK berpaket sama sekali,
+  // cuma kebetulan semua tingkatnya 0. `certain` HARUS false supaya UI
+  // tidak mengklaim "terdeteksi harga paket 5 hari" (presisi palsu).
   const t = tiers({ day2_rate: 0, day3_rate: 0, day4_rate: 0, day5_rate: 0, extra_day_rate: 0 });
-  assert.equal(detectPackageDaysFromTiers(t, null), 5);
+  assert.deepEqual(detectPackageDaysFromTiers(t, null), { days: 5, certain: false });
   assert.equal(tierAfterPackageDays(t, 5), 0);
+});
+
+test('detectPackageDaysFromTiers: day2..day5 semua 0 TAPI extra_day_rate TERISI -> certain:true (N=5 terkonfirmasi)', () => {
+  // Beda dari kasus di atas -- extra_day_rate yang sungguhan diisi
+  // (bukan ikut 0) adalah SINYAL NYATA bahwa vendor memang mengatur
+  // paket 5 hari dengan tarif lewat paket itu, bukan kebetulan kosong.
+  const t = tiers({ day2_rate: 0, day3_rate: 0, day4_rate: 0, day5_rate: 0, extra_day_rate: 15_000 });
+  assert.deepEqual(detectPackageDaysFromTiers(t, null), { days: 5, certain: true });
+  assert.equal(tierAfterPackageDays(t, 5), 15_000);
 });
 
 test('detectPackageDaysFromTiers: min_rental_days tersimpan LEBIH DIPERCAYA daripada hitung 0 beruntun', () => {
@@ -183,8 +192,18 @@ test('detectPackageDaysFromTiers: min_rental_days tersimpan LEBIH DIPERCAYA dari
   // salah menyimpulkan N=3. Dengan min_rental_days=2 tersimpan, N=2
   // dipercaya, tierAfterPackageDays membaca day3 (bukan day4).
   const t = tiers({ day2_rate: 0, day3_rate: 0, day4_rate: 15_000, day5_rate: 15_000, extra_day_rate: 15_000 });
-  assert.equal(detectPackageDaysFromTiers(t, 2), 2);
+  assert.deepEqual(detectPackageDaysFromTiers(t, 2), { days: 2, certain: true });
   assert.equal(tierAfterPackageDays(t, 2), 0); // day3_rate, bukan day4
+});
+
+test('detectPackageDaysFromTiers: min_rental_days 6/7 (paket >5 hari) -> certain:true, days>5', () => {
+  // Koreksi koordinator (lanjutan) poin 2 -- N>5 TETAP dilaporkan certain
+  // (datanya memang dari min_rental_days tersimpan, bukan tebakan), tapi
+  // UI (ItemsScreen) WAJIB menyembunyikan tombol "Isi 50%" untuk kasus
+  // ini (computePackageTierRates cuma menerima 2|3|4|5) -- diuji di sana.
+  const t = tiers({ day2_rate: 0, day3_rate: 0, day4_rate: 0, day5_rate: 0, extra_day_rate: 0 });
+  assert.deepEqual(detectPackageDaysFromTiers(t, 6), { days: 6, certain: true });
+  assert.deepEqual(detectPackageDaysFromTiers(t, 7), { days: 7, certain: true });
 });
 
 test('detectPackageDaysFromTiers: day2_rate bukan 0 -> null WALAU min_rental_days tersimpan (bukan pola paket sama sekali)', () => {
