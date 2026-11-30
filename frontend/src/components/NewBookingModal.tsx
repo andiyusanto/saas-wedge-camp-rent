@@ -482,6 +482,7 @@ export function NewBookingModal({
       setSelectedCustomerId(null);
       setSelectedCustomer(null);
       setApplyDiscount(true);
+      setDpMatchedTotal(false);
       findCustomerByPhone(business.id, localPhone).then((match) => {
         if (match) {
           setSelectedCustomerId(match.id);
@@ -513,6 +514,7 @@ export function NewBookingModal({
         setDepositAmount('');
         setNoDepositConfirmed(false);
         setDpPaid('0');
+        setDpMatchedTotal(false);
         setDpMethod('');
         setDraftResumeWarning(null);
         setDraftHadPhoto(false);
@@ -593,6 +595,7 @@ export function NewBookingModal({
         setDepositAmount(sanitizePastedAmount(d.depositAmount));
         setNoDepositConfirmed(d.noDepositConfirmed);
         setDpPaid(sanitizePastedAmount(d.dpPaid));
+        setDpMatchedTotal(false);
         setDpMethod(d.dpMethod);
         setAutoOpenWA(d.autoOpenWA);
         setDraftHadPhoto(d.hadPhoto);
@@ -1060,7 +1063,7 @@ export function NewBookingModal({
     // server-side (POST /bookings, validateDpPaid()) supaya jalur lain
     // yang mungkin memanggil endpoint ini langsung tidak bisa melewati
     // validasi ini.
-    if ((Number(dpPaid) || 0) > totalPrice) {
+    if ((Number(dpPaid) || 0) > Math.round(totalPrice)) {
       setError('DP tidak boleh melebihi Total Harga.');
       return;
     }
@@ -1992,25 +1995,48 @@ export function NewBookingModal({
                   }}
                   className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold text-base focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
                 />
-                {/* Bagian E -- "Samakan dengan total" mengisi DP = total
-                    SAAT INI (pola sama "Lunasi sisa" di PaymentModal.tsx).
-                    Nonaktif kalau total Rp0 (tidak ada artinya). */}
-                <button
-                  type="button"
-                  disabled={totalPrice <= 0}
-                  onClick={() => {
-                    setDpPaid(numberToCanonicalDigits(totalPrice));
-                    setDpMatchedTotal(true);
-                  }}
-                  className="mt-1 text-xs font-bold text-[#2B4739] underline disabled:opacity-50 disabled:no-underline"
-                >
-                  Samakan dengan total ({formatIDR(totalPrice)})
-                </button>
-                {dpMatchedTotal && Number(dpPaid) !== totalPrice && (
-                  <p className="mt-1 text-[11px] font-semibold text-[#A65C2A]">
-                    Total berubah, DP belum menutup total.
-                  </p>
-                )}
+                {/* Bagian E -- "Samakan dengan total"/"Bayar lunas" mengisi
+                    DP = total SAAT INI (pola sama "Lunasi sisa" di
+                    PaymentModal.tsx). Dibandingkan dengan total yang
+                    DIBULATKAN (roundedTotal) secara konsisten di sini DAN
+                    saat Simpan -- totalPrice pecahan bisa bikin
+                    numberToCanonicalDigits membulatkan ke atas, sehingga
+                    DP (hasil tombol ini) jadi > totalPrice mentah dan malah
+                    kena blokir Simpan (koreksi koordinator, poin 4). */}
+                {(() => {
+                  const dpNum = Number(dpPaid) || 0;
+                  const roundedTotal = Math.round(totalPrice);
+                  const isLunas = roundedTotal > 0 && dpNum === roundedTotal;
+                  if (isLunas) {
+                    return <p className="mt-1 text-xs font-bold text-[#2B4739]">✓ Lunas</p>;
+                  }
+                  const label = dpNum > 0 ? `Samakan dengan total (${formatIDR(roundedTotal)})` : `Bayar lunas (${formatIDR(roundedTotal)})`;
+                  return (
+                    <button
+                      type="button"
+                      disabled={totalPrice <= 0}
+                      onClick={() => {
+                        setDpPaid(numberToCanonicalDigits(roundedTotal));
+                        setDpMatchedTotal(true);
+                      }}
+                      className="mt-1 text-xs font-bold text-[#2B4739] underline disabled:opacity-50 disabled:no-underline"
+                    >
+                      {label}
+                    </button>
+                  );
+                })()}
+                {(() => {
+                  const dpNum = Number(dpPaid) || 0;
+                  const roundedTotal = Math.round(totalPrice);
+                  if (!dpMatchedTotal || dpNum === roundedTotal) return null;
+                  return (
+                    <p className="mt-1 text-[11px] font-semibold text-[#A65C2A]">
+                      {dpNum > roundedTotal
+                        ? 'Dibayar melebihi total. Samakan dengan total dulu.'
+                        : 'Total berubah, DP belum menutup total.'}
+                    </p>
+                  );
+                })()}
               </div>
               {Number(dpPaid) > 0 && (
                 <div>
