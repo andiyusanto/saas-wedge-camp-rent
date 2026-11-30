@@ -410,8 +410,9 @@ function ItemFormModal({
                         <p className="text-[11px] text-[#A65C2A] font-semibold">
                           Terdeteksi harga paket {packageDetection.days} hari, tapi tarif otomatis di sini cuma
                           mendukung sampai 5 hari eksplisit — hari ke-6 dst akan ikut tarif lewat paket yang sama,
-                          yang bisa salah untuk paket lebih dari 5 hari. Isi tarif lewat paket secara manual di atas
-                          sesuai kebutuhan, atau hubungi kami kalau perlu bantuan.
+                          yang bisa salah untuk paket lebih dari 5 hari. Isi kolom Hari ke-2 sampai Hari ke-6 dst di
+                          bawah secara manual sesuai kebutuhan (tombol Paket tidak mendukung N&gt;5), atau hubungi
+                          kami kalau perlu bantuan.
                         </p>
                       )
                     ) : (

@@ -397,7 +397,7 @@ export function BusinessInfoSection({
               Simpan), memakai tanggal/jam contoh TETAP (bukan waktu
               sungguhan/zona browser) supaya deterministik. */}
           <p className="text-[11px] font-semibold text-[#2B4739] bg-[#E8EFEA] p-2 rounded-lg border border-[#2B4739]/20">
-            {buildDueAtExampleSentence(Math.max(0, Number(toleranceHours) || 0), timezone, returnDeadlineTime || null, returnDeadlineNextDay)}
+            {buildDueAtExampleSentence(Math.max(0, Number(toleranceHours) || 0), timezone, returnDeadlineTime || null, returnDeadlineNextDay, lateFeeMode)}
           </p>
         </div>
 

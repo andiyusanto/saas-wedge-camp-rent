@@ -6,11 +6,24 @@
 // backend/src/lib/__tests__/dueAtExampleParity.test.ts, pola yang sama
 // dengan pricingParity.test.ts).
 //
-// Contoh SELALU memakai tanggal/jam tetap (bukan `new Date()`/zona
-// browser) supaya kalimatnya deterministik dan tidak berubah-ubah
-// tergantung kapan form dibuka.
+// KOREKSI KOORDINATOR (lanjutan Bagian D, 30 Nov 2026) -- versi
+// sebelumnya menjangkarkan "jam ambil" contoh ke TANGGAL YANG SAMA
+// dengan "janji kembali" contoh (EXAMPLE_END_DATE) -- itu salah:
+// jaring pengaman "due tidak boleh <= anchor" (migration 062) jadi
+// SELALU terpicu untuk jam tetap <= jam ambil contoh (mis. 12.00),
+// padahal pada sewa SUNGGUHAN (ambil di hari TERPISAH, lebih awal dari
+// janji kembali) jam tetap seperti itu TIDAK PERNAH memicu jaring
+// pengaman sama sekali. Sekarang anchor contoh dipisah ke tanggalnya
+// SENDIRI (EXAMPLE_START_DATE, 2 hari sebelum EXAMPLE_END_DATE) --
+// skenario realistis "ambil Jumat, kembali Minggu".
+//
+// Kalimat SELALU menyebut NAMA HARI (Jumat/Minggu/Senin, dihitung dari
+// tanggal contoh yang TETAP lewat getUTCDay() -- bukan ditebak/ditulis
+// manual) -- bukan label relatif "besoknya"/"lusanya" yang gampang
+// disalahartikan.
 
-export const EXAMPLE_END_DATE = '2026-12-04'; // Jumat, tanggal tetap murni ilustrasi
+export const EXAMPLE_START_DATE = '2026-12-04'; // Jumat
+export const EXAMPLE_END_DATE = '2026-12-06'; // Minggu (2 hari sewa)
 export const EXAMPLE_PICKUP_HOUR = 15;
 export const EXAMPLE_PICKUP_MINUTE = 0;
 
@@ -19,6 +32,8 @@ const TZ_OFFSET_HOURS: Record<string, number> = {
   'Asia/Makassar': 8,
   'Asia/Jayapura': 9,
 };
+
+const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
 function tzOffsetMsExample(tz: string | null | undefined): number {
   const hours = (tz && TZ_OFFSET_HOURS[tz]) || 7;
@@ -31,24 +46,28 @@ function addDaysExample(dateStr: string, amount: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
+// Dihitung dari kalender (getUTCDay()), BUKAN ditulis manual -- aman
+// walau EXAMPLE_START_DATE/EXAMPLE_END_DATE di atas suatu saat diganti.
+export function dateStrToDayName(dateStr: string): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return DAY_NAMES[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+}
+
 // Porting MURNI dari computeDueAt() backend (lib/penalty.ts) -- anchor
-// (jam ambil) diasumsikan jatuh di EXAMPLE_END_DATE sendiri (skenario
-// ilustrasi paling sederhana: "ambil hari ini, janji kembali hari ini
-// juga" -- cukup untuk menunjukkan jam batas & efek toleransi, sama
-// seperti contoh di brief sendiri "Ambil 15.00 ... kena denda mulai
-// lewat 02.00 besoknya"). Mengembalikan EPOCH MS (UTC sungguhan),
-// BUKAN objek Date yang dibaca lewat getHours() dll -- supaya tidak
-// pernah bergantung timezone lingkungan tempat kode ini berjalan,
-// pola sama "jangan pernah baca Date lewat local time server" di
-// backend (CLAUDE.md bagian 4).
+// (jam ambil) di EXAMPLE_START_DATE, due/janji-kembali di
+// EXAMPLE_END_DATE (TERPISAH, beda dari versi sebelumnya) -- skenario
+// "ambil Jumat 15.00, kembali Minggu" yang sama dipakai brief/koordinator
+// sendiri. Mengembalikan EPOCH MS (UTC sungguhan), BUKAN objek Date yang
+// dibaca lewat getHours() dll -- supaya tidak pernah bergantung timezone
+// lingkungan tempat kode ini berjalan (CLAUDE.md bagian 4).
 export function computeDueAtMsExample(
   timezone: string | null | undefined,
   returnDeadlineTime: string | null,
   returnDeadlineNextDay: boolean,
 ): number {
   const offsetMs = tzOffsetMsExample(timezone);
-  const [ey, em, ed] = EXAMPLE_END_DATE.split('-').map(Number);
-  const anchorUtcMs = Date.UTC(ey, em - 1, ed, EXAMPLE_PICKUP_HOUR, EXAMPLE_PICKUP_MINUTE, 0) - offsetMs;
+  const [sy, sm, sd] = EXAMPLE_START_DATE.split('-').map(Number);
+  const anchorUtcMs = Date.UTC(sy, sm - 1, sd, EXAMPLE_PICKUP_HOUR, EXAMPLE_PICKUP_MINUTE, 0) - offsetMs;
 
   if (returnDeadlineTime) {
     const [hh, mm] = returnDeadlineTime.split(':').map(Number);
@@ -57,57 +76,103 @@ export function computeDueAtMsExample(
     const [y, m, d] = addDaysExample(EXAMPLE_END_DATE, dayOffset).split('-').map(Number);
     let dueAtUtcMs = Date.UTC(y, m - 1, d, hh, mm, 0) - offsetMs;
     // Jaring pengaman sama persis backend -- due tidak pernah lebih awal
-    // dari jam ambil (anchor).
+    // dari jam ambil (anchor). Dengan anchor & due di tanggal yang
+    // TERPISAH (beda 2 hari), ini HANYA terpicu untuk jam tetap yang
+    // sungguhan lebih awal dari jam ambil DI HARI YANG SAMA -- kasus
+    // yang sudah tidak relevan lagi di sini karena anchor bukan lagi di
+    // EXAMPLE_END_DATE. Dipertahankan tetap ada supaya porting-nya
+    // benar-benar IDENTIK dengan backend (diuji paritas).
     if (dueAtUtcMs <= anchorUtcMs) dueAtUtcMs += 86_400_000;
     return dueAtUtcMs;
   }
 
   // Ikuti jam ambil (default, returnDeadlineTime kosong) -- due = jam
-  // ambil itu sendiri, di hari EXAMPLE_END_DATE.
-  return anchorUtcMs;
+  // ambil itu sendiri, di hari EXAMPLE_END_DATE (janji kembali).
+  const [y, m, d] = EXAMPLE_END_DATE.split('-').map(Number);
+  return Date.UTC(y, m - 1, d, EXAMPLE_PICKUP_HOUR, EXAMPLE_PICKUP_MINUTE, 0) - offsetMs;
+}
+
+function localDateTimeParts(ms: number, offsetMs: number): { dateStr: string; hh: string; mm: string } {
+  const d = new Date(ms + offsetMs);
+  return {
+    dateStr: d.toISOString().slice(0, 10),
+    hh: String(d.getUTCHours()).padStart(2, '0'),
+    mm: String(d.getUTCMinutes()).padStart(2, '0'),
+  };
 }
 
 export type DueAtExampleResult = {
-  thresholdHour: string; // "HH:MM" lokal, zona rental
-  dayOffset: number; // 0 = hari itu juga, 1 = besok, dst
-  dayLabel: string;
+  dueDayName: string;
+  dueTimeLabel: string; // "HH.MM"
+  // null kalau toleransi<=0 -- tidak ada ambang TERPISAH dari batas itu
+  // sendiri (lihat buildDueAtExampleSentence).
+  thresholdDayName: string | null;
+  thresholdTimeLabel: string | null;
 };
 
-// Ambang "kena denda" = due + toleransi (hoursLate > toleransi persis di
-// titik ini, lihat routes/trackings.ts `isOverdue`). Dikembalikan sebagai
-// jam lokal + label hari RELATIF terhadap EXAMPLE_END_DATE, supaya
-// kalimatnya tetap benar walau toleransi bikin ambangnya mundur berhari-
-// hari (toleransi >24 jam).
 export function computeDueAtExample(
   toleranceHours: number,
   timezone: string | null | undefined,
   returnDeadlineTime: string | null,
   returnDeadlineNextDay: boolean,
 ): DueAtExampleResult {
-  const dueMs = computeDueAtMsExample(timezone, returnDeadlineTime, returnDeadlineNextDay);
-  const thresholdMs = dueMs + Math.max(0, toleranceHours) * 60 * 60 * 1000;
   const offsetMs = tzOffsetMsExample(timezone);
-  const localMs = thresholdMs + offsetMs;
-  const localDate = new Date(localMs);
-  const hh = String(localDate.getUTCHours()).padStart(2, '0');
-  const mm = String(localDate.getUTCMinutes()).padStart(2, '0');
-  const localDateStr = localDate.toISOString().slice(0, 10);
-  const [ey, em, ed] = EXAMPLE_END_DATE.split('-').map(Number);
-  const [ly, lm, ld] = localDateStr.split('-').map(Number);
-  const dayOffset = Math.round((Date.UTC(ly, lm - 1, ld) - Date.UTC(ey, em - 1, ed)) / 86_400_000);
-  const dayLabel = dayOffset <= 0 ? 'hari itu juga' : dayOffset === 1 ? 'besoknya' : dayOffset === 2 ? 'lusanya' : `${dayOffset} hari kemudian`;
-  return { thresholdHour: `${hh}.${mm}`, dayOffset, dayLabel };
+  const dueMs = computeDueAtMsExample(timezone, returnDeadlineTime, returnDeadlineNextDay);
+  const due = localDateTimeParts(dueMs, offsetMs);
+  const dueDayName = dateStrToDayName(due.dateStr);
+  const dueTimeLabel = `${due.hh}.${due.mm}`;
+
+  const tol = Math.max(0, toleranceHours || 0);
+  if (tol <= 0) {
+    return { dueDayName, dueTimeLabel, thresholdDayName: null, thresholdTimeLabel: null };
+  }
+
+  const thresholdMs = dueMs + tol * 60 * 60 * 1000;
+  const threshold = localDateTimeParts(thresholdMs, offsetMs);
+  return {
+    dueDayName,
+    dueTimeLabel,
+    thresholdDayName: dateStrToDayName(threshold.dateStr),
+    thresholdTimeLabel: `${threshold.hh}.${threshold.mm}`,
+  };
 }
 
-// Kalimat lengkap, bahasa awam -- dipakai BusinessInfoSection.tsx. Jam
-// ambil contoh ditulis apa adanya (EXAMPLE_PICKUP_HOUR:EXAMPLE_PICKUP_MINUTE).
+export type LateFeeModeForExample = 'bertahap_12jam' | 'per_hari_24jam' | 'per_jam' | 'tanpa_denda';
+
+// Kalimat lengkap, bahasa awam, menyebut NAMA HARI (bukan "besoknya"/
+// "lusanya") -- dipakai BusinessInfoSection.tsx. Berlaku SAMA untuk
+// rental_day_mode per_malam MAUPUN per_hari_kalender -- kalimat ini
+// cuma bicara soal JAM BATAS KEMBALI (computeDueAt), yang tidak pernah
+// membaca rental_day_mode sama sekali (lihat backend/src/lib/penalty.ts
+// -- computeDueAt() tidak punya parameter itu).
 export function buildDueAtExampleSentence(
   toleranceHours: number,
   timezone: string | null | undefined,
   returnDeadlineTime: string | null,
   returnDeadlineNextDay: boolean,
+  lateFeeMode: LateFeeModeForExample = 'bertahap_12jam',
 ): string {
-  const { thresholdHour, dayLabel } = computeDueAtExample(toleranceHours, timezone, returnDeadlineTime, returnDeadlineNextDay);
+  const { dueDayName, dueTimeLabel, thresholdDayName, thresholdTimeLabel } = computeDueAtExample(
+    toleranceHours,
+    timezone,
+    returnDeadlineTime,
+    returnDeadlineNextDay,
+  );
+  const startDayName = dateStrToDayName(EXAMPLE_START_DATE);
+  const endDayName = dateStrToDayName(EXAMPLE_END_DATE);
   const pickupLabel = `${String(EXAMPLE_PICKUP_HOUR).padStart(2, '0')}.${String(EXAMPLE_PICKUP_MINUTE).padStart(2, '0')}`;
-  return `Contoh: ambil jam ${pickupLabel}, toleransi ${toleranceHours} jam → kena denda mulai lewat jam ${thresholdHour} ${dayLabel}.`;
+  // Koreksi koordinator poin 2 -- mode tanpa_denda tidak "kena denda",
+  // cuma "dianggap lewat batas" (status/badge diperhalus, bukan tagihan).
+  const verb = lateFeeMode === 'tanpa_denda' ? 'dianggap lewat batas' : 'kena denda';
+
+  const base = `Contoh: ambil ${startDayName} ${pickupLabel}, kembali ${endDayName}. Batasnya ${dueDayName} ${dueTimeLabel}`;
+
+  // Koreksi koordinator poin 2 -- toleransi kosong/0: kalimat TANPA
+  // klausa "dengan toleransi", bukan menyebut ambang yang sama dua kali.
+  if (thresholdDayName === null || thresholdTimeLabel === null) {
+    return `${base}; ${verb} begitu lewat jam itu.`;
+  }
+
+  const tol = Math.max(0, toleranceHours || 0);
+  return `${base}; dengan toleransi ${tol} jam, ${verb} kalau lewat ${thresholdDayName} ${thresholdTimeLabel}.`;
 }
