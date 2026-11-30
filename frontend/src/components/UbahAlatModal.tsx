@@ -8,6 +8,7 @@ import type { SaleItem } from '../hooks/useSaleItems';
 import { buildReceiptData } from '../hooks/useTrackings';
 import type { TrackingBooking } from '../hooks/useTrackings';
 import { formatIDR, rentalDays, computeItemRentalPrice, generateWhatsAppReceipt, getWhatsAppShareUrl } from '../utils/formatters';
+import { filterKeepingSelected, matchesSearchQuery } from '../utils/search';
 
 type SavedResultItem = {
   item_id: string;
@@ -102,6 +103,9 @@ export function UbahAlatModal({
   // langsung (tidak perlu rowKey, tidak ada konsep paket untuk barang jual).
   const [saleQuantities, setSaleQuantities] = useState<Record<string, number>>({});
   const [itemSearchQuery, setItemSearchQuery] = useState('');
+  // Kotak cari Barang Jual (brief 30 Nov 2026) -- belum ada kotak cari
+  // di sini sebelumnya, ditambahkan sekarang (pola sama NewBookingModal.tsx).
+  const [saleSearchQuery, setSaleSearchQuery] = useState('');
   const [reason, setReason] = useState('');
   const [overrideTotal, setOverrideTotal] = useState(false);
   const [totalPrice, setTotalPrice] = useState('0');
@@ -130,15 +134,17 @@ export function UbahAlatModal({
   }, [items, inactiveItems, booking]);
 
   const filteredItems = useMemo(() => {
-    const q = itemSearchQuery.trim().toLowerCase();
-    if (!q) return pickerItems;
-    return pickerItems.filter(
-      (item) =>
-        item.name.toLowerCase().includes(q) ||
-        (item.category ?? '').toLowerCase().includes(q) ||
-        (item.variant ?? '').toLowerCase().includes(q),
+    // Koreksi koordinator (brief cari-paket-barang-jual 30 Nov 2026,
+    // disetujui Andi): alat terpilih tetap tampil + matchesSearchQuery
+    // (AND-per-token, OR antar-field) -- field yang dicari TETAP SAMA
+    // seperti sebelumnya (nama/kategori/varian), lihat utils/search.ts.
+    return filterKeepingSelected(
+      pickerItems,
+      itemSearchQuery,
+      (item) => [item.name, item.category, item.variant],
+      (item) => (quantities[rowKey(item.id, null)] ?? 0) > 0,
     );
-  }, [pickerItems, itemSearchQuery]);
+  }, [pickerItems, itemSearchQuery, quantities]);
 
   // Baris paket (bundle_instance_id != null), dikelompokkan per instance
   // -- ditampilkan terpisah dari daftar alat biasa di bawah.
@@ -169,6 +175,23 @@ export function UbahAlatModal({
     return [...saleItems, ...existingInactive];
   }, [saleItems, inactiveSaleItems, existingSaleByItemId]);
 
+  // Kotak cari Barang Jual (brief 30 Nov 2026) -- haystack nama saja,
+  // barang terpilih (qty>0) tetap tampil walau tidak cocok kata kunci.
+  const filteredSaleItemsPicker = useMemo(
+    () =>
+      filterKeepingSelected(
+        saleItemsPicker,
+        saleSearchQuery,
+        (saleItem) => [saleItem.name],
+        (saleItem) => (saleQuantities[saleItem.id] ?? 0) > 0,
+      ),
+    [saleItemsPicker, saleSearchQuery, saleQuantities],
+  );
+  const saleSearchHasMatches = useMemo(() => {
+    if (!saleSearchQuery.trim()) return true;
+    return saleItemsPicker.some((saleItem) => matchesSearchQuery([saleItem.name], saleSearchQuery));
+  }, [saleItemsPicker, saleSearchQuery]);
+
   // Bug Andi 16 Nov 2026: `initialisedFor` sebelumnya TIDAK PERNAH direset
   // saat modal ditutup -- membuka ulang booking YANG SAMA setelah Simpan
   // melewati inisialisasi (initialisedFor === booking.id dari sesi
@@ -195,6 +218,7 @@ export function UbahAlatModal({
     for (const bsi of booking.sale_items) initialSale[bsi.sale_item_id] = bsi.quantity;
     setSaleQuantities(initialSale);
     setItemSearchQuery('');
+    setSaleSearchQuery('');
     setReason('');
     setOverrideTotal(false);
     setTotalPrice(String(booking.total_price));
@@ -427,8 +451,11 @@ export function UbahAlatModal({
                     type="text"
                     value={itemSearchQuery}
                     onChange={(e) => setItemSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.preventDefault();
+                    }}
                     placeholder="Cari alat..."
-                    className="w-full pl-8 pr-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-xs focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+                    className="w-full pl-8 pr-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
                   />
                 </div>
                 <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
@@ -503,8 +530,36 @@ export function UbahAlatModal({
                 <summary className="font-bold text-[#26302B] cursor-pointer text-xs">
                   Tambahan: barang jual {selectedSaleEntries.length > 0 ? `(${selectedSaleEntries.length})` : ''}
                 </summary>
+                {(saleItemsPicker.length > 5 || saleSearchQuery.trim() !== '') && (
+                  <div className="relative">
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#6E6853]" />
+                    <input
+                      type="text"
+                      value={saleSearchQuery}
+                      onChange={(e) => setSaleSearchQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') e.preventDefault();
+                      }}
+                      placeholder="Cari barang jual..."
+                      className="w-full pl-8 pr-8 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+                    />
+                    {saleSearchQuery && (
+                      <button
+                        type="button"
+                        aria-label="Hapus kata kunci pencarian barang jual"
+                        onClick={() => setSaleSearchQuery('')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[#6E6853] hover:text-[#26302B]"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                )}
+                {!saleSearchHasMatches && (
+                  <p className="text-center text-[#6E6853] py-2 italic text-[11px]">Tidak ada barang yang cocok.</p>
+                )}
                 <div className="space-y-1.5 pt-1.5">
-                  {saleItemsPicker.map((saleItem) => {
+                  {filteredSaleItemsPicker.map((saleItem) => {
                     const qty = saleQuantities[saleItem.id] ?? 0;
                     const maxQty = maxQtyForSaleItem(saleItem);
                     return (

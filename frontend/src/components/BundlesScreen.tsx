@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { Package, Plus, X, Power, Upload } from 'lucide-react';
+import { Package, Plus, X, Power, Upload, Search } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
 import { useItems } from '../hooks/useItems';
 import { useBundles } from '../hooks/useBundles';
@@ -8,6 +8,7 @@ import type { Bundle, BundleComponentInput, BundleInput } from '../hooks/useBund
 import { formatIDR } from '../utils/formatters';
 import { resizeImageToDataUrl } from '../utils/imageResize';
 import { apiFetch } from '../lib/api';
+import { matchesSearchQuery } from '../utils/search';
 
 // Paket Alat Tahap 1 (brief 15 Nov 2026, migration 064) — Katalog Paket.
 // **Keputusan Andi 15 Nov 2026** (revisi dari rencana awal "owner-only"):
@@ -81,10 +82,11 @@ function BundleFormModal({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // Koreksi koordinator (brief cari-paket-barang-jual 30 Nov 2026,
+  // disetujui Andi): matchesSearchQuery (AND-per-token) -- field yang
+  // dicari TETAP nama saja seperti sebelumnya, lihat utils/search.ts.
   const filteredItems = useMemo(() => {
-    const q = itemSearch.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter((i) => i.name.toLowerCase().includes(q));
+    return items.filter((i) => matchesSearchQuery([i.name], itemSearch));
   }, [items, itemSearch]);
 
   function componentQty(itemId: string): number {
@@ -348,6 +350,13 @@ export function BundlesScreen({
   const { items } = useItems(businessId);
   const { bundles, inactiveBundles, loading, setBundleActive } = useBundles(businessId);
   const [modalBundle, setModalBundle] = useState<Bundle | 'new' | null>(null);
+  // Kotak cari paket di Katalog (brief 30 Nov 2026) -- haystack = nama
+  // paket + nama komponen (sama aturan NewBookingModal.tsx). Daftar di
+  // bawah SUDAH menggabungkan bundles AKTIF + inactiveBundles (ditampilkan
+  // sekaligus, bukan disembunyikan per-tab) -- jadi paket nonaktif
+  // otomatis ikut tersaring pencariannya juga, konsisten dengan
+  // "bagiannya sedang tampil" (koreksi koordinator).
+  const [catalogSearch, setCatalogSearch] = useState('');
 
   function componentSummary(bundle: Bundle): string {
     return bundle.bundle_items.map((bi) => `${items.find((i) => i.id === bi.item_id)?.name ?? '(alat dihapus)'} ×${bi.quantity}`).join(', ');
@@ -357,14 +366,16 @@ export function BundlesScreen({
     return bundle.bundle_items.some((bi) => !items.some((i) => i.id === bi.item_id));
   }
 
+  const allBundles = [...bundles, ...inactiveBundles];
+  const filteredCatalogBundles = allBundles.filter((bundle) =>
+    matchesSearchQuery([bundle.name, ...bundle.bundle_items.map((bi) => items.find((i) => i.id === bi.item_id)?.name)], catalogSearch),
+  );
+
   if (loading) return <p className="text-center text-[#6E6853] py-6">Memuat...</p>;
 
   return (
     <div className="space-y-4">
-      {/* Pola SAMA dengan toolbar Alat (ItemsScreen.tsx) -- cuma satu
-          tombol tambah (tanpa Cari, sub-tab ini belum punya pencarian),
-          dibuat responsif supaya tidak sempit-sempit di 360px seperti
-          ItemsScreen sebelum diperbaiki. */}
+      {/* Pola SAMA dengan toolbar Alat (ItemsScreen.tsx). */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <p className="text-xs text-[#6E6853]">
           Paket dipecah jadi alat satuan saat transaksi dibuat — stok tetap tersambung ke komponennya, bukan stok sendiri.
@@ -386,8 +397,39 @@ export function BundlesScreen({
         </p>
       )}
 
+      {allBundles.length > 0 && (
+        <div className="relative">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#6E6853]" />
+          <input
+            type="text"
+            value={catalogSearch}
+            onChange={(e) => setCatalogSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.preventDefault();
+            }}
+            placeholder="Cari paket (nama, alat komponen)..."
+            className="w-full pl-9 pr-8 py-2 text-base rounded-xl bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+          />
+          {catalogSearch && (
+            <button
+              type="button"
+              aria-label="Hapus kata kunci pencarian paket"
+              onClick={() => setCatalogSearch('')}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6E6853] hover:text-[#26302B]"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      )}
+      {allBundles.length > 0 && filteredCatalogBundles.length === 0 && (
+        <p className="text-center text-[#6E6853] py-6 italic bg-white/50 rounded-lg border border-dashed border-[#DBD5C1]">
+          Tidak ada paket yang cocok.
+        </p>
+      )}
+
       <div className="grid gap-3 sm:grid-cols-2">
-        {[...bundles, ...inactiveBundles].map((bundle) => {
+        {filteredCatalogBundles.map((bundle) => {
           const deactivated = !!bundle.deactivated_at;
           const warn = hasDeactivatedComponent(bundle);
           return (

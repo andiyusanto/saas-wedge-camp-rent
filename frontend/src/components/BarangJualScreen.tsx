@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { ShoppingBag, Plus, X, Power, Upload } from 'lucide-react';
+import { ShoppingBag, Plus, X, Power, Upload, Search } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
 import { useSaleItems } from '../hooks/useSaleItems';
 import type { SaleItem, SaleItemInput } from '../hooks/useSaleItems';
 import { formatIDR } from '../utils/formatters';
 import { resizeImageToDataUrl } from '../utils/imageResize';
 import { apiFetch } from '../lib/api';
+import { matchesSearchQuery } from '../utils/search';
 
 // Barang Jual (habis pakai), v1 (brief 16 Nov 2026, migration 066) --
 // usulan Campease Outdoor: baterai, jas hujan, hand warmer, dkk, dijual
@@ -279,6 +280,10 @@ export function BarangJualScreen({
   const { saleItems, inactiveSaleItems, loading, setSaleItemActive, addStock } = useSaleItems(businessId);
   const [modalItem, setModalItem] = useState<SaleItem | 'new' | null>(null);
   const [addStockTarget, setAddStockTarget] = useState<SaleItem | null>(null);
+  // Kotak cari barang jual di Katalog (brief 30 Nov 2026) -- haystack =
+  // nama saja. Daftar di bawah menggabungkan saleItems AKTIF +
+  // inactiveSaleItems, jadi barang nonaktif otomatis ikut tersaring.
+  const [catalogSearch, setCatalogSearch] = useState('');
 
   if (loading) return <p className="text-center text-[#6E6853] py-6">Memuat...</p>;
 
@@ -289,6 +294,9 @@ export function BarangJualScreen({
     }
     return null;
   }
+
+  const allSaleItems = [...saleItems, ...inactiveSaleItems];
+  const filteredCatalogSaleItems = allSaleItems.filter((item) => matchesSearchQuery([item.name], catalogSearch));
 
   return (
     <div className="space-y-4">
@@ -317,8 +325,39 @@ export function BarangJualScreen({
         </p>
       )}
 
+      {allSaleItems.length > 0 && (
+        <div className="relative">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#6E6853]" />
+          <input
+            type="text"
+            value={catalogSearch}
+            onChange={(e) => setCatalogSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.preventDefault();
+            }}
+            placeholder="Cari barang jual..."
+            className="w-full pl-9 pr-8 py-2 text-base rounded-xl bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+          />
+          {catalogSearch && (
+            <button
+              type="button"
+              aria-label="Hapus kata kunci pencarian barang jual"
+              onClick={() => setCatalogSearch('')}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6E6853] hover:text-[#26302B]"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      )}
+      {allSaleItems.length > 0 && filteredCatalogSaleItems.length === 0 && (
+        <p className="text-center text-[#6E6853] py-6 italic bg-white/50 rounded-lg border border-dashed border-[#DBD5C1]">
+          Tidak ada barang yang cocok.
+        </p>
+      )}
+
       <div className="grid gap-3 sm:grid-cols-2">
-        {[...saleItems, ...inactiveSaleItems].map((item) => {
+        {filteredCatalogSaleItems.map((item) => {
           const deactivated = !!item.deactivated_at;
           const badge = stockBadge(item);
           return (

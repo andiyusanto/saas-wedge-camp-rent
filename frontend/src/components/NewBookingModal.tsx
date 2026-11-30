@@ -16,6 +16,7 @@ import type { CustomerMatch, CustomerHistorySummary } from '../hooks/useCustomer
 import { saveBookingDraft, deleteBookingDraft, getBookingDraft, isDraftDataMeaningless } from '../hooks/useBookingDrafts';
 import type { BookingDraftData } from '../hooks/useBookingDrafts';
 import { resizeImageToDataUrl } from '../utils/imageResize';
+import { filterKeepingSelected, matchesSearchQuery } from '../utils/search';
 import {
   formatIDR,
   formatDateIndo,
@@ -332,6 +333,14 @@ export function NewBookingModal({
   const [bundleInstanceIds, setBundleInstanceIds] = useState<Record<string, string>>({});
   const [bundleComponentOverrides, setBundleComponentOverrides] = useState<Record<string, Record<string, number>>>({});
   const [itemSearchQuery, setItemSearchQuery] = useState('');
+  // Kotak cari Paket & Barang Jual (brief 30 Nov 2026) -- kotak sendiri
+  // TERPISAH dari itemSearchQuery (alat satuan), supaya mengetik di satu
+  // kotak tidak ikut menyaring daftar lain. Direset ke kosong tiap kali
+  // modal ini DIBUKA (lihat useEffect reset form di bawah) -- TIDAK
+  // disimpan ke draf (BookingDraftData, hooks/useBookingDrafts.ts, tidak
+  // punya field untuk ini sama sekali -- sengaja, lihat brief).
+  const [bundleSearchQuery, setBundleSearchQuery] = useState('');
+  const [saleSearchQuery, setSaleSearchQuery] = useState('');
   const [depositType, setDepositType] = useState<DepositType>('ktp');
   const [depositNote, setDepositNote] = useState('');
   const [depositAmount, setDepositAmount] = useState('');
@@ -594,6 +603,8 @@ export function NewBookingModal({
       }
     }
     setItemSearchQuery('');
+    setBundleSearchQuery('');
+    setSaleSearchQuery('');
     setShowSuggestions(false);
     setHistorySummary(null);
     clearCustomerSuggestions();
@@ -643,21 +654,43 @@ export function NewBookingModal({
   );
 
   const filteredItems = useMemo(() => {
-    const q = itemSearchQuery.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter(
-      (item) =>
-        item.name.toLowerCase().includes(q) ||
-        (item.category ?? '').toLowerCase().includes(q) ||
-        (item.variant ?? '').toLowerCase().includes(q) ||
-        (item.size ?? '').toLowerCase().includes(q) ||
-        (item.color ?? '').toLowerCase().includes(q),
+    // Koreksi koordinator (brief cari-paket-barang-jual 30 Nov 2026,
+    // disetujui Andi): alat yang SUDAH DIPILIH (qty>0) tetap tampil
+    // walau tidak cocok kata kunci -- sama aturan kotak cari Paket/
+    // Barang Jual yang baru. Pencocokan field sendiri SEKARANG pakai
+    // matchesSearchQuery (AND-per-token, OR antar-field) -- field yang
+    // dicari TETAP SAMA seperti sebelumnya (nama/kategori/varian/
+    // ukuran/warna), cuma cara mencocokkannya yang diseragamkan (lihat
+    // utils/search.ts, dibuktikan superset dari OR-tunggal lama lewat
+    // unit test, jadi tidak ada hasil lama yang hilang).
+    return filterKeepingSelected(
+      items,
+      itemSearchQuery,
+      (item) => [item.name, item.category, item.variant, item.size, item.color],
+      (item) => (quantities[item.id] ?? 0) > 0,
     );
-  }, [items, itemSearchQuery]);
+  }, [items, itemSearchQuery, quantities]);
 
   const selectedBundleEntries = useMemo(
     () => Object.entries(bundleQuantities).filter(([, qty]) => qty > 0),
     [bundleQuantities],
+  );
+
+  // Kotak cari Paket (brief 30 Nov 2026) -- haystack = nama paket + nama
+  // SEMUA komponennya (brief: "Paket: cocok nama ATAU nama alat
+  // komponennya"). "Terpilih" = qty>0 di bundleQuantities (sudah
+  // mencakup pilihan manual, prefill Pesanan Online, DAN draf yang
+  // dilanjutkan -- semuanya menulis ke state yang sama ini, bukan jalur
+  // terpisah) -- tetap tampil walau tidak cocok kata kunci.
+  const filteredBundles = useMemo(
+    () =>
+      filterKeepingSelected(
+        bundles,
+        bundleSearchQuery,
+        (bundle) => [bundle.name, ...bundle.bundle_items.map((bi) => items.find((i) => i.id === bi.item_id)?.name)],
+        (bundle) => (bundleQuantities[bundle.id] ?? 0) > 0,
+      ),
+    [bundles, bundleSearchQuery, items, bundleQuantities],
   );
 
   // Dipecah SEKALI di sini (bukan di handleSubmit/receipt masing-masing)
@@ -690,6 +723,34 @@ export function NewBookingModal({
     const saleItem = saleItems.find((s) => s.id === saleItemId);
     return saleItem ? sum + qty * saleItem.price : sum;
   }, 0);
+
+  // Kotak cari Barang Jual (brief 30 Nov 2026) -- haystack = nama saja.
+  const filteredSaleItems = useMemo(
+    () =>
+      filterKeepingSelected(
+        saleItems,
+        saleSearchQuery,
+        (saleItem) => [saleItem.name],
+        (saleItem) => (saleQuantities[saleItem.id] ?? 0) > 0,
+      ),
+    [saleItems, saleSearchQuery, saleQuantities],
+  );
+
+  // Koreksi koordinator poin 4: pesan "Tidak ada ... yang cocok" harus
+  // tampil kalau MEMANG tidak ada hasil cocok, WALAU baris terpilih
+  // masih kelihatan (filteredBundles/filteredSaleItems bisa tidak kosong
+  // cuma karena baris terpilih dipaksa tampil) -- dicek terpisah dari
+  // daftar "some()" ke SELURUH bundles/saleItems, bukan cuma yang tampil.
+  const bundleSearchHasMatches = useMemo(() => {
+    if (!bundleSearchQuery.trim()) return true;
+    return bundles.some((bundle) =>
+      matchesSearchQuery([bundle.name, ...bundle.bundle_items.map((bi) => items.find((i) => i.id === bi.item_id)?.name)], bundleSearchQuery),
+    );
+  }, [bundles, bundleSearchQuery, items]);
+  const saleSearchHasMatches = useMemo(() => {
+    if (!saleSearchQuery.trim()) return true;
+    return saleItems.some((saleItem) => matchesSearchQuery([saleItem.name], saleSearchQuery));
+  }, [saleItems, saleSearchQuery]);
 
   const rentalBruto =
     selectedEntries.reduce((sum, [itemId, qty]) => {
@@ -1509,8 +1570,40 @@ export function NewBookingModal({
           {bundles.length > 0 && (
             <div className="space-y-2 bg-[#F1EEE2] p-4 rounded-xl border border-[#DBD5C1]">
               <h3 className="font-bold text-[#26302B]">Pilih Paket (opsional)</h3>
+              {/* Kotak cari Paket -- tampil kalau jumlah paket >5 ATAU
+                  kata kunci sedang terisi (koreksi koordinator poin 3:
+                  supaya kotak tidak tiba-tiba hilang di tengah mengetik
+                  gara-gara hasil yang cocok berkurang jadi <=5). */}
+              {(bundles.length > 5 || bundleSearchQuery.trim() !== '') && (
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#6E6853]" />
+                  <input
+                    type="text"
+                    value={bundleSearchQuery}
+                    onChange={(e) => setBundleSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.preventDefault();
+                    }}
+                    placeholder="Cari paket (nama, alat komponen)..."
+                    className="w-full pl-8 pr-8 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+                  />
+                  {bundleSearchQuery && (
+                    <button
+                      type="button"
+                      aria-label="Hapus kata kunci pencarian paket"
+                      onClick={() => setBundleSearchQuery('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#6E6853] hover:text-[#26302B]"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              )}
+              {!bundleSearchHasMatches && (
+                <p className="text-center text-[#6E6853] py-2 italic text-[11px]">Tidak ada paket yang cocok.</p>
+              )}
               <div className="space-y-2">
-                {bundles.map((bundle) => {
+                {filteredBundles.map((bundle) => {
                   const qty = bundleQuantities[bundle.id] ?? 0;
                   const checked = qty > 0;
                   // Paket komponennya dinonaktifkan -- items (useItems) sudah
@@ -1646,8 +1739,11 @@ export function NewBookingModal({
                     type="text"
                     value={itemSearchQuery}
                     onChange={(e) => setItemSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.preventDefault();
+                    }}
                     placeholder="Cari alat (nama, varian, ukuran, warna)..."
-                    className="w-full pl-8 pr-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-xs focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+                    className="w-full pl-8 pr-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
                   />
                 </div>
                 {filteredItems.length === 0 && (
@@ -1743,8 +1839,36 @@ export function NewBookingModal({
               <summary className="font-bold text-[#26302B] cursor-pointer flex items-center gap-2">
                 <span>Tambahan: barang jual {selectedSaleEntries.length > 0 ? `(${selectedSaleEntries.length})` : ''}</span>
               </summary>
+              {(saleItems.length > 5 || saleSearchQuery.trim() !== '') && (
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#6E6853]" />
+                  <input
+                    type="text"
+                    value={saleSearchQuery}
+                    onChange={(e) => setSaleSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.preventDefault();
+                    }}
+                    placeholder="Cari barang jual..."
+                    className="w-full pl-8 pr-8 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+                  />
+                  {saleSearchQuery && (
+                    <button
+                      type="button"
+                      aria-label="Hapus kata kunci pencarian barang jual"
+                      onClick={() => setSaleSearchQuery('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#6E6853] hover:text-[#26302B]"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              )}
+              {!saleSearchHasMatches && (
+                <p className="text-center text-[#6E6853] py-2 italic text-[11px]">Tidak ada barang yang cocok.</p>
+              )}
               <div className="space-y-1.5 pt-2">
-                {saleItems.map((saleItem) => {
+                {filteredSaleItems.map((saleItem) => {
                   const qty = saleQuantities[saleItem.id] ?? 0;
                   return (
                     <div key={saleItem.id} className="flex items-center justify-between p-2 rounded-lg bg-white border border-[#DBD5C1]">

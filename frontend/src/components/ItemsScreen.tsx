@@ -8,6 +8,7 @@ import { useTeam } from '../hooks/useTeam';
 import { apiFetch } from '../lib/api';
 import { formatDateIndo, formatIDR, computeItemRentalPrice, computePackageTierRates } from '../utils/formatters';
 import { resizeImageToDataUrl } from '../utils/imageResize';
+import { matchesSearchQuery } from '../utils/search';
 import { ScrollableRow } from './ScrollableRow';
 import { SelectOrAddField } from './SelectOrAddField';
 import { ConfirmModal } from './ConfirmModal';
@@ -636,15 +637,14 @@ export function ItemsScreen({
   const sizeOptions = useMemo(() => getDistinctValues(items, 'size'), [items]);
   const colorOptions = useMemo(() => getDistinctValues(items, 'color'), [items]);
 
+  // Koreksi koordinator (brief cari-paket-barang-jual 30 Nov 2026,
+  // disetujui Andi): matchesSearchQuery (AND-per-token, OR antar-field) --
+  // field yang dicari dan filter kategori TETAP SAMA seperti sebelumnya,
+  // cuma cara mencocokkan kata kuncinya diseragamkan (lihat utils/search.ts,
+  // dibuktikan superset dari OR-tunggal-tanpa-trim lama lewat unit test).
   const filtered = items.filter((item) => {
     const matchesCategory = selectedCategory === 'Semua' || item.category === selectedCategory;
-    const q = searchQuery.toLowerCase();
-    const matchesSearch =
-      item.name.toLowerCase().includes(q) ||
-      (item.code ?? '').toLowerCase().includes(q) ||
-      (item.variant ?? '').toLowerCase().includes(q) ||
-      (item.size ?? '').toLowerCase().includes(q) ||
-      (item.color ?? '').toLowerCase().includes(q);
+    const matchesSearch = matchesSearchQuery([item.name, item.code, item.variant, item.size, item.color], searchQuery);
     return matchesCategory && matchesSearch;
   });
 
@@ -689,7 +689,7 @@ export function ItemsScreen({
                   placeholder="Cari alat (nama, kode)..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-9 pr-4 py-2 text-xs rounded-xl bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+                  className="w-full pl-9 pr-4 py-2 text-base rounded-xl bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
                 />
               </div>
               <div className="flex items-center gap-2 shrink-0">
