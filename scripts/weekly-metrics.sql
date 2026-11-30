@@ -24,6 +24,16 @@
 -- reset_demo_bookings() mengidentifikasi business itu (business_members
 -- dengan role owner + email snapshot demo.pemilik@sewalog.test).
 --
+-- Akun INTERNAL (migration 080, `internal_businesses`, 24 ID eksplisit
+-- yang disetujui Andi -- akun QA/uji, bukan vendor sungguhan) JUGA
+-- dikecualikan dari SEMUA blok lewat CTE `internal`, kondisi SAMA
+-- dengan yang dipakai `admin_list_businesses` (tanpa pengecualian
+-- exact-match p_query -- file ini murni rekap, tidak ada konsep
+-- pencarian). Dibaca LANGSUNG dari tabelnya (bukan lewat
+-- is_internal_business()) -- aman karena file ini dijalankan role
+-- `postgres` di SQL Editor, yang melihat SEMUA baris terlepas dari RLS
+-- (sama seperti CTE `demo` di atas membaca business_members langsung).
+--
 -- Booking berstatus 'dibatalkan' TIDAK dihitung sebagai transaksi di
 -- mana pun di file ini (first_txn, blok 2, jumlah_transaksi,
 -- transaksi_terakhir) — transaksi yang dibatalkan bukan bukti pemakaian
@@ -41,6 +51,9 @@ with demo as (
   select business_id
   from business_members
   where role = 'owner' and email = 'demo.pemilik@sewalog.test'
+),
+internal as (
+  select business_id from internal_businesses
 ),
 first_txn as (
   select business_id, min(created_at) as first_created_at
@@ -61,6 +74,7 @@ select
 from businesses b
 left join first_txn ft on ft.business_id = b.id
 where b.id not in (select business_id from demo)
+  and b.id not in (select business_id from internal)
 group by 1
 order by 1;
 
@@ -74,6 +88,9 @@ with demo as (
   select business_id
   from business_members
   where role = 'owner' and email = 'demo.pemilik@sewalog.test'
+),
+internal as (
+  select business_id from internal_businesses
 )
 select
   date_trunc('week', bk.created_at at time zone 'Asia/Jakarta')::date as minggu_transaksi,
@@ -81,6 +98,7 @@ select
   count(*) as total_transaksi
 from bookings bk
 where bk.business_id not in (select business_id from demo)
+  and bk.business_id not in (select business_id from internal)
   and bk.status <> 'dibatalkan'
 group by 1
 order by 1;
@@ -92,6 +110,9 @@ with demo as (
   select business_id
   from business_members
   where role = 'owner' and email = 'demo.pemilik@sewalog.test'
+),
+internal as (
+  select business_id from internal_businesses
 )
 select
   b.name as nama_usaha,
@@ -110,4 +131,5 @@ select
 from businesses b
 left join regencies r on r.id = b.regency_id
 where b.id not in (select business_id from demo)
+  and b.id not in (select business_id from internal)
 order by tanggal_daftar desc;

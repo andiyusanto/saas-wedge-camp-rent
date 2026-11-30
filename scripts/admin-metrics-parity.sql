@@ -18,12 +18,22 @@
 --
 -- Hasil yang diharapkan:
 --   diff_txn_count     = 0 untuk SEMUA baris
+--   diff_txn_value      = 0 untuk SEMUA baris (migration 080, koreksi
+--                      koordinator -- nilai transaksi dibandingkan juga,
+--                      tidak cuma jumlahnya)
 --   diff_last_active   = 0 (atau sama-sama null) untuk SEMUA baris
 --   diff_items         BOLEH TIDAK NOL -- lihat catatan kolom di bawah,
 --                      ini perbedaan DISENGAJA (alat aktif vs semua alat).
 --
 -- Ganti :bulan di bawah (format 'YYYY-MM-01') untuk menguji bulan lain
 -- selain bulan berjalan WIB -- default sudah bulan berjalan.
+--
+-- Migration 080 (koreksi koordinator): business INTERNAL dikecualikan
+-- di KEDUA versi (admin_style dan weekly_style) lewat CTE `internal`,
+-- kondisi SAMA dengan default admin_list_businesses (p_query null, jadi
+-- tanpa pengecualian exact-match -- tidak relevan di sini karena script
+-- ini tidak punya konsep pencarian) -- supaya himpunan business yang
+-- dibandingkan dua sisi tetap sama persis.
 
 with params as (
   select date_trunc('month', (now() at time zone 'Asia/Jakarta'))::date as bulan
@@ -33,7 +43,10 @@ demo as (
   from business_members
   where role = 'owner' and email = 'demo.pemilik@sewalog.test'
 ),
--- ---- Versi A: salinan logika admin_list_businesses (migration 076) ----
+internal as (
+  select business_id from internal_businesses
+),
+-- ---- Versi A: salinan logika admin_list_businesses (migration 076/080) ----
 admin_style as (
   select
     b.id as business_id,
@@ -46,6 +59,13 @@ admin_style as (
         and (bk.created_at at time zone 'Asia/Jakarta') < (p.bulan + interval '1 month')
     ) as a_txn_count_month,
     (
+      select coalesce(sum(bk.total_price), 0) from bookings bk
+      where bk.business_id = b.id
+        and bk.status <> 'dibatalkan'
+        and (bk.created_at at time zone 'Asia/Jakarta') >= p.bulan
+        and (bk.created_at at time zone 'Asia/Jakarta') < (p.bulan + interval '1 month')
+    ) as a_txn_value_month,
+    (
       select max(bk.created_at) at time zone 'Asia/Jakarta'
       from bookings bk
       where bk.business_id = b.id and bk.status <> 'dibatalkan'
@@ -53,6 +73,7 @@ admin_style as (
     (select count(*) from items i where i.business_id = b.id and i.deactivated_at is null) as a_active_items_count
   from businesses b, params p
   where b.id not in (select business_id from demo)
+    and b.id not in (select business_id from internal)
 ),
 -- ---- Versi B: ditulis ULANG independen, gaya weekly-metrics Blok 3 ----
 -- (Blok 3 asli tidak difilter bulan -- jumlah_transaksi/transaksi_terakhir
@@ -69,6 +90,12 @@ weekly_style as (
         and date_trunc('month', bk.created_at at time zone 'Asia/Jakarta')::date = p.bulan
     ) as b3_txn_count_month,
     (
+      select coalesce(sum(bk.total_price), 0) from bookings bk
+      where bk.business_id = b.id
+        and bk.status <> 'dibatalkan'
+        and date_trunc('month', bk.created_at at time zone 'Asia/Jakarta')::date = p.bulan
+    ) as b3_txn_value_month,
+    (
       select max(bk.created_at) at time zone 'Asia/Jakarta'
       from bookings bk
       where bk.business_id = b.id and bk.status <> 'dibatalkan'
@@ -76,12 +103,16 @@ weekly_style as (
     (select count(*) from items i where i.business_id = b.id) as b3_jumlah_alat_semua
   from businesses b, params p
   where b.id not in (select business_id from demo)
+    and b.id not in (select business_id from internal)
 )
 select
   a.name,
   a.a_txn_count_month,
   w.b3_txn_count_month,
   (a.a_txn_count_month - w.b3_txn_count_month) as diff_txn_count, -- HARUS 0
+  a.a_txn_value_month,
+  w.b3_txn_value_month,
+  (a.a_txn_value_month - w.b3_txn_value_month) as diff_txn_value, -- HARUS 0
   a.a_last_active_date,
   w.b3_last_active_date,
   (a.a_last_active_date is distinct from w.b3_last_active_date) as diff_last_active, -- HARUS false
