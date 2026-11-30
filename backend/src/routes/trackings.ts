@@ -286,6 +286,7 @@ router.get('/trackings', async (req, res) => {
       suggestedLateFee,
       lateFeeMode,
       needsManualInput: lateFeeHourly?.needs_manual_input ?? false,
+      capIsZero: lateFeeHourly?.cap === 0,
       hasBookingItems: bookingItems.length > 0,
       // Snapshot null (booking dari sebelum migration 034) tidak pernah
       // bisa dibedakan dari "tarif lewat paket memang 0" lewat data

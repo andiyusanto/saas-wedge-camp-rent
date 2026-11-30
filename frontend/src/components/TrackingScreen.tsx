@@ -65,10 +65,23 @@ export type StatusFilter = 'all' | 'overdue' | 'active' | 'pending_pickup';
 // `late_fee_zero_reason` (GET /trackings, backend/src/routes/trackings.ts) --
 // MURNI tampilan, bukan logika hitung; bahasa awam menjelaskan KENAPA
 // saran denda Rp0 walau sudah telat.
+// Koreksi koordinator (lanjutan Bagian C) poin 1 -- "atur di Katalog"/
+// "atur di Kelola Usaha" menyesatkan: transaksi ini memakai SNAPSHOT
+// (tarif/nominal SAAT dicatat), mengubah setelan sekarang TIDAK mengubah
+// transaksi yang sudah berjalan ini sama sekali -- diarahkan ke isi
+// manual di Proses Pengembalian, dengan penjelasan eksplisit bahwa
+// perubahan setelan cuma berlaku untuk transaksi BARU.
 const ZERO_LATE_FEE_REASON_TEXT: Record<NonNullable<TrackingBooking['late_fee_zero_reason']>, string> = {
   tanpa_denda: 'Rental ini tidak memungut denda telat (mode "Tanpa denda").',
-  tarif_lewat_paket_nol: 'Tarif lewat paket alat ini masih Rp0 — atur di Katalog & Stok Alat.',
-  per_jam_belum_diisi: 'Nominal Rp/jam belum diisi — atur di Kelola Usaha.',
+  tarif_lewat_paket_nol:
+    'Tarif hari setelah masa sewa Rp0 saat transaksi ini dicatat. Isi nominal manual di Proses Pengembalian; perubahan harga di Katalog hanya berlaku untuk transaksi baru.',
+  per_jam_belum_diisi:
+    'Nominal Rp/jam belum diisi saat transaksi ini dicatat. Isi nominal manual di Proses Pengembalian; perubahan setelan hanya berlaku untuk transaksi baru.',
+  // Koreksi koordinator poin 2 -- beda dari per_jam_belum_diisi: nominal
+  // Rp/jam SUDAH diisi, tapi batas per hari (dari tarif alat saat
+  // transaksi dicatat) Rp0 memangkas hasilnya jadi Rp0 juga.
+  per_jam_cap_nol:
+    'Nominal Rp/jam sudah diisi, tapi batas per hari (dari tarif alat saat transaksi ini dicatat) Rp0, jadi dendanya ikut dibatasi Rp0. Isi nominal manual di Proses Pengembalian kalau perlu.',
   snapshot_lama: 'Transaksi lama, tidak ada data tarif bertingkat untuk dihitung.',
 };
 
@@ -1153,6 +1166,15 @@ function BookingCard({
                 — dicatat saat Proses Pengembalian.
                 {b.suggested_late_fee === 0 && b.late_fee_zero_reason && (
                   <span className="italic"> {ZERO_LATE_FEE_REASON_TEXT[b.late_fee_zero_reason]}</span>
+                )}
+                {/* Koreksi koordinator poin 3 -- kalau SUDAH ada denda
+                    keterlambatan tercatat (mis. ditambah manual lewat
+                    Tambah Denda sebelum Proses Pengembalian), perkiraan
+                    ini bisa terbaca seolah TAMBAHAN di atas yang sudah
+                    tercatat -- padahal ini perkiraan TOTAL independen,
+                    bukan susulan. Ditulis HANYA bila ada baris begitu. */}
+                {b.penalties.some((p) => p.type === 'keterlambatan') && (
+                  <span className="italic"> Belum memperhitungkan denda yang sudah dicatat.</span>
                 )}
               </p>
             )}

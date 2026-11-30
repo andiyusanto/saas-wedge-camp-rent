@@ -273,6 +273,7 @@ function zeroReasonArgs(overrides: Partial<Parameters<typeof deriveLateFeeZeroRe
     suggestedLateFee: 0,
     lateFeeMode: 'bertahap_12jam' as const,
     needsManualInput: false,
+    capIsZero: false,
     hasBookingItems: true,
     hasTieredSnapshot: true,
     ...overrides,
@@ -295,8 +296,15 @@ test('deriveLateFeeZeroReason: mode per_jam, nominal belum diisi -> "per_jam_bel
   assert.equal(deriveLateFeeZeroReason(zeroReasonArgs({ lateFeeMode: 'per_jam', needsManualInput: true })), 'per_jam_belum_diisi');
 });
 
-test('deriveLateFeeZeroReason: mode per_jam, nominal SUDAH diisi tapi entah kenapa fee 0 -> null (tidak ada alasan jelas, jangan menebak)', () => {
-  assert.equal(deriveLateFeeZeroReason(zeroReasonArgs({ lateFeeMode: 'per_jam', needsManualInput: false })), null);
+test('deriveLateFeeZeroReason: mode per_jam, nominal SUDAH diisi, bukan karena cap -> null (tidak ada alasan jelas, jangan menebak)', () => {
+  assert.equal(deriveLateFeeZeroReason(zeroReasonArgs({ lateFeeMode: 'per_jam', needsManualInput: false, capIsZero: false })), null);
+});
+
+test('deriveLateFeeZeroReason: mode per_jam, nominal SUDAH diisi TAPI batas per hari (cap) Rp0 -> "per_jam_cap_nol"', () => {
+  // Koreksi koordinator poin 2 (lanjutan Bagian C) -- computeHourlyLateFee()
+  // fee=min(rawFee,cap); cap=0 -> fee SELALU 0 berapa pun nominal Rp/jam-nya,
+  // beda sebab dari "belum diisi" (needsManualInput=false di sini).
+  assert.equal(deriveLateFeeZeroReason(zeroReasonArgs({ lateFeeMode: 'per_jam', needsManualInput: false, capIsZero: true })), 'per_jam_cap_nol');
 });
 
 test('deriveLateFeeZeroReason: bertahap_12jam/per_hari_24jam, snapshot bertingkat ADA (day2_rate_at_booking terisi) -> "tarif_lewat_paket_nol"', () => {

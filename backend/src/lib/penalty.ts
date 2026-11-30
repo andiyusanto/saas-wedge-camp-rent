@@ -253,7 +253,7 @@ export function computeHourlyLateFee(
   return { fee, hours, cap, capped: cap != null && rawFee > cap, needsManualInput: false };
 }
 
-export type LateFeeZeroReason = 'tanpa_denda' | 'tarif_lewat_paket_nol' | 'per_jam_belum_diisi' | 'snapshot_lama';
+export type LateFeeZeroReason = 'tanpa_denda' | 'tarif_lewat_paket_nol' | 'per_jam_belum_diisi' | 'per_jam_cap_nol' | 'snapshot_lama';
 
 // Bagian C (brief lanjutan, Tahap 2, 30 Nov 2026) -- alasan saran denda
 // Rp0 WALAU sudah telat, MURNI dari nilai yang SUDAH dihitung di jalur
@@ -269,13 +269,23 @@ export function deriveLateFeeZeroReason(params: {
   suggestedLateFee: number;
   lateFeeMode: LateFeeMode;
   needsManualInput: boolean;
+  // Koreksi koordinator poin 2 (lanjutan Bagian C) -- mode per_jam dengan
+  // batas atas AKTIF (migration 063) bisa memangkas fee jadi Rp0 kalau
+  // batas per hari (dari tarif alat SAAT transaksi dicatat) itu sendiri
+  // Rp0, WALAU nominal Rp/jam sudah diisi (needsManualInput=false) --
+  // computeHourlyLateFee() lib/penalty.ts: fee=min(rawFee, cap), cap=0
+  // -> fee selalu 0 berapa pun rawFee-nya.
+  capIsZero: boolean;
   hasBookingItems: boolean;
   hasTieredSnapshot: boolean;
 }): LateFeeZeroReason | null {
-  const { isOverdue, suggestedLateFee, lateFeeMode, needsManualInput, hasBookingItems, hasTieredSnapshot } = params;
+  const { isOverdue, suggestedLateFee, lateFeeMode, needsManualInput, capIsZero, hasBookingItems, hasTieredSnapshot } = params;
   if (!isOverdue || suggestedLateFee !== 0) return null;
   if (lateFeeMode === 'tanpa_denda') return 'tanpa_denda';
-  if (lateFeeMode === 'per_jam') return needsManualInput ? 'per_jam_belum_diisi' : null;
+  if (lateFeeMode === 'per_jam') {
+    if (needsManualInput) return 'per_jam_belum_diisi';
+    return capIsZero ? 'per_jam_cap_nol' : null;
+  }
   if (!hasBookingItems) return null;
   return hasTieredSnapshot ? 'tarif_lewat_paket_nol' : 'snapshot_lama';
 }

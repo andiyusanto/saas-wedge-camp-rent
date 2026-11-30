@@ -36,7 +36,11 @@ export type TrackingBooking = {
   // booking yang sama dipakai `suggested_late_fee`/`late_fee_breakdown`
   // di atas -- bukan katalog sekarang. null kalau belum telat/masih
   // toleransi, ATAU saran sudah >0 (tidak relevan).
-  late_fee_zero_reason: 'tanpa_denda' | 'tarif_lewat_paket_nol' | 'per_jam_belum_diisi' | 'snapshot_lama' | null;
+  // `| undefined` sengaja ikut dipertahankan (bukan cuma `| null`) --
+  // selama jeda deploy backend lama/frontend baru, field ini bisa
+  // absen sama sekali dari respons (bukan eksplisit null) -- TrackingScreen.tsx
+  // WAJIB aman untuk kedua kasus (lihat ZERO_LATE_FEE_REASON_TEXT di sana).
+  late_fee_zero_reason?: 'tanpa_denda' | 'tarif_lewat_paket_nol' | 'per_jam_belum_diisi' | 'per_jam_cap_nol' | 'snapshot_lama' | null;
   items: {
     item_id: string;
     name: string;
