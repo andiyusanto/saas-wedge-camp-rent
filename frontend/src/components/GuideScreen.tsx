@@ -353,6 +353,13 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           kolom <Ui>Denda Dibebaskan</Ui> di Laporan — TIDAK muncul di struk/Nota pelanggan.
         </Note>
         <Note>
+          Kalau <Ui>Perkiraan denda telat saat ini</Ui> menunjukkan Rp0 padahal transaksinya sudah lewat batas,
+          selalu ada keterangan singkat di bawahnya kenapa — mis. "Cara Hitung Denda Telat diatur Tanpa denda
+          otomatis", "Tarif lewat paket alat ini Rp0 (diatur saat transaksi dicatat)", atau "Nominal Rp/jam belum
+          diisi". Keterangan ini dibaca dari pengaturan yang tersimpan SAAT transaksi itu dicatat (bukan pengaturan
+          yang berlaku sekarang) — supaya tidak membingungkan kalau sejak itu pengaturannya sudah diubah.
+        </Note>
+        <Note>
           Untuk transaksi dengan lebih dari satu alat, denda kerusakan/kehilangan bisa ditautkan ke alat spesifik
           mana yang kena (muncul sebagai pilihan dropdown di <Ui>Tambah Denda</Ui> dan di layar <Ui>Kembalikan</Ui>)
           — nama alatnya lalu ikut tampil di rincian denda, struk WA, dan Nota Sewa. Untuk transaksi satu alat,
@@ -566,10 +573,17 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           setelah memilih, pilihan itu otomatis dilepas dan dianggap pelanggan baru saat disimpan.
         </Note>
         <Note>
-          Kolom <Ui>Uang Muka (DP)</Ui> &amp; <Ui>Cara Bayar DP</Ui> opsional — isi kalau pelanggan sudah bayar
-          sebagian saat transaksi dicatat. DP TIDAK BOLEH melebihi Total Harga (ditolak kalau dipaksakan). Sisa
-          tagihannya nanti dilunasi lewat <Ui>Catat Pembayaran</Ui> di Transaksi Aktif — lihat{' '}
-          <SectionLink id="g-transaksi-aktif">bagian 3</SectionLink>, bagian Pelunasan.
+          Kolom <Ui>Uang muka / dibayar sekarang</Ui> &amp; <Ui>Cara Bayar DP</Ui> opsional — isi kalau pelanggan
+          sudah bayar sebagian atau lunas saat transaksi dicatat. Di bawahnya ada tombol cepat: <Ui>Bayar lunas (Rp
+          X)</Ui> kalau belum diisi sama sekali (langsung menyamakan DP dengan Total Harga saat ini), atau{' '}
+          <Ui>Samakan dengan total (Rp X)</Ui> kalau sudah ada isian tapi belum pas — keduanya menampilkan nominal
+          Total Harga SAAT itu, bukan angka tetap, jadi tetap benar walau alat yang dipilih berubah setelahnya.
+          Begitu sudah pas, tombolnya berubah jadi teks <Ui>✓ Lunas</Ui>. DP TIDAK BOLEH melebihi Total Harga
+          (ditolak kalau dipaksakan saat Simpan) — kalau Total Harga berubah (alat ditambah/dikurangi) SETELAH DP
+          disamakan, muncul peringatan sesuai arahnya: "Total berubah, DP belum menutup total" (DP jadi kurang) atau
+          "Dibayar melebihi total. Samakan dengan total dulu." (DP jadi lebih, mis. alat dikurangi) — tekan tombolnya
+          lagi untuk menyamakan ke nilai yang baru. Sisa tagihannya nanti dilunasi lewat <Ui>Catat Pembayaran</Ui> di
+          Transaksi Aktif — lihat <SectionLink id="g-transaksi-aktif">bagian 3</SectionLink>, bagian Pelunasan.
         </Note>
         <Note>
           Kalau muncul pesan <em>"Alat ... tidak cukup pada ... (sisa 0, diminta N)"</em> saat Simpan, artinya stok
@@ -1060,6 +1074,14 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           diisi, baris "Kembali paling lambat" ikut muncul di struk WhatsApp, Nota Sewa, dan halaman Etalase
           publik/status pesanan.
         </p>
+        <Note>
+          Begitu <Ui>Jam tetap</Ui> diisi, muncul satu kalimat contoh persis di bawah field-nya (mis. "Contoh: ambil
+          Jumat 15.00, kembali Minggu. Batasnya Minggu 12.00; dengan toleransi 11 jam, kena denda kalau lewat Senin
+          23.00.") — dihitung dari pengaturan Toleransi telat &amp; Jam tetap yang baru diketik, SEBELUM ditekan
+          Simpan, supaya kelihatan dulu akibatnya sebelum benar-benar disimpan. Kalau Cara Hitung Denda Telat (di
+          bawahnya) diatur <Ui>Tanpa denda otomatis</Ui>, kalimatnya berubah jadi "dianggap lewat batas" (bukan "kena
+          denda") — murni soal bahasa, batas jam-nya sendiri tidak berubah.
+        </Note>
         <p className="font-bold text-xs mt-2">Cara Hitung Denda Telat</p>
         <p>
           Di bawah Batas Jam Kembali — empat pilihan: <Ui>Bertahap per 12 jam</Ui> (default, sama seperti sekarang —
