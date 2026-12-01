@@ -54,11 +54,29 @@ test('Malano-style: satu tarif (hari ke-6) jauh di atas hari pertama', () => {
   assert.ok(detectTierAnomalies(malano).includes('above_day1'));
 });
 
-test('Lubang nol di EKOR (koreksi koordinator #6): 15.000/10.000/10.000/0/0 -- zero_gap, bukan increasing/above_day1', () => {
+test('Lubang nol di EKOR (koreksi koordinator #6): 15.000/10.000/10.000/0/0 -- zero_gap EKOR, bukan increasing/above_day1', () => {
   const ekorNol = tiers({ price_per_day: 15_000, day2_rate: 15_000, day3_rate: 10_000, day4_rate: 10_000, day5_rate: 0, extra_day_rate: 0 });
   assert.deepEqual(detectTierAnomalies(ekorNol), ['zero_gap']);
   const msg = buildTierAnomalyMessage(ekorNol);
-  assert.ok(msg!.includes('sewa lebih lama tidak menambah biaya'));
+  assert.ok(msg!.includes('hari ke-5 dan seterusnya Rp0: sewa lebih lama tidak menambah biaya'), msg ?? 'null');
+  assert.ok(!msg!.toLowerCase().includes('salah ketik'), 'tidak boleh menuduh "salah ketik" untuk kasus yang bisa disengaja');
+  assert.ok(msg!.startsWith('Periksa tarif alat ini:'));
+});
+
+test('Lubang nol di TENGAH (koreksi koordinator #3): 15.000/0/15.000/15.000/15.000 -- zero_gap TENGAH, kalimat beda dari ekor', () => {
+  const tengahNol = tiers({ price_per_day: 15_000, day2_rate: 15_000, day3_rate: 0, day4_rate: 15_000, day5_rate: 15_000, extra_day_rate: 15_000 });
+  assert.deepEqual(detectTierAnomalies(tengahNol), ['zero_gap']);
+  const msg = buildTierAnomalyMessage(tengahNol);
+  assert.ok(msg!.includes('hari ke-3 Rp0, padahal hari sebelum dan sesudahnya berbayar'), msg ?? 'null');
+  assert.ok(!msg!.includes('dan seterusnya'), 'lubang tengah tidak boleh memakai kalimat ekor');
+});
+
+test('Pesan (a) menulis total berpasangan "N hari RpX", bukan deret bergaris miring', () => {
+  const wasup = tiers({ price_per_day: 15_000, day2_rate: 0, day3_rate: 7_500, day4_rate: 15_000, day5_rate: 22_500, extra_day_rate: 30_000 });
+  const msg = buildTierAnomalyMessage(wasup)!;
+  assert.ok(msg.includes(`2 hari ${formatIDR(computeItemRentalPrice(wasup, 2))}`), msg);
+  assert.ok(msg.includes(`3 hari ${formatIDR(computeItemRentalPrice(wasup, 3))}`), msg);
+  assert.ok(!msg.includes('/'), 'tidak boleh ada deret bergaris miring di pesan');
 });
 
 // ===== Yang TIDAK boleh memicu =====
@@ -87,6 +105,16 @@ test('Paket normal N=2, day2=0 lalu rata: tidak ada anomali', () => {
 
 test('day1 nol tidak menyebabkan above_day1 palsu untuk tier lain yang juga nol', () => {
   assert.deepEqual(detectTierAnomalies(tiers({ price_per_day: 0, day2_rate: 0, day3_rate: 0, day4_rate: 0, day5_rate: 0, extra_day_rate: 0 })), []);
+});
+
+// Koreksi koordinator 1 Des 2026 poin 4 -- form alat BARU dengan "Sewa
+// /Hari" kosong/0 TAPI tingkat lain sudah terisi (mis. warisan dari
+// EMPTY_FORM default 25.000 sebelum price_per_day diketik) TIDAK boleh
+// memicu (b) -- price_per_day=0 bukan baseline yang valid.
+test('price_per_day=0, tingkat lain positif: (b) TIDAK terpicu (tanpa guard akan selalu true)', () => {
+  const t = tiers({ price_per_day: 0, day2_rate: 25_000, day3_rate: 25_000, day4_rate: 25_000, day5_rate: 25_000, extra_day_rate: 25_000 });
+  const reasons = detectTierAnomalies(t);
+  assert.ok(!reasons.includes('above_day1'), 'price_per_day=0 tidak boleh jadi baseline perbandingan (b)');
 });
 
 // ===== tierColumnStatusText (tambahan Andi 1 Des) =====

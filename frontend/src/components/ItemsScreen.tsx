@@ -363,13 +363,26 @@ function ItemFormModal({
           </div>
 
           <div className="p-3 rounded-xl bg-[#F1EEE2] border border-[#DBD5C1] space-y-2">
+            {/* Peringatan tarif tidak wajar (Bagian 2) -- DILUAR
+                ternary tiersExpanded dengan SENGAJA (koreksi koordinator
+                1 Des 2026 poin 2): harus tetap kelihatan WALAU bagian
+                "Harga per hari" masih tertutup (kartu Katalog mengarahkan
+                "buka tiap alat", tapi kalau peringatannya cuma muncul
+                SETELAH dibuka, pengguna harus buka dulu tanpa tahu
+                kenapa). Tombol "Atur harga per hari" di bawah juga
+                berubah teks saat ada anomali supaya jelas ARAHnya. */}
+            {anomalyMessage && (
+              <p className="text-[11px] text-[#A65C2A] font-semibold bg-[#FAF0EE] border border-[#A65C2A]/40 rounded-lg p-2">
+                {anomalyMessage}
+              </p>
+            )}
             {!tiersExpanded ? (
               <button
                 type="button"
                 onClick={() => setTiersExpanded(true)}
                 className="text-xs font-semibold text-[#2B4739] hover:underline"
               >
-                Atur harga per hari (opsional) →
+                {anomalyMessage ? 'Buka rincian harga per hari →' : 'Atur harga per hari (opsional) →'}
               </button>
             ) : (
               <>
@@ -381,16 +394,6 @@ function ItemFormModal({
                   Kosong = ikut tarif hari sebelumnya. 0 = gratis (tidak menambah biaya sewa dan denda di hari itu).
                   Alat dengan harga tetap cukup isi "Sewa /Hari" di atas saja, biarkan semua ini kosong.
                 </p>
-                {/* Peringatan tarif tidak wajar (Bagian 2, dari
-                    fullResolvedTiers -- lihat definisi anomalyMessage di
-                    atas). Ditaruh DI ATAS peringatan "denda Rp0" di
-                    bawah -- dua kondisi berbeda, bisa tampil bersamaan
-                    tanpa saling menumpuk/bertentangan. */}
-                {anomalyMessage && (
-                  <p className="text-[11px] text-[#A65C2A] font-semibold bg-[#FAF0EE] border border-[#A65C2A]/40 rounded-lg p-2">
-                    {anomalyMessage}
-                  </p>
-                )}
                 <label className="block text-[11px] text-[#6E6853]">
                   Tarif lewat paket (Rp/hari, opsional) — dipakai kalau pelanggan sewa lebih lama dari paket. Kalau
                   diisi lewat tombol "Paket N hari" di bawah, angka ini JUGA jadi tarif hari setelah paket untuk
@@ -945,7 +948,7 @@ export function ItemsScreen({
 
       {catalogTab === 'alat' && tierAnomalyCount > 0 && (
         <p className="text-xs font-semibold text-[#A65C2A] bg-[#FAF0EE] border border-[#A65C2A]/40 rounded-lg px-3 py-2">
-          ⚠ {tierAnomalyCount} alat tarifnya mungkin salah ketik — buka tiap alat (penanda "⚠ Tarif" di kartu) untuk rinciannya.
+          ⚠ {tierAnomalyCount} alat tarifnya perlu diperiksa — buka tiap alat (penanda "⚠ Tarif" di kartu) untuk rinciannya.
         </p>
       )}
 

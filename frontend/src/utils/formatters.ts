@@ -365,9 +365,12 @@ export function detectTierAnomalies(tiers: ItemDayRates): TierAnomalyReason[] {
 
   // (b) Ada tarif hari lanjutan yang LEBIH MAHAL dari hari pertama --
   // Gorpcore (day5=375.000 > price_per_day=25.000), Malano (day6=600.000
-  // > price_per_day=250.000). Independen dari (a) -- bisa salah ketik
-  // satu angka saja tanpa pola menanjak di sekitarnya.
-  if (seq.some((v) => v > tiers.price_per_day)) {
+  // > price_per_day=250.000). Independen dari (a). Guard price_per_day>0
+  // (koreksi koordinator 1 Des 2026) -- form alat BARU yang "Sewa /Hari"
+  // belum/baru diisi 0 akan membuat SETIAP tier lain (positif apa pun)
+  // tampak "di atas hari pertama" secara keliru; tanpa baseline yang
+  // valid, perbandingan ini tidak bermakna sama sekali.
+  if (tiers.price_per_day > 0 && seq.some((v) => v > tiers.price_per_day)) {
     reasons.push('above_day1');
   }
 
@@ -380,38 +383,65 @@ export function detectTierAnomalies(tiers: ItemDayRates): TierAnomalyReason[] {
   // dua nol itu mendahului nilai positif pertama di seq (day4=45.000) --
   // (c) sengaja tidak bisa membedakannya dari paket 3 hari sungguhan;
   // yang menangkap Borneo adalah (a) (day4<day5<extra, naik & positif).
-  const firstPositiveIndex = seq.findIndex((v) => v > 0);
-  if (firstPositiveIndex !== -1) {
-    for (let i = firstPositiveIndex + 1; i < seq.length; i++) {
-      if (seq[i] === 0) {
-        reasons.push('zero_gap');
-        break;
-      }
-    }
+  if (findZeroGap(seq) !== null) {
+    reasons.push('zero_gap');
   }
 
   return reasons;
+}
+
+// Posisi+jenis lubang nol -- dipisah dari detectTierAnomalies supaya
+// buildTierAnomalyMessage bisa menulis kalimat yang BERBEDA untuk EKOR
+// (semua nol dari situ sampai akhir -- "sewa lebih lama tidak menambah
+// biaya", bisa jadi DISENGAJA) vs TENGAH (ada tarif berbayar lagi
+// SETELAH nol itu -- lebih mencurigakan, "padahal hari sebelum dan
+// sesudahnya berbayar"). dayNumber: index 0(day2)..4(extra) -> 2..6.
+type ZeroGapInfo = { dayNumber: number; kind: 'middle' | 'tail' };
+
+function findZeroGap(seq: number[]): ZeroGapInfo | null {
+  const firstPositiveIndex = seq.findIndex((v) => v > 0);
+  if (firstPositiveIndex === -1) return null;
+  for (let i = firstPositiveIndex + 1; i < seq.length; i++) {
+    if (seq[i] === 0) {
+      const isTail = seq.slice(i).every((v) => v === 0);
+      return { dayNumber: i + 2, kind: isTail ? 'tail' : 'middle' };
+    }
+  }
+  return null;
 }
 
 // Satu kalimat GABUNGAN per alat (koreksi koordinator -- bukan tiga
 // kotak terpisah yang bisa menumpuk). null kalau tidak ada anomali sama
 // sekali (alat flat, tarif menurun, paket normal N 2-5 dengan lanjutan
 // rata -- semuanya tidak memicu detectTierAnomalies di atas).
+//
+// Teks SENGAJA "Periksa tarif alat ini:" (BUKAN "mungkin salah ketik")
+// -- koreksi koordinator 1 Des 2026: Rp0 di ekor bisa DISENGAJA (alat
+// memang gratis setelah hari tertentu), jadi klaim "salah ketik" untuk
+// SEMUA kasus menyesatkan. Total ditulis berpasangan "N hari RpX" (bukan
+// deret bergaris miring) supaya tidak perlu menghitung sendiri bagian
+// mana cocok dengan bagian mana.
 export function buildTierAnomalyMessage(tiers: ItemDayRates): string | null {
   const reasons = detectTierAnomalies(tiers);
   if (reasons.length === 0) return null;
   const parts: string[] = [];
   if (reasons.includes('increasing')) {
-    const totals = ([2, 3, 4, 5, 6] as const).map((n) => formatIDR(computeItemRentalPrice(tiers, n))).join(', ');
-    parts.push(`tarif tiap hari dijumlahkan -- total sewa 2/3/4/5/6 hari jadi ${totals}`);
+    const totals = ([2, 3, 4, 5, 6] as const).map((n) => `${n} hari ${formatIDR(computeItemRentalPrice(tiers, n))}`).join(', ');
+    parts.push(`tarif tiap hari dijumlahkan, totalnya jadi ${totals}`);
   }
   if (reasons.includes('above_day1')) {
     parts.push('ada tarif hari lanjutan yang lebih mahal dari hari pertama');
   }
-  if (reasons.includes('zero_gap')) {
-    parts.push('ada tarif Rp0 di tengah/ekor tingkat harga -- sewa lebih lama tidak menambah biaya');
+  const seq = [tiers.day2_rate, tiers.day3_rate, tiers.day4_rate, tiers.day5_rate, tiers.extra_day_rate];
+  const zeroGap = findZeroGap(seq);
+  if (zeroGap) {
+    parts.push(
+      zeroGap.kind === 'tail'
+        ? `hari ke-${zeroGap.dayNumber} dan seterusnya Rp0: sewa lebih lama tidak menambah biaya`
+        : `hari ke-${zeroGap.dayNumber} Rp0, padahal hari sebelum dan sesudahnya berbayar`,
+    );
   }
-  return `Tarif alat ini mungkin salah ketik: ${parts.join('; ')}.`;
+  return `Periksa tarif alat ini: ${parts.join('; ')}.`;
 }
 
 // Status pendek di bawah tiap kolom Hari ke-2..6 (tambahan brief Wasup,
