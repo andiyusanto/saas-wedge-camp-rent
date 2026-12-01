@@ -225,3 +225,79 @@ export function computeBookingItemSubtotal(item: BookingItemRatesSnapshot, days:
   };
   return item.quantity * computeItemRentalPrice(rates, days);
 }
+
+// Salinan backend dari detectPackageDaysFromTiers()/tierAfterPackageDays()
+// (frontend/src/utils/formatters.ts, brief denda Rp0 30 Nov 2026) --
+// MURNI dari tarif (day2_rate sungguhan 0 = pola paket), TIDAK PERNAH
+// menebak dari nama alat. Paritas dengan salinan frontend diverifikasi
+// backend/src/lib/__tests__/priceLabelParity.test.ts. Lihat komentar
+// lengkap di salinan frontend untuk alasan `certain`/fallback 0 beruntun.
+export type PackageDaysDetection = { days: number; certain: boolean };
+
+export function detectPackageDaysFromTiers(tiers: ItemDayRates, minRentalDays: number | null): PackageDaysDetection | null {
+  if (tiers.day2_rate !== 0) return null;
+  if (minRentalDays !== null && minRentalDays >= 2) return { days: minRentalDays, certain: true };
+  const seq: [number, number][] = [
+    [2, tiers.day3_rate],
+    [3, tiers.day4_rate],
+    [4, tiers.day5_rate],
+  ];
+  for (const [prevDay, rate] of seq) {
+    if (rate !== 0) return { days: prevDay, certain: true };
+  }
+  return { days: 5, certain: tiers.extra_day_rate !== 0 };
+}
+
+export function tierAfterPackageDays(tiers: ItemDayRates, days: number): number {
+  if (days <= 1) return tiers.day2_rate;
+  if (days === 2) return tiers.day3_rate;
+  if (days === 3) return tiers.day4_rate;
+  if (days === 4) return tiers.day5_rate;
+  return tiers.extra_day_rate;
+}
+
+// Label harga Etalase (brief Wasup 1 Des 2026, Bagian 1) -- MURNI dari
+// tarif + min_rental_days, BUKAN nama alat/paket. Rendering HTML (format
+// IDR, susunan kalimat) tetap di tiap runtime (routes/etalase.ts di
+// sini, formatters.ts di frontend) -- fungsi ini cuma KEPUTUSAN
+// data: kind + angka mentah yang dibutuhkan.
+//
+// 'flat' = tidak ada pola paket terdeteksi (day2_rate !== 0) -- alat
+// flat ATAU bertingkat normal, tampilan TIDAK berubah dari sebelumnya.
+// 'ambiguous' = day2_rate===0 tapi panjang paket TIDAK bisa dipastikan
+// (semua tingkat 0 tanpa konfirmasi min_rental_days/extra_day_rate) --
+// min_rental_days=1 TIDAK BISA membuat kind='package' dengan days=1,
+// karena detectPackageDaysFromTiers mengabaikan minRentalDays<2 sama
+// sekali (cabang >=2 SATU-SATUNYA tempat minRentalDays dipakai).
+// 'package' = N hari terdeteksi PASTI -- extraRate diisi HANYA kalau
+// SEMUA tingkat setelah N (day(N+1)..day5, extra_day_rate) SAMA
+// nilainya DAN >0 (kalau tidak rata, null -- jangan tampilkan satu
+// angka yang menyesatkan, brief eksplisit).
+export type PriceLabelInfo =
+  | { kind: 'flat' }
+  | { kind: 'ambiguous' }
+  | { kind: 'package'; days: number; totalForDays: number; extraRate: number | null };
+
+function tierForDayNumber(tiers: ItemDayRates, dayNumber: number): number {
+  if (dayNumber <= 1) return tiers.price_per_day;
+  if (dayNumber === 2) return tiers.day2_rate;
+  if (dayNumber === 3) return tiers.day3_rate;
+  if (dayNumber === 4) return tiers.day4_rate;
+  if (dayNumber === 5) return tiers.day5_rate;
+  return tiers.extra_day_rate;
+}
+
+export function derivePriceLabel(tiers: ItemDayRates, minRentalDays: number | null): PriceLabelInfo {
+  const detection = detectPackageDaysFromTiers(tiers, minRentalDays);
+  if (detection === null) return { kind: 'flat' };
+  if (!detection.certain) return { kind: 'ambiguous' };
+
+  const n = detection.days;
+  const totalForDays = computeItemRentalPrice(tiers, n);
+  const firstAfter = tierAfterPackageDays(tiers, n);
+  const restDayNumbers: number[] = [];
+  for (let d = n + 1; d <= 6; d++) restDayNumbers.push(d);
+  const allEqual = restDayNumbers.every((d) => tierForDayNumber(tiers, d) === firstAfter);
+  const extraRate = allEqual && firstAfter > 0 ? firstAfter : null;
+  return { kind: 'package', days: n, totalForDays, extraRate };
+}

@@ -13,7 +13,7 @@ function pad2(n: number): string {
 import { buildWhatsAppUrl } from '../lib/whatsapp.js';
 import { getShareCard, shareCardHash, type ShareCardInput } from '../lib/shareCard.js';
 import { TOKO_PUBLIC_HOST, resolveTokoPageUrl, resolveStatusPageUrl } from '../lib/publicUrls.js';
-import { computeItemRentalPrice, combinedComponentRates, applyBundleDiscount } from '../lib/pricing.js';
+import { computeItemRentalPrice, combinedComponentRates, applyBundleDiscount, derivePriceLabel } from '../lib/pricing.js';
 import type { ItemDayRates, BundleComponent } from '../lib/pricing.js';
 import { resolveBankAccountsForDisplay } from '../lib/paymentSnapshot.js';
 
@@ -119,6 +119,35 @@ function formatIDR(amount: number): string {
     currency: 'IDR',
     maximumFractionDigits: 0,
   }).format(amount);
+}
+
+// Label harga Etalase (brief Wasup 1 Des 2026, Bagian 1) -- derivePriceLabel()
+// (lib/pricing.ts) cuma memutuskan KIND + angka mentah, HTML-nya dirakit
+// di sini (per runtime, pola sama frontend). 'flat' = tampilan TIDAK
+// berubah dari sebelumnya (alat flat/bertingkat normal/per_malam) --
+// hanya guard extra_day_rate>0 yang baru (brief: "Mulai Rp X/hari" tidak
+// pernah tampil kalau X=0, bug ini ada di jalur 'flat' juga, bukan cuma
+// paket). 'package'/'ambiguous' = tampilan BARU sesuai brief.
+function priceLabelHtml(
+  tiers: ItemDayRates,
+  minRentalDays: number | null,
+): { priceText: string; suffix: string; extraLine: string; days: number | null } {
+  const info = derivePriceLabel(tiers, minRentalDays);
+  if (info.kind === 'package') {
+    const extraLine =
+      info.extraRate != null
+        ? `<p style="margin:2px 0 0;font-size:0.75rem;color:#6E6853;">+${formatIDR(info.extraRate)}/hari berikutnya</p>`
+        : '';
+    return { priceText: formatIDR(info.totalForDays), suffix: `/ ${info.days} hari`, extraLine, days: info.days };
+  }
+  if (info.kind === 'ambiguous') {
+    return { priceText: formatIDR(tiers.price_per_day), suffix: '/ sewa', extraLine: '', days: null };
+  }
+  const extraLine =
+    tiers.extra_day_rate < tiers.price_per_day && tiers.extra_day_rate > 0
+      ? `<p style="margin:2px 0 0;font-size:0.75rem;color:#6E6853;">Mulai ${formatIDR(tiers.extra_day_rate)}/hari untuk sewa panjang</p>`
+      : '';
+  return { priceText: formatIDR(tiers.price_per_day), suffix: '/hari', extraLine, days: null };
 }
 
 // Halaman publik "Etalase Online" — TANPA LOGIN, siapa saja bisa akses.
@@ -1034,7 +1063,21 @@ export function renderPage(page: PublicPageData, slug: string, req: import('expr
                   extra_day_rate: bundle.extra_day_rate ?? 0,
                 }
               : applyBundleDiscount(combined, bundle.discount_type, bundle.discount_value);
-          const hematRp = bundle.pricing_mode === 'ikuti_alat' ? combined.price_per_day - effectiveRates.price_per_day : 0;
+          // Label harga (brief Wasup 1 Des 2026, Bagian 1) -- dihitung
+          // dari effectiveRates (tarif yang SUNGGUHAN dikenakan ke
+          // pembeli, sudah termasuk diskon kalau ada), bukan `combined`
+          // mentah. "Hemat"/harga coret ikut disesuaikan ke TOTAL N hari
+          // yang sama (bukan cuma tarif hari-1) supaya tidak timpang
+          // dibanding label "/N hari" -- Total N hari/perhitungan harga
+          // booking SUNGGUHAN (computeBundleComponentRatesSnapshot dkk)
+          // TIDAK disentuh sama sekali, ini murni teks tampilan.
+          const bundleLabel = priceLabelHtml(effectiveRates, page.min_rental_days ?? null);
+          const hematRp =
+            bundle.pricing_mode === 'ikuti_alat'
+              ? bundleLabel.days != null
+                ? computeItemRentalPrice(combined, bundleLabel.days) - computeItemRentalPrice(effectiveRates, bundleLabel.days)
+                : combined.price_per_day - effectiveRates.price_per_day
+              : 0;
           const isiPaket = bundle.components.map((c) => `${c.name} ×${c.quantity}`).join(', ');
           const bundleImage = bundle.image_url ?? bundle.components[0]?.image_url ?? null;
           const componentsForClient = bundle.components.map((c) => ({ item_id: c.item_id, quantity: c.quantity }));
@@ -1052,22 +1095,20 @@ export function renderPage(page: PublicPageData, slug: string, req: import('expr
     <p style="margin:8px 0 0;">
       ${
         hematRp > 0
-          ? `<span style="text-decoration:line-through;color:#6E6853;font-size:0.8rem;margin-right:6px;">${formatIDR(combined.price_per_day)}</span>`
+          ? `<span style="text-decoration:line-through;color:#6E6853;font-size:0.8rem;margin-right:6px;">${
+              bundleLabel.days != null ? formatIDR(computeItemRentalPrice(combined, bundleLabel.days)) : formatIDR(combined.price_per_day)
+            }</span>`
           : ''
       }
-      <span style="font-weight:700;color:#2B4739;">${formatIDR(effectiveRates.price_per_day)}</span>
-      <span style="font-weight:400;color:#6E6853;font-size:0.75rem;">/hari</span>
+      <span style="font-weight:700;color:#2B4739;">${bundleLabel.priceText}</span>
+      <span style="font-weight:400;color:#6E6853;font-size:0.75rem;">${bundleLabel.suffix}</span>
     </p>
     ${
       hematRp > 0
         ? `<p style="margin:2px 0 0;font-size:0.75rem;color:#A65C2A;font-weight:700;">Hemat ${formatIDR(hematRp)}${bundle.discount_type === 'percent' ? ` (${bundle.discount_value}%)` : ''}</p>`
         : ''
     }
-    ${
-      effectiveRates.extra_day_rate < effectiveRates.price_per_day
-        ? `<p style="margin:2px 0 0;font-size:0.75rem;color:#6E6853;">Mulai ${formatIDR(effectiveRates.extra_day_rate)}/hari untuk sewa panjang</p>`
-        : ''
-    }
+    ${bundleLabel.extraLine}
     <p data-total="bundle-${escapeHtml(bundle.id)}" style="display:none;margin:4px 0 0;font-size:0.8rem;font-weight:700;color:#26302B;"></p>
     <span data-avail="bundle-${escapeHtml(bundle.id)}" style="display:none;margin-top:6px;padding:2px 8px;border-radius:999px;font-size:0.7rem;font-weight:700;"></span>
     <div data-bundle-action="${escapeHtml(bundle.id)}" style="display:none;margin-top:auto;padding-top:8px;">
@@ -1096,6 +1137,7 @@ export function renderPage(page: PublicPageData, slug: string, req: import('expr
           const itemCat = hasLiteralPaketCategoryCollision && (item.category ?? '').trim().toLowerCase() === 'paket'
             ? PAKET_SENTINEL
             : item.category ?? '';
+          const itemLabel = priceLabelHtml(item, page.min_rental_days ?? null);
           return `<div class="item-card" data-cat="${escapeHtml(itemCat)}" style="background:#FBFAF4;border:1px solid #DBD5C1;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;">
   ${
     item.image_url
@@ -1106,12 +1148,8 @@ export function renderPage(page: PublicPageData, slug: string, req: import('expr
     <p style="margin:0;font-weight:700;color:#26302B;">${escapeHtml(item.name)}</p>
     ${item.category ? `<p style="margin:2px 0 0;font-size:0.8rem;color:#6E6853;">${escapeHtml(item.category)}</p>` : ''}
     ${details ? `<p style="margin:3px 0 0;font-size:0.75rem;color:#6E6853;font-weight:600;">${escapeHtml(details)}</p>` : ''}
-    <p style="margin:8px 0 0;font-weight:700;color:#2B4739;">${formatIDR(item.price_per_day)} <span style="font-weight:400;color:#6E6853;font-size:0.75rem;">/hari</span></p>
-    ${
-      item.extra_day_rate < item.price_per_day
-        ? `<p style="margin:2px 0 0;font-size:0.75rem;color:#6E6853;">Mulai ${formatIDR(item.extra_day_rate)}/hari untuk sewa panjang</p>`
-        : ''
-    }
+    <p style="margin:8px 0 0;font-weight:700;color:#2B4739;">${itemLabel.priceText} <span style="font-weight:400;color:#6E6853;font-size:0.75rem;">${itemLabel.suffix}</span></p>
+    ${itemLabel.extraLine}
     <p data-total="${escapeHtml(item.id)}" style="display:none;margin:4px 0 0;font-size:0.8rem;font-weight:700;color:#26302B;"></p>
     <span data-avail="${escapeHtml(item.id)}" style="display:none;margin-top:6px;padding:2px 8px;border-radius:999px;font-size:0.7rem;font-weight:700;"></span>
     <div data-action="${escapeHtml(item.id)}" style="display:none;margin-top:auto;padding-top:8px;">

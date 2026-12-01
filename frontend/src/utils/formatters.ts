@@ -486,6 +486,41 @@ export function tierColumnStatusText(
   return `Ikut ${TIER_COLUMN_PREV_LABEL[key]}: ${formatIDR(resolvedValue)}`;
 }
 
+// Label harga Etalase (brief Wasup 1 Des 2026, Bagian 1) -- salinan
+// SATU-KE-SATU dari backend/src/lib/pricing.ts (paritas diverifikasi
+// backend/src/lib/__tests__/priceLabelParity.test.ts), reuse
+// detectPackageDaysFromTiers/tierAfterPackageDays/computeItemRentalPrice
+// yang SUDAH ADA di file ini (brief denda Rp0). Lihat komentar lengkap
+// soal kind 'flat'/'ambiguous'/'package' di salinan backend.
+export type PriceLabelInfo =
+  | { kind: 'flat' }
+  | { kind: 'ambiguous' }
+  | { kind: 'package'; days: number; totalForDays: number; extraRate: number | null };
+
+function tierForDayNumber(tiers: ItemDayRates, dayNumber: number): number {
+  if (dayNumber <= 1) return tiers.price_per_day;
+  if (dayNumber === 2) return tiers.day2_rate;
+  if (dayNumber === 3) return tiers.day3_rate;
+  if (dayNumber === 4) return tiers.day4_rate;
+  if (dayNumber === 5) return tiers.day5_rate;
+  return tiers.extra_day_rate;
+}
+
+export function derivePriceLabel(tiers: ItemDayRates, minRentalDays: number | null): PriceLabelInfo {
+  const detection = detectPackageDaysFromTiers(tiers, minRentalDays);
+  if (detection === null) return { kind: 'flat' };
+  if (!detection.certain) return { kind: 'ambiguous' };
+
+  const n = detection.days;
+  const totalForDays = computeItemRentalPrice(tiers, n);
+  const firstAfter = tierAfterPackageDays(tiers, n);
+  const restDayNumbers: number[] = [];
+  for (let d = n + 1; d <= 6; d++) restDayNumbers.push(d);
+  const allEqual = restDayNumbers.every((d) => tierForDayNumber(tiers, d) === firstAfter);
+  const extraRate = allEqual && firstAfter > 0 ? firstAfter : null;
+  return { kind: 'package', days: n, totalForDays, extraRate };
+}
+
 // Paket Alat Tahap 1 (brief 15 Nov 2026, migration 064) -- salinan
 // frontend dari backend/src/lib/pricing.ts allocateBundlePrice dkk
 // (satu definisi per runtime, pola sama computeItemRentalPrice di atas
