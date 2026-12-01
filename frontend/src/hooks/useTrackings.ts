@@ -156,6 +156,7 @@ export function buildReceiptData(
   businessAddress?: string | null,
   businessLogoUrl?: string | null,
   timezone?: string | null,
+  mapsUrl?: string | null,
 ): ReceiptData {
   const activeDeposit = b.deposits.find((d) => d.status === 'ditahan') ?? b.deposits[0];
   return {
@@ -192,6 +193,7 @@ export function buildReceiptData(
     discountPercent: b.discount_percent,
     discountAmount: b.discount_amount,
     paymentPlan: b.payment_plan,
+    mapsUrl: mapsUrl ?? null,
   };
 }
 

@@ -76,6 +76,7 @@ export function UbahAlatModal({
   businessName,
   businessAddress,
   businessLogoUrl,
+  receiptMapsUrl,
   onDone,
 }: {
   isOpen: boolean;
@@ -94,6 +95,7 @@ export function UbahAlatModal({
   businessName: string;
   businessAddress: string | null;
   businessLogoUrl: string | null;
+  receiptMapsUrl?: string | null;
   onDone: () => void;
 }) {
   const { items, inactiveItems } = useItems(businessId);
@@ -317,7 +319,9 @@ export function UbahAlatModal({
   function handleShareWA() {
     if (!booking || !savedResult || !booking.customer?.phone) return;
     const updatedBooking = { ...booking, items: savedResult.items, sale_items: savedResult.sale_items, total_price: savedResult.total_price };
-    const text = generateWhatsAppReceipt(buildReceiptData(updatedBooking, businessName, businessAddress, businessLogoUrl));
+    const text = generateWhatsAppReceipt(
+      buildReceiptData(updatedBooking, businessName, businessAddress, businessLogoUrl, undefined, receiptMapsUrl),
+    );
     window.open(getWhatsAppShareUrl(booking.customer.phone, text), '_blank');
   }
 

@@ -5,6 +5,7 @@ import { supabase } from './lib/supabaseClient';
 import { useAuth } from './hooks/useAuth';
 import { markIntentionalLogout, clearIntentionalLogoutMarker } from './lib/intentionalLogout';
 import { useBusiness } from './hooks/useBusiness';
+import { useReceiptMapsUrl } from './hooks/useReceiptMapsUrl';
 import { useBookingRequests } from './hooks/useBookingRequests';
 import { useSubscription } from './hooks/useSubscription';
 import { useIsAppAdmin } from './hooks/useIsAppAdmin';
@@ -313,6 +314,10 @@ function App() {
     refresh: refreshBusiness,
     updateBusiness,
   } = useBusiness(session);
+  // Gelombang 2 Bagian B (Google Maps, brief 1 Des 2026) -- fetch ringan
+  // sekali per business, dipakai TrackingScreen/HistoryScreen (dan modal
+  // di dalamnya) untuk mengisi ReceiptData.mapsUrl saat membangun Nota.
+  const receiptMapsUrl = useReceiptMapsUrl(business?.id ?? null);
   // Ingat tab terakhir dibuka lintas refresh (brief disetujui Andi 12 Nov
   // 2026, lihat lib/tabStorage.ts) -- lazy initializer supaya cuma dibaca
   // sekali saat mount, bukan tiap render. Tab/jendela baru atau login ulang
@@ -748,6 +753,7 @@ function App() {
             businessName={business.name}
             businessAddress={business.address}
             businessLogoUrl={business.logo_url}
+            receiptMapsUrl={receiptMapsUrl}
             writable={subscription?.writable ?? true}
             initialFilter={trackingInitialFilter ?? undefined}
             onNavigateToGuide={(sectionId) => {
@@ -786,6 +792,7 @@ function App() {
             businessName={business.name}
             businessAddress={business.address}
             businessLogoUrl={business.logo_url}
+            receiptMapsUrl={receiptMapsUrl}
           />
         )}
         {tab === 'etalase-online' && role === 'owner' && (

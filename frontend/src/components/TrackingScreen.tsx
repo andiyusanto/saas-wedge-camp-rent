@@ -104,6 +104,7 @@ export function TrackingScreen({
   businessName,
   businessAddress,
   businessLogoUrl,
+  receiptMapsUrl,
   writable = true,
   onNavigateToGuide,
   initialFilter,
@@ -113,6 +114,11 @@ export function TrackingScreen({
   businessName: string;
   businessAddress: string | null;
   businessLogoUrl: string | null;
+  // Gelombang 2 Bagian B (Google Maps) -- sudah diresolve (null kalau
+  // toggle show_maps_on_receipt mati ATAU maps_url belum diisi), lihat
+  // useReceiptMapsUrl.ts. Opsional supaya pemanggil lama (kalau ada,
+  // seharusnya tidak ada lagi) tidak pecah.
+  receiptMapsUrl?: string | null;
   // Rencana langganan: Konfirmasi pesanan online = bikin booking baru,
   // dikunci kalau hanya-baca — Tolak/return/cancel/denda TIDAK disentuh
   // (tetap terbuka, lihat migration 044 bagian 6).
@@ -225,12 +231,12 @@ export function TrackingScreen({
 
   function handleShareWA(b: TrackingBooking) {
     if (!b.customer?.phone) return;
-    const text = generateWhatsAppReceipt(buildReceiptData(b, businessName, businessAddress, undefined, timezone));
+    const text = generateWhatsAppReceipt(buildReceiptData(b, businessName, businessAddress, undefined, timezone, receiptMapsUrl));
     window.open(getWhatsAppShareUrl(b.customer.phone, text), '_blank');
   }
 
   function handlePrintInvoice(b: TrackingBooking) {
-    setInvoiceData(buildReceiptData(b, businessName, businessAddress, businessLogoUrl, timezone));
+    setInvoiceData(buildReceiptData(b, businessName, businessAddress, businessLogoUrl, timezone, receiptMapsUrl));
   }
 
   // Review -c1 (tahap 4, poin 1a): precheck LANGSUNG dari DB tepat
@@ -589,6 +595,7 @@ export function TrackingScreen({
         businessName={businessName}
         businessAddress={businessAddress}
         businessLogoUrl={businessLogoUrl}
+        receiptMapsUrl={receiptMapsUrl}
         onDone={() => {
           setUbahAlatTarget(null);
           refresh();
@@ -619,6 +626,7 @@ export function TrackingScreen({
         businessName={businessName}
         businessAddress={businessAddress}
         businessLogoUrl={businessLogoUrl}
+        receiptMapsUrl={receiptMapsUrl}
         onDone={() => {
           setRescheduleTarget(null);
           refresh();

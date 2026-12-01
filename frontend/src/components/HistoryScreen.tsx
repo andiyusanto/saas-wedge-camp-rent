@@ -74,12 +74,14 @@ export function HistoryScreen({
   businessName,
   businessAddress,
   businessLogoUrl,
+  receiptMapsUrl,
 }: {
   businessId: string;
   session: Session;
   businessName: string;
   businessAddress?: string | null;
   businessLogoUrl?: string | null;
+  receiptMapsUrl?: string | null;
 }) {
   // Sub-tab "Laporan" (brief 16 Nov 2026) -- pemasukan per bulan + per
   // alat, cuma memakai data yang sudah tersimpan. Owner-only otomatis
@@ -196,6 +198,7 @@ export function HistoryScreen({
       discountPercent: b.discount_percent,
       discountAmount: b.discount_amount,
       paymentPlan: b.payment_plan,
+      mapsUrl: receiptMapsUrl ?? null,
     });
   }
 
