@@ -47,6 +47,19 @@ export type PublicPage = {
   order_admin_phone_1: string | null;
   order_admin_phone_2: string | null;
   order_admin_phone_3: string | null;
+  // Gelombang 2 Bagian A (sosmed) + B (Maps), migration 082 — username
+  // saja (link final dibangun backend saat render Etalase, lihat
+  // backend/src/lib/socialLinks.ts), owner-only sama seperti kolom lain
+  // di tabel ini (RLS public_pages sejak migration 019).
+  social_instagram: string | null;
+  social_tiktok: string | null;
+  social_facebook: string | null;
+  social_threads: string | null;
+  social_youtube: string | null;
+  social_other_url: string | null;
+  maps_url: string | null;
+  maps_embed_src: string | null;
+  show_maps_on_receipt: boolean;
 };
 
 export type PublicPageInput = {
@@ -71,6 +84,15 @@ export type PublicPageInput = {
   order_admin_phone_1: string | null;
   order_admin_phone_2: string | null;
   order_admin_phone_3: string | null;
+  social_instagram: string | null;
+  social_tiktok: string | null;
+  social_facebook: string | null;
+  social_threads: string | null;
+  social_youtube: string | null;
+  social_other_url: string | null;
+  maps_url: string | null;
+  maps_embed_src: string | null;
+  show_maps_on_receipt: boolean;
 };
 
 // Syarat & Ketentuan (migration 047) — TIDAK ikut PublicPage/
@@ -106,7 +128,7 @@ export function usePublicPage(businessId: string | null) {
     const { data } = await supabase
       .from('public_pages')
       .select(
-        'business_id, published, slug, description, address, regency_id, district_id, operating_hours, public_phone, accept_online_orders, confirmation_message, pay_transfer_enabled, bank_accounts, pay_qris_enabled, qris_image_url, pay_cash_enabled, dp_mode, dp_value, confirmation_deadline_hours, current_terms_version_id, order_admin_phone_1, order_admin_phone_2, order_admin_phone_3',
+        'business_id, published, slug, description, address, regency_id, district_id, operating_hours, public_phone, accept_online_orders, confirmation_message, pay_transfer_enabled, bank_accounts, pay_qris_enabled, qris_image_url, pay_cash_enabled, dp_mode, dp_value, confirmation_deadline_hours, current_terms_version_id, order_admin_phone_1, order_admin_phone_2, order_admin_phone_3, social_instagram, social_tiktok, social_facebook, social_threads, social_youtube, social_other_url, maps_url, maps_embed_src, show_maps_on_receipt',
       )
       .eq('business_id', businessId)
       .maybeSingle();

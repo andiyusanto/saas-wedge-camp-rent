@@ -201,6 +201,12 @@ export function InvoiceModal({
             , {data.returnDeadlineTime}
           </p>
         )}
+        {data.mapsUrl && (
+          <p>
+            <span className="text-[#6E6853]">Lokasi: </span>
+            {data.mapsUrl}
+          </p>
+        )}
       </div>
 
       <table className="w-full text-xs mb-4 border-collapse">

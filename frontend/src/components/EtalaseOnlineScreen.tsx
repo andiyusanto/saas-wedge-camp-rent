@@ -13,6 +13,8 @@ import { apiFetch } from '../lib/api';
 import { resizeImageToDataUrl } from '../utils/imageResize';
 import { MoneyInput } from './MoneyInput';
 import { numberToCanonicalDigits } from '../utils/money';
+import { normalizeSocialUsername, normalizeSocialOtherUrl } from '../utils/socialLinks';
+import { validateMapsUrl, extractMapsEmbedSrc } from '../utils/mapsLink';
 
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -111,6 +113,32 @@ export function EtalaseOnlineScreen({
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  // Gelombang 2 Bagian A (sosmed) + B (Maps), migration 082. Disimpan
+  // sebagai STRING APA ADANYA yang vendor ketik (belum dinormalisasi) --
+  // normalisasi/validasi terjadi SAAT Simpan lewat normalizeSocialUsername
+  // (frontend/src/utils/socialLinks.ts), pesan error per field ditaruh di
+  // socialErrors (bukan error umum tunggal, supaya jelas field mana yang
+  // salah -- lihat matriks validasi).
+  const [socialInstagram, setSocialInstagram] = useState('');
+  const [socialTiktok, setSocialTiktok] = useState('');
+  const [socialFacebook, setSocialFacebook] = useState('');
+  const [socialThreads, setSocialThreads] = useState('');
+  const [socialYoutube, setSocialYoutube] = useState('');
+  const [socialOtherUrl, setSocialOtherUrl] = useState('');
+  const [socialErrors, setSocialErrors] = useState<Record<string, string>>({});
+  // Bagian B (Maps) — field+UI menyusul (brief dikerjakan setelah A),
+  // state di sini cuma supaya nilai lama tidak hilang (round-trip
+  // apa adanya) sambil formnya belum ada.
+  const [mapsUrl, setMapsUrl] = useState('');
+  const [mapsEmbedSrc, setMapsEmbedSrc] = useState<string | null>(null);
+  // Textarea tempel HTML "Sematkan peta" -- TERPISAH dari mapsEmbedSrc
+  // (yang menyimpan HASIL ekstraksi/src saja). Dikosongkan lagi setelah
+  // ekstraksi sukses saat Simpan -- HTML mentahnya sendiri TIDAK PERNAH
+  // disimpan ke mana pun, cuma dipakai sesaat untuk diekstrak.
+  const [embedPasteRaw, setEmbedPasteRaw] = useState('');
+  const [showMapsOnReceipt, setShowMapsOnReceipt] = useState(false);
+  const [mapsErrors, setMapsErrors] = useState<Record<string, string>>({});
+
   // Sinkron field dari data tersimpan begitu selesai dimuat — kalau belum
   // pernah disimpan sama sekali (page === null), pre-isi slug dari nama
   // usaha, dan alamat/nomor WA publik dari Info Usaha, supaya vendor tidak
@@ -143,6 +171,15 @@ export function EtalaseOnlineScreen({
       setOrderAdminPhone1(page.order_admin_phone_1 ?? '');
       setOrderAdminPhone2(page.order_admin_phone_2 ?? '');
       setOrderAdminPhone3(page.order_admin_phone_3 ?? '');
+      setSocialInstagram(page.social_instagram ?? '');
+      setSocialTiktok(page.social_tiktok ?? '');
+      setSocialFacebook(page.social_facebook ?? '');
+      setSocialThreads(page.social_threads ?? '');
+      setSocialYoutube(page.social_youtube ?? '');
+      setSocialOtherUrl(page.social_other_url ?? '');
+      setMapsUrl(page.maps_url ?? '');
+      setMapsEmbedSrc(page.maps_embed_src ?? null);
+      setShowMapsOnReceipt(page.show_maps_on_receipt);
     } else {
       setSlug(slugify(businessName));
       setAddress(businessAddress ?? '');
@@ -364,6 +401,53 @@ export function EtalaseOnlineScreen({
       normalizedAdminPhones[key] = normalizeAdminPhone(trimmed);
     }
 
+    // Gelombang 2 Bagian A (sosmed) — normalisasi tiap field, kumpulkan
+    // SEMUA error sekaligus (bukan berhenti di field pertama) supaya
+    // vendor tidak perlu Simpan berkali-kali cuma untuk menemukan field
+    // berikutnya yang salah juga.
+    const nextSocialErrors: Record<string, string> = {};
+    const igResult = normalizeSocialUsername('instagram', socialInstagram);
+    if (igResult.error) nextSocialErrors.instagram = igResult.error;
+    const ttResult = normalizeSocialUsername('tiktok', socialTiktok);
+    if (ttResult.error) nextSocialErrors.tiktok = ttResult.error;
+    const fbResult = normalizeSocialUsername('facebook', socialFacebook);
+    if (fbResult.error) nextSocialErrors.facebook = fbResult.error;
+    const thResult = normalizeSocialUsername('threads', socialThreads);
+    if (thResult.error) nextSocialErrors.threads = thResult.error;
+    const ytResult = normalizeSocialUsername('youtube', socialYoutube);
+    if (ytResult.error) nextSocialErrors.youtube = ytResult.error;
+    const otherResult = normalizeSocialOtherUrl(socialOtherUrl);
+    if (otherResult.error) nextSocialErrors.other = otherResult.error;
+    setSocialErrors(nextSocialErrors);
+    if (Object.keys(nextSocialErrors).length > 0) {
+      setError('Ada isian media sosial yang belum valid — periksa pesan di bawah tiap kolom.');
+      return;
+    }
+
+    // Bagian B (Maps). Kode Sematkan: kalau textarea tempel SEDANG berisi
+    // sesuatu, itu yang diekstrak dan dipakai (menggantikan nilai lama) --
+    // textarea kosong berarti pertahankan nilai tersimpan apa adanya
+    // (termasuk null kalau vendor memang belum pernah mengisi, atau sudah
+    // dihapus lewat tombol "Hapus kode").
+    const nextMapsErrors: Record<string, string> = {};
+    const mapsUrlResult = validateMapsUrl(mapsUrl);
+    if (mapsUrlResult.error) nextMapsErrors.mapsUrl = mapsUrlResult.error;
+
+    let finalEmbedSrc = mapsEmbedSrc;
+    if (embedPasteRaw.trim() !== '') {
+      const embedResult = extractMapsEmbedSrc(embedPasteRaw);
+      if (embedResult.error) {
+        nextMapsErrors.embed = embedResult.error;
+      } else {
+        finalEmbedSrc = embedResult.value;
+      }
+    }
+    setMapsErrors(nextMapsErrors);
+    if (Object.keys(nextMapsErrors).length > 0) {
+      setError('Ada isian Google Maps yang belum valid — periksa pesan di bawah tiap kolom.');
+      return;
+    }
+
     const input: PublicPageInput = {
       published,
       slug: cleanSlug,
@@ -388,6 +472,15 @@ export function EtalaseOnlineScreen({
       order_admin_phone_1: normalizedAdminPhones.order_admin_phone_1,
       order_admin_phone_2: normalizedAdminPhones.order_admin_phone_2,
       order_admin_phone_3: normalizedAdminPhones.order_admin_phone_3,
+      social_instagram: igResult.value,
+      social_tiktok: ttResult.value,
+      social_facebook: fbResult.value,
+      social_threads: thResult.value,
+      social_youtube: ytResult.value,
+      social_other_url: otherResult.value,
+      maps_url: mapsUrlResult.value,
+      maps_embed_src: finalEmbedSrc,
+      show_maps_on_receipt: showMapsOnReceipt,
     };
 
     setSubmitting(true);
@@ -398,6 +491,8 @@ export function EtalaseOnlineScreen({
       setError(saveError);
       return;
     }
+    setMapsEmbedSrc(finalEmbedSrc);
+    setEmbedPasteRaw('');
     setSaved(true);
     fetchLatestPaymentChange().then(setLastPaymentChange);
     setTimeout(() => setSaved(false), 2500);
@@ -527,6 +622,134 @@ export function EtalaseOnlineScreen({
               Ditampilkan sebagai tombol "Hubungi via WhatsApp" di halaman publik. Boleh beda dari nomor di Info Usaha.
             </span>
           </label>
+
+          {/* Gelombang 2 Bagian A (brief 1 Des 2026) — username saja,
+              bukan URL (kecuali "Lainnya"). Kalau semua kosong, baris
+              ikon sosmed tidak tampil sama sekali di Etalase publik. */}
+          <div className="pt-2 border-t border-[#DBD5C1] space-y-3">
+            <p className="text-sm font-semibold text-[#26302B]">Media Sosial</p>
+            <p className="text-[11px] text-[#6E6853] -mt-1">
+              Isi username saja (boleh tempel link lengkap, otomatis diambil usernamenya). Kosongkan kalau tidak punya
+              — ikonnya tidak akan tampil.
+            </p>
+            {(
+              [
+                ['instagram', 'Instagram', socialInstagram, setSocialInstagram, '@namatoko'],
+                ['tiktok', 'TikTok', socialTiktok, setSocialTiktok, '@namatoko'],
+                ['facebook', 'Facebook', socialFacebook, setSocialFacebook, 'namatoko'],
+                ['threads', 'Threads', socialThreads, setSocialThreads, '@namatoko'],
+                ['youtube', 'YouTube', socialYoutube, setSocialYoutube, '@namatoko'],
+              ] as const
+            ).map(([key, label, value, setValue, placeholder]) => (
+              <label key={key} className="flex flex-col gap-1.5 text-sm text-[#6E6853]">
+                {label}
+                <input
+                  type="text"
+                  value={value}
+                  onChange={(e) => {
+                    setValue(e.target.value);
+                    if (socialErrors[key]) setSocialErrors((prev) => ({ ...prev, [key]: '' }));
+                  }}
+                  placeholder={placeholder}
+                  className={`px-3 py-2 rounded-lg bg-white border text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739] ${
+                    socialErrors[key] ? 'border-[#A8412E]' : 'border-[#DBD5C1]'
+                  }`}
+                />
+                {socialErrors[key] && <span className="text-[11px] text-[#A8412E] font-semibold">{socialErrors[key]}</span>}
+              </label>
+            ))}
+            <label className="flex flex-col gap-1.5 text-sm text-[#6E6853]">
+              Lainnya (link lengkap)
+              <input
+                type="text"
+                value={socialOtherUrl}
+                onChange={(e) => {
+                  setSocialOtherUrl(e.target.value);
+                  if (socialErrors.other) setSocialErrors((prev) => ({ ...prev, other: '' }));
+                }}
+                placeholder="https://linktr.ee/namatoko"
+                className={`px-3 py-2 rounded-lg bg-white border text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739] ${
+                  socialErrors.other ? 'border-[#A8412E]' : 'border-[#DBD5C1]'
+                }`}
+              />
+              {socialErrors.other && <span className="text-[11px] text-[#A8412E] font-semibold">{socialErrors.other}</span>}
+              <span className="text-[11px] text-[#6E6853]">
+                Untuk platform lain, atau kalau link Facebook/YouTube kamu berbentuk profile.php/channel (tidak punya
+                username).
+              </span>
+            </label>
+          </div>
+
+          {/* Gelombang 2 Bagian B (brief 1 Des 2026) — maps_url (tombol
+              "Buka di Google Maps") + maps_embed_src (HANYA src hasil
+              ekstraksi, HTML mentah tidak pernah disimpan). */}
+          <div className="pt-2 border-t border-[#DBD5C1] space-y-3">
+            <p className="text-sm font-semibold text-[#26302B]">Google Maps</p>
+            <label className="flex flex-col gap-1.5 text-sm text-[#6E6853]">
+              Link Bagikan Google Maps
+              <input
+                type="text"
+                value={mapsUrl}
+                onChange={(e) => {
+                  setMapsUrl(e.target.value);
+                  if (mapsErrors.mapsUrl) setMapsErrors((prev) => ({ ...prev, mapsUrl: '' }));
+                }}
+                placeholder="https://maps.app.goo.gl/..."
+                className={`px-3 py-2 rounded-lg bg-white border text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739] ${
+                  mapsErrors.mapsUrl ? 'border-[#A8412E]' : 'border-[#DBD5C1]'
+                }`}
+              />
+              {mapsErrors.mapsUrl && <span className="text-[11px] text-[#A8412E] font-semibold">{mapsErrors.mapsUrl}</span>}
+              <span className="text-[11px] text-[#6E6853]">
+                Dari Google Maps: buka lokasi → tombol "Bagikan" → salin link. Dipakai untuk tombol "Buka di Google
+                Maps" di halaman publik.
+              </span>
+            </label>
+
+            <label className="flex flex-col gap-1.5 text-sm text-[#6E6853]">
+              Kode Sematkan peta (opsional)
+              <textarea
+                value={embedPasteRaw}
+                onChange={(e) => {
+                  setEmbedPasteRaw(e.target.value);
+                  if (mapsErrors.embed) setMapsErrors((prev) => ({ ...prev, embed: '' }));
+                }}
+                rows={3}
+                placeholder='Tempel SELURUH kode HTML dari tombol "Sematkan peta" (<iframe src="https://www.google.com/maps/embed?...">...)'
+                className={`px-3 py-2 rounded-lg bg-white border text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739] font-mono text-xs ${
+                  mapsErrors.embed ? 'border-[#A8412E]' : 'border-[#DBD5C1]'
+                }`}
+              />
+              {mapsErrors.embed && <span className="text-[11px] text-[#A8412E] font-semibold">{mapsErrors.embed}</span>}
+              <span className="text-[11px] text-[#6E6853]">
+                Dari Google Maps: buka lokasi → tombol "Bagikan" → tab "Sematkan peta" → salin HTML, lalu tempel di
+                sini. Ditampilkan sebagai peta "ketuk untuk lihat" di footer halaman publik. Kosongkan kotak ini kalau
+                tidak ingin mengubah kode yang sudah tersimpan.
+              </span>
+              {mapsEmbedSrc && embedPasteRaw.trim() === '' && (
+                <div className="flex items-center justify-between gap-2 text-[11px] text-[#2B4739] bg-[#F1EEE2] rounded-lg px-3 py-2">
+                  <span>✓ Kode peta sudah tersimpan.</span>
+                  <button
+                    type="button"
+                    onClick={() => setMapsEmbedSrc(null)}
+                    className="font-semibold text-[#A8412E] hover:underline"
+                  >
+                    Hapus
+                  </button>
+                </div>
+              )}
+            </label>
+
+            <label className="flex items-center gap-2 text-sm text-[#26302B] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showMapsOnReceipt}
+                onChange={(e) => setShowMapsOnReceipt(e.target.checked)}
+                className="w-4 h-4 accent-[#2B4739]"
+              />
+              Tampilkan link lokasi di struk WA &amp; Nota A4
+            </label>
+          </div>
         </div>
       </div>
 

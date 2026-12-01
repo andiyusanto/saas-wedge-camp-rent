@@ -707,6 +707,15 @@ export type ReceiptData = {
   // -- sekali sudah ada pembayaran sungguhan, cara bayar RIIL dari
   // riwayat pembayaran (payments) yang relevan, bukan rencana awal.
   paymentPlan?: 'transfer' | 'qris' | 'cash' | null;
+  // Gelombang 2 Bagian B (Google Maps, brief 1 Des 2026) -- CALLER yang
+  // memutuskan nilai ini (null kalau toggle show_maps_on_receipt mati
+  // ATAU maps_url belum diisi), bukan snapshot per booking seperti field
+  // lain di atas (maps_url milik public_pages, bisa berubah kapan saja --
+  // struk SELALU memakai nilai TERKINI, berbeda dari field2 ber-snapshot
+  // di atas). Baris "Lokasi: ..." HANYA tampil di struk WA & Nota A4
+  // kalau diisi -- disepakati TIDAK ditampilkan di struk thermal maupun
+  // gambar Bagikan Nota (ruang terbatas, URL panjang).
+  mapsUrl?: string | null;
 };
 
 // Jual Cepat (brief 1 Des 2026, research/brief-jual-cepat-2026-12.md)
@@ -1016,7 +1025,7 @@ Tanggal Kembali: ${formatDateIndo(data.endDate)} (${formatRentalDuration(days, d
           data.returnDeadlineNextDay || data.returnDeadlineTime === '00:00' ? addDaysStr(data.endDate, 1) : data.endDate,
         )}, ${data.returnDeadlineTime}`
       : ''
-  }
+  }${data.mapsUrl ? `\nLokasi: ${data.mapsUrl}` : ''}
 
 *DAFTAR PERALATAN:*
 ${itemsText}
