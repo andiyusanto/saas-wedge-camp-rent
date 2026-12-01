@@ -190,7 +190,8 @@ async function handleTokoRequest(req: import('express').Request, res: import('ex
     return;
   }
 
-  res.type('html').send(renderPage(data as PublicPageData, slug, req, Boolean(orderingData)));
+  const orderingMinRentalDays = (orderingData as { min_rental_days?: number | null } | null)?.min_rental_days ?? null;
+  res.type('html').send(renderPage(data as PublicPageData, slug, req, Boolean(orderingData), orderingMinRentalDays));
 }
 
 // Gambar pratinjau link (og:image) 1200x630 PNG — lihat lib/shareCard.ts.
@@ -926,7 +927,23 @@ function shareImageUrl(req: import('express').Request, slug: string, version?: s
   return `${origin}/og/${encodeURIComponent(slug)}.png${version ? `?v=${version}` : ''}`;
 }
 
-export function renderPage(page: PublicPageData, slug: string, req: import('express').Request, orderingEnabled = false): string {
+// minRentalDays (brief Wasup 1 Des 2026, Bagian 1) -- SENGAJA parameter
+// terpisah, BUKAN field PublicPageData/get_public_page() (migration
+// 019, TIDAK diubah -- kalau butuh migration, brief eksplisit minta
+// berhenti & lapor dulu). min_rental_days SUDAH tersedia server-side
+// TANPA RPC tambahan: get_public_ordering_page() dipanggil PARALEL
+// dengan get_public_page() di handleTokoRequest() di bawah (sebelumnya
+// cuma dipakai untuk `Boolean(orderingData)` -> orderingEnabled),
+// nilainya ikut diteruskan ke sini. Default null kalau
+// get_public_ordering_page null/gagal (perilaku aman -- jatuh ke
+// 'ambiguous'/'flat', bukan error).
+export function renderPage(
+  page: PublicPageData,
+  slug: string,
+  req: import('express').Request,
+  orderingEnabled = false,
+  minRentalDays: number | null = null,
+): string {
   // "Kec. Lowokwaru, Kota Malang" — kecamatan opsional (migration 052).
   const locationLabel = locationLabelOf(page);
   const pageUrl = resolvePageUrl(req, slug);
@@ -1071,7 +1088,7 @@ export function renderPage(page: PublicPageData, slug: string, req: import('expr
           // dibanding label "/N hari" -- Total N hari/perhitungan harga
           // booking SUNGGUHAN (computeBundleComponentRatesSnapshot dkk)
           // TIDAK disentuh sama sekali, ini murni teks tampilan.
-          const bundleLabel = priceLabelHtml(effectiveRates, page.min_rental_days ?? null);
+          const bundleLabel = priceLabelHtml(effectiveRates, minRentalDays);
           const hematRp =
             bundle.pricing_mode === 'ikuti_alat'
               ? bundleLabel.days != null
@@ -1137,7 +1154,7 @@ export function renderPage(page: PublicPageData, slug: string, req: import('expr
           const itemCat = hasLiteralPaketCategoryCollision && (item.category ?? '').trim().toLowerCase() === 'paket'
             ? PAKET_SENTINEL
             : item.category ?? '';
-          const itemLabel = priceLabelHtml(item, page.min_rental_days ?? null);
+          const itemLabel = priceLabelHtml(item, minRentalDays);
           return `<div class="item-card" data-cat="${escapeHtml(itemCat)}" style="background:#FBFAF4;border:1px solid #DBD5C1;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;">
   ${
     item.image_url
