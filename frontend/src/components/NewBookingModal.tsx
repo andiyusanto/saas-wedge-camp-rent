@@ -34,6 +34,7 @@ import {
   allocateBundlePrice,
   formatRentalDuration,
   endDateForDays,
+  deriveAutoEndDate,
   computeDiscountAmount,
 } from '../utils/formatters';
 
@@ -1474,26 +1475,19 @@ export function NewBookingModal({
                     const newStart = e.target.value;
                     setStartDate(newStart);
                     if (newStart <= todayStr()) setPickedUpNow(false);
-                    const minEnd = business.rental_day_mode === 'per_malam' ? addDaysStr(newStart, 1) : newStart;
-                    // Isi otomatis tanggal kembali (brief 23 Nov 2026).
-                    // (a) Paket maksimal hari (migration 054) -- PERILAKU
-                    // LAMA dipertahankan apa adanya: selalu ditimpa ulang
-                    // tiap Mulai Sewa berubah (vendor masih bisa mengubahnya
-                    // manual sesudahnya, lihat peringatan di bawah form).
-                    if (business.max_rental_days != null) {
-                      setEndDate(endDateForDays(newStart, business.max_rental_days, business.rental_day_mode));
-                      return;
-                    }
-                    // (b)/(c): tanggal kembali yang SUDAH diisi (manual atau
-                    // auto sebelumnya) dipertahankan kalau MASIH VALID untuk
-                    // Mulai Sewa baru -- cuma diisi ulang kalau tidak valid
-                    // lagi, supaya tidak menimpa pilihan vendor tanpa alasan.
-                    if (endDate >= minEnd) return;
-                    if (business.min_rental_days != null) {
-                      setEndDate(endDateForDays(newStart, business.min_rental_days, business.rental_day_mode));
-                    } else {
-                      setEndDate(minEnd);
-                    }
+                    // Isi otomatis tanggal kembali (brief 23 Nov 2026, revisi
+                    // brief Wasup 1 Des 2026 -- lihat deriveAutoEndDate()
+                    // untuk urutan prioritas min/max lengkap). Mulai Sewa
+                    // dikosongkan = tidak menghitung apa pun (hindari NaN).
+                    if (!newStart) return;
+                    const auto = deriveAutoEndDate(
+                      newStart,
+                      endDate,
+                      business.min_rental_days,
+                      business.max_rental_days,
+                      business.rental_day_mode,
+                    );
+                    setEndDate(auto.endDate);
                   }}
                   className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-semibold focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
                 />

@@ -24,7 +24,7 @@ const router = Router();
 // aset "Open Graph / share image").
 const FALLBACK_OG_IMAGE = 'https://sewalog.com/og-image.png';
 
-type PublicItem = {
+export type PublicItem = {
   id: string;
   name: string;
   category: string | null;
@@ -43,7 +43,7 @@ type PublicItem = {
 // Paket Alat Tahap 2 (brief 16 Nov 2026, migration 065) — components
 // SUDAH TERURUT item_id (deterministik, sama dengan useBundles.ts/
 // bookingRequests.ts, lihat catatan koordinator soal urutan alokasi).
-type PublicBundleComponent = {
+export type PublicBundleComponent = {
   item_id: string;
   quantity: number;
   name: string;
@@ -55,7 +55,7 @@ type PublicBundleComponent = {
   day5_rate: number;
   extra_day_rate: number;
 };
-type PublicBundle = {
+export type PublicBundle = {
   id: string;
   name: string;
   image_url: string | null;
@@ -73,7 +73,7 @@ type PublicBundle = {
   components: PublicBundleComponent[];
 };
 
-type PublicPageData = {
+export type PublicPageData = {
   business_name: string;
   logo_url: string | null;
   description: string | null;
@@ -897,7 +897,7 @@ function shareImageUrl(req: import('express').Request, slug: string, version?: s
   return `${origin}/og/${encodeURIComponent(slug)}.png${version ? `?v=${version}` : ''}`;
 }
 
-function renderPage(page: PublicPageData, slug: string, req: import('express').Request, orderingEnabled = false): string {
+export function renderPage(page: PublicPageData, slug: string, req: import('express').Request, orderingEnabled = false): string {
   // "Kec. Lowokwaru, Kota Malang" — kecamatan opsional (migration 052).
   const locationLabel = locationLabelOf(page);
   const pageUrl = resolvePageUrl(req, slug);
@@ -1571,32 +1571,45 @@ document.addEventListener('keydown', function (e) {
     return addDaysStrClient(startDateStr, Math.max(nights, rentalDayMode === 'per_malam' ? 1 : 0));
   }
 
-  // Begitu tanggal ambil diisi, isi otomatis tanggal kembali -- prioritas
-  // (a) maks hari (Pesanan Online diblokir keras di luar paket, jadi
-  // auto-fill ke batas maks sekalian supaya pelanggan tidak perlu
-  // menghitung sendiri), (b) minimal hari kalau maks tidak diisi, (c)
-  // batas dasar (perilaku lama -- hari yang sama kalau per hari kalender,
-  // besoknya kalau per malam). Tanggal kembali yang sudah diisi (manual
-  // atau auto sebelumnya) dipertahankan kalau MASIH VALID, cuma diisi
-  // ulang kalau tidak. endInput.min/max DITEGAKKAN keras di sini (beda
-  // dari Catat Transaksi yang cuma batas min) karena Pesanan Online
-  // ditolak keras di luar rentang min/maks (migration 054).
-  startInput.addEventListener('change', function () {
-    var minEnd = minRentalDays != null ? endDateForDaysClient(startInput.value, minRentalDays)
-      : rentalDayMode === 'per_malam' ? addOneDayStr(startInput.value) : startInput.value;
-    endInput.min = minEnd;
-    if (maxRentalDays != null) {
-      endInput.max = endDateForDaysClient(startInput.value, maxRentalDays);
-      // (a) maks diisi -- perilaku SAMA dengan Catat Transaksi (NewBookingModal.tsx):
-      // selalu ditimpa ulang tiap Mulai Sewa berubah, bukan cuma kalau tidak valid.
-      endInput.value = endDateForDaysClient(startInput.value, maxRentalDays);
-      updateAvailConfirm();
-      return;
+  // Keputusan isi otomatis tanggal kembali -- SATU fungsi murni, salinan
+  // manual dari deriveAutoEndDate() (frontend/src/utils/formatters.ts,
+  // brief Wasup 1 Des 2026, revisi dari versi 23 Nov 2026 yang SELALU
+  // menimpa begitu max ada walau min juga ada) -- paritas kedua sisi
+  // diverifikasi lewat autoEndDateParity.test.ts (mengevaluasi <script>
+  // hasil render renderPage() ini, bukan cuma baca source). startDateStr
+  // kosong mengembalikan endDate kosong TANPA menghitung apa pun (hindari
+  // NaN/Invalid Date) -- dijaga juga di titik panggil di bawah.
+  function deriveAutoEndDateClient(startDateStr, currentEndDateStr, minDays, maxDays) {
+    if (!startDateStr) return { endDate: '', minEnd: '', maxEnd: null };
+    var basicMin = rentalDayMode === 'per_malam' ? addOneDayStr(startDateStr) : startDateStr;
+    var minEnd = minDays != null ? endDateForDaysClient(startDateStr, minDays) : basicMin;
+    var maxEnd = maxDays != null ? endDateForDaysClient(startDateStr, maxDays) : null;
+    if (maxDays != null && minDays == null) {
+      return { endDate: maxEnd, minEnd: minEnd, maxEnd: maxEnd };
     }
-    // (b)/(c): pertahankan tanggal kembali yang sudah diisi kalau masih
-    // valid untuk Mulai Sewa baru, isi ulang kalau tidak.
-    if (endInput.value && endInput.value >= minEnd) return;
-    endInput.value = minEnd;
+    if (minDays != null && maxDays != null) {
+      var stillValidBoth = !!currentEndDateStr && currentEndDateStr >= minEnd && currentEndDateStr <= maxEnd;
+      return { endDate: stillValidBoth ? currentEndDateStr : minEnd, minEnd: minEnd, maxEnd: maxEnd };
+    }
+    var stillValid = !!currentEndDateStr && currentEndDateStr >= minEnd;
+    return { endDate: stillValid ? currentEndDateStr : minEnd, minEnd: minEnd, maxEnd: maxEnd };
+  }
+
+  // endInput.min/max DITEGAKKAN keras di sini (beda dari Catat Transaksi
+  // yang cuma batas min untuk kasus tanpa max) karena Pesanan Online
+  // ditolak keras di luar rentang min/maks (migration 054) -- max selalu
+  // disetel ulang di cabang mana pun hasilnya ada, termasuk cabang
+  // "pertahankan" (min & max, tanggal masih valid).
+  startInput.addEventListener('change', function () {
+    if (!startInput.value) return;
+    var result = deriveAutoEndDateClient(startInput.value, endInput.value, minRentalDays, maxRentalDays);
+    endInput.min = result.minEnd;
+    if (result.maxEnd != null) {
+      endInput.max = result.maxEnd;
+    } else {
+      endInput.removeAttribute('max');
+    }
+    endInput.value = result.endDate;
     updateAvailConfirm();
   });
 

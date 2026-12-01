@@ -87,6 +87,52 @@ export function endDateForDays(startDate: string, days: number, mode: RentalDayM
   return addDaysStr(startDate, Math.max(nights, mode === 'per_malam' ? 1 : 0));
 }
 
+// Keputusan isi otomatis tanggal kembali (brief Wasup 1 Des 2026, bagian
+// 4 -- revisi dari versi 23 Nov 2026 yang SELALU menimpa begitu max ada,
+// walau min juga ada). SATU fungsi murni dipakai Catat Transaksi
+// (NewBookingModal.tsx) DAN disalin manual ke Etalase (routes/etalase.ts,
+// runtime JS terpisah, lihat autoEndDateParity.test.ts) -- supaya kedua
+// sisi WAJIB sepakat lewat test yang sama, bukan diverifikasi "kelihatan
+// sama" secara manual.
+//
+// Prioritas: (a) HANYA max (tanpa min) -- PERILAKU LAMA dipertahankan
+// apa adanya, SELALU ditimpa ulang ke mulai+max tiap Mulai Sewa berubah.
+// (b) min DAN max -- BARU: isi ke mulai+MIN (bukan lagi max), KECUALI
+// currentEndDate sudah terisi dan masih valid di rentang [min, max],
+// yang dipertahankan apa adanya. (c) hanya min / tidak ada keduanya --
+// TIDAK berubah dari versi 23 Nov: pertahankan currentEndDate kalau
+// masih >= batas dasar (min kalau ada, atau besok/hari-sama tergantung
+// mode), isi ulang ke batas itu kalau tidak valid/kosong.
+//
+// startDate kosong (date input yang dikosongkan pengguna) mengembalikan
+// endDate kosong TANPA memanggil endDateForDays() sama sekali -- hitungan
+// itu akan menghasilkan NaN/Invalid Date kalau dipaksakan pada string
+// kosong (pemanggil TETAP wajib menjaga currentEndDate miliknya sendiri,
+// lihat guard di titik panggil).
+export function deriveAutoEndDate(
+  startDate: string,
+  currentEndDate: string,
+  minRentalDays: number | null,
+  maxRentalDays: number | null,
+  mode: RentalDayMode | null,
+): { endDate: string; minEnd: string; maxEnd: string | null } {
+  if (!startDate) return { endDate: '', minEnd: '', maxEnd: null };
+
+  const basicMin = mode === 'per_malam' ? addDaysStr(startDate, 1) : startDate;
+  const minEnd = minRentalDays != null ? endDateForDays(startDate, minRentalDays, mode) : basicMin;
+  const maxEnd = maxRentalDays != null ? endDateForDays(startDate, maxRentalDays, mode) : null;
+
+  if (maxRentalDays != null && minRentalDays == null) {
+    return { endDate: maxEnd as string, minEnd, maxEnd };
+  }
+  if (minRentalDays != null && maxRentalDays != null) {
+    const stillValid = !!currentEndDate && currentEndDate >= minEnd && currentEndDate <= (maxEnd as string);
+    return { endDate: stillValid ? currentEndDate : minEnd, minEnd, maxEnd };
+  }
+  const stillValid = !!currentEndDate && currentEndDate >= minEnd;
+  return { endDate: stillValid ? currentEndDate : minEnd, minEnd, maxEnd };
+}
+
 // Cara hitung durasi sewa jadi pengaturan per rental (migration 049,
 // keputusan Andi 2 Nov 2026) — `mode` WAJIB diisi eksplisit oleh
 // pemanggil (tidak ada default diam-diam), supaya tidak ada pemanggil
