@@ -15,7 +15,7 @@ import { useCustomerSearch, fetchCustomerHistorySummary, findCustomerByPhone, fi
 import type { CustomerMatch, CustomerHistorySummary } from '../hooks/useCustomerSearch';
 import { saveBookingDraft, deleteBookingDraft, getBookingDraft, isDraftDataMeaningless } from '../hooks/useBookingDrafts';
 import type { BookingDraftData } from '../hooks/useBookingDrafts';
-import { resizeImageToDataUrl } from '../utils/imageResize';
+import { uploadCustomerPhoto } from '../utils/customerPhotoUpload';
 import { filterKeepingSelected, matchesSearchQuery } from '../utils/search';
 import { MoneyInput } from './MoneyInput';
 import { sanitizePastedAmount, numberToCanonicalDigits } from '../utils/money';
@@ -1006,13 +1006,9 @@ export function NewBookingModal({
     setUploadingPhoto(true);
     setError(null);
     try {
-      const dataUrl = await resizeImageToDataUrl(file);
-      const body = await apiFetch<{ key: string }>(session, '/api/uploads/customer-photo', {
-        method: 'POST',
-        body: JSON.stringify({ businessId: business.id, image: dataUrl }),
-      });
-      setCustomerPhotoKey(body.key);
-      setCustomerPhotoPreview(dataUrl);
+      const { key, previewDataUrl } = await uploadCustomerPhoto(session, business.id, file);
+      setCustomerPhotoKey(key);
+      setCustomerPhotoPreview(previewDataUrl);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal mengunggah foto.');
     } finally {

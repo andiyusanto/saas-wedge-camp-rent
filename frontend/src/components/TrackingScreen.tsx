@@ -599,6 +599,8 @@ export function TrackingScreen({
         isOpen={pickupTarget !== null}
         onClose={() => setPickupTarget(null)}
         booking={pickupTarget}
+        session={session}
+        businessId={business.id}
         pickupBooking={pickupBooking}
         onDone={() => {
           setPickupTarget(null);

@@ -205,7 +205,7 @@ export function useTrackings(session: Session | null) {
   async function postAction(bookingId: string, action: 'cancel' | 'pickup', body?: unknown) {
     if (!session) return { error: 'Belum login', data: null };
     try {
-      const data = await apiFetch<{ ok: true; paymentWarning?: string | null }>(
+      const data = await apiFetch<{ ok: true; paymentWarning?: string | null; photoWarning?: string | null }>(
         session,
         `/api/bookings/${bookingId}/${action}`,
         {
@@ -230,15 +230,25 @@ export function useTrackings(session: Session | null) {
   // jaminan di dialog, atau tidak dikirim sama sekali kalau "tanpa
   // jaminan" (perilaku lama tetap sama, backward-compatible). `payment`
   // opsional (brief 17 Nov 2026) — "Lunasi sekarang" di PickupConfirmModal.
+  // customerPhotoKey opsional (brief Wasup 1 Des 2026, Bagian 3) --
+  // tidak dikirim sama sekali (undefined) kalau staf tidak menyentuh
+  // foto di dialog Ambil, supaya foto lama (kalau ada) tidak disentuh.
   const pickupBooking = (
     bookingId: string,
     deposit?: { type: string; amount?: number; note?: string | null },
     payment?: { amount: number; method?: string | null; note?: string | null },
+    customerPhotoKey?: string,
   ) =>
     postAction(
       bookingId,
       'pickup',
-      deposit || payment ? { ...(deposit ? { deposit } : {}), ...(payment ? { payment } : {}) } : undefined,
+      deposit || payment || customerPhotoKey
+        ? {
+            ...(deposit ? { deposit } : {}),
+            ...(payment ? { payment } : {}),
+            ...(customerPhotoKey ? { customer_photo_key: customerPhotoKey } : {}),
+          }
+        : undefined,
     );
 
   // Pelunasan/pembayaran susulan/koreksi SETELAH booking ada (brief 17 Nov

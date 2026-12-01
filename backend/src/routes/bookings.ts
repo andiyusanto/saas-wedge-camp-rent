@@ -10,6 +10,7 @@ import { mergeDuplicateSaleItemRequests } from '../lib/saleItems.js';
 import { validateDpPaid } from '../lib/validation.js';
 import { sanitizePaymentPlan } from '../lib/paymentPlan.js';
 import { findCustomerIdByPhone } from '../lib/customerPhoneMatch.js';
+import { sanitizeCustomerPhotoKey } from '../lib/customerPhoto.js';
 
 const router = Router();
 
@@ -294,13 +295,7 @@ router.post('/bookings', async (req, res) => {
   // satu-satunya penjaga. Key yang tidak cocok pola diam-diam dibuang
   // jadi null, bukan membuat seluruh transaksi gagal — foto penyewa
   // cuma opsional.
-  const customerPhotoKeyPrefix = `customers/${businessId}/`;
-  const safeCustomerPhotoKey =
-    typeof customer_photo_key === 'string' &&
-    customer_photo_key.startsWith(customerPhotoKeyPrefix) &&
-    !customer_photo_key.includes('..')
-      ? customer_photo_key
-      : null;
+  const safeCustomerPhotoKey = sanitizeCustomerPhotoKey(businessId, customer_photo_key);
 
   // Simpan Transaksi Atomik Tahap 1 (brief 17 Nov 2026, migration 070) --
   // SELURUH penulisan (customer/booking/booking_items/deposit/barang
@@ -476,8 +471,7 @@ router.get('/bookings/:id/customer-photo', async (req, res) => {
     return;
   }
 
-  const expectedPrefix = `customers/${booking.business_id}/`;
-  if (!booking.customer_photo_key.startsWith(expectedPrefix) || booking.customer_photo_key.includes('..')) {
+  if (sanitizeCustomerPhotoKey(booking.business_id, booking.customer_photo_key) === null) {
     // Seharusnya tidak pernah terjadi (migration 050's check constraint
     // + validasi saat insert di POST /bookings di atas) — kalau sampai
     // terjadi, JANGAN tandatangani, lebih baik gagal daripada menyajikan
@@ -501,9 +495,10 @@ router.post('/bookings/:id/pickup', async (req, res) => {
   }
 
   const { id } = req.params;
-  const { deposit, payment } = (req.body ?? {}) as {
+  const { deposit, payment, customer_photo_key } = (req.body ?? {}) as {
     deposit?: { type: string; amount?: number; note?: string | null } | null;
     payment?: { amount: number; method?: string | null; note?: string | null } | null;
+    customer_photo_key?: string | null;
   };
   const supabase = createRequestClient(req);
 
@@ -604,10 +599,31 @@ router.post('/bookings/:id/pickup', async (req, res) => {
   // 044: pickup/return/cancel + SEMUA operasi deposits termasuk
   // "selesaikan transaksi berjalan" yang TETAP terbuka walau akun
   // hanya-baca) — jangan tambahkan cek writable baru di jalur ini.
-  const { error: updateError } = await supabase
-    .from('bookings')
-    .update({ status: 'aktif', picked_up_at: new Date().toISOString() })
-    .eq('id', id);
+  //
+  // Foto penyewa (brief Wasup 1 Des 2026, Bagian 3) — business diambil
+  // dari BOOKING yang sudah di-fetch (bukan payload), pola sama POST
+  // /bookings. Key hilang/undefined (tidak dikirim sama sekali) = foto
+  // lama TIDAK disentuh (field itu dihilangkan dari payload update,
+  // bukan di-set null) — mengganti HANYA lewat tindakan eksplisit di
+  // UI (pilih foto baru). Key dikirim tapi tidak valid TIDAK
+  // menggagalkan Ambil (foto opsional) TAPI tidak diam-diam dibuang
+  // seperti di POST /bookings — photoWarning dikembalikan supaya UI
+  // bisa memberi tahu staf, bukan mengklaim tersimpan padahal tidak.
+  let photoWarning: string | null = null;
+  const bookingUpdate: { status: 'aktif'; picked_up_at: string; customer_photo_key?: string } = {
+    status: 'aktif',
+    picked_up_at: new Date().toISOString(),
+  };
+  if (customer_photo_key !== undefined && customer_photo_key !== null) {
+    const safeCustomerPhotoKey = sanitizeCustomerPhotoKey(booking.business_id, customer_photo_key);
+    if (safeCustomerPhotoKey !== null) {
+      bookingUpdate.customer_photo_key = safeCustomerPhotoKey;
+    } else {
+      photoWarning = 'Foto penyewa tidak tersimpan (data tidak valid) — foto lama (kalau ada) tidak berubah.';
+    }
+  }
+
+  const { error: updateError } = await supabase.from('bookings').update(bookingUpdate).eq('id', id);
 
   if (updateError) {
     res.status(400).json({ error: updateError.message });
@@ -645,7 +661,7 @@ router.post('/bookings/:id/pickup', async (req, res) => {
     }
   }
 
-  res.json({ ok: true, paymentWarning });
+  res.json({ ok: true, paymentWarning, photoWarning });
 });
 
 export default router;

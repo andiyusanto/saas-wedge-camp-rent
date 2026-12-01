@@ -1,10 +1,12 @@
-import { useState } from 'react';
-import { X, PackageCheck, ShieldCheck } from 'lucide-react';
+import { useRef, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
+import { X, PackageCheck, ShieldCheck, Camera, Image, Trash2 } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
 import type { TrackingBooking } from '../hooks/useTrackings';
 import { depositLabel, computeRemainingBalance, formatDateIndo, formatIDR, todayStr } from '../utils/formatters';
 import { MoneyInput } from './MoneyInput';
 import { numberToCanonicalDigits } from '../utils/money';
+import { uploadCustomerPhoto } from '../utils/customerPhotoUpload';
 
 type DepositType = '' | 'ktp' | 'sim' | 'stnk' | 'paspor' | 'uang' | 'lainnya';
 
@@ -20,17 +22,22 @@ export function PickupConfirmModal({
   isOpen,
   onClose,
   booking,
+  session,
+  businessId,
   pickupBooking,
   onDone,
 }: {
   isOpen: boolean;
   onClose: () => void;
   booking: TrackingBooking | null;
+  session: Session;
+  businessId: string;
   pickupBooking: (
     bookingId: string,
     deposit?: { type: string; amount?: number; note?: string | null },
     payment?: { amount: number; method?: string | null; note?: string | null },
-  ) => Promise<{ error: string | null }>;
+    customerPhotoKey?: string,
+  ) => Promise<{ error: string | null; data?: { photoWarning?: string | null; paymentWarning?: string | null } | null }>;
   onDone: () => void;
 }) {
   const [depositType, setDepositType] = useState<DepositType>('');
@@ -44,6 +51,25 @@ export function PickupConfirmModal({
   // jadi sisa di sini cuma sewa+barang jual dikurangi yang sudah dibayar.
   const [lunasiSekarang, setLunasiSekarang] = useState(false);
   const [payMethod, setPayMethod] = useState('tunai');
+  // Foto penyewa (brief Wasup 1 Des 2026, Bagian 3) -- pola sama
+  // NewBookingModal.tsx (key dipisah dari preview, lihat komentar di
+  // sana), TAPI komponen ini TIDAK direfactor sama sekali selain
+  // menambah state baru ini (koreksi koordinator poin 13) -- fungsi
+  // request-nya sendiri sudah diekstrak bersama (uploadCustomerPhoto).
+  const [customerPhotoKey, setCustomerPhotoKey] = useState('');
+  const [customerPhotoPreview, setCustomerPhotoPreview] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoUploadError, setPhotoUploadError] = useState<string | null>(null);
+  // Guard per-sesi (koreksi koordinator poin 10) -- kalau modal
+  // ditutup/dibuka lagi untuk booking LAIN selagi upload foto booking
+  // SEBELUMNYA masih berjalan, respons yang terlambat itu tidak boleh
+  // menempel ke booking yang baru. Dibandingkan ke booking.id SAAT
+  // upload dimulai, bukan sekadar flag boolean.
+  const photoUploadForBookingId = useRef<string | null>(null);
+  // Setelah Ambil berhasil TAPI ada photoWarning (key tidak valid) --
+  // jangan langsung onDone() (modal tertutup, pesan terlewat tanpa
+  // sempat dibaca) -- tampilkan dulu, staf yang menutup sendiri.
+  const [successWarning, setSuccessWarning] = useState<string | null>(null);
 
   // Bug Andi 16 Nov 2026 (pola sama UbahAlatModal.tsx): reset saat ditutup
   // supaya dibuka ulang untuk booking yang sama (mis. batal lalu buka
@@ -66,10 +92,37 @@ export function PickupConfirmModal({
     // Rencana bayar (brief rencana-bayar-bebaskan-denda 24 Nov 2026) --
     // default cara bayar = rencana bayar booking ini (bisa diganti).
     setPayMethod(booking.payment_plan === 'cash' ? 'tunai' : booking.payment_plan || 'tunai');
+    setCustomerPhotoKey('');
+    setCustomerPhotoPreview('');
+    setPhotoUploadError(null);
+    setSuccessWarning(null);
     setInitialisedFor(booking.id);
   }
 
   const remaining = computeRemainingBalance(booking.total_price, 0, booking.dp_paid);
+
+  // Pola sama NewBookingModal.tsx -- "berhasil" di sini cuma berarti key
+  // R2 didapat, BUKAN klaim "tersimpan ke booking" (koreksi koordinator
+  // poin 12: "Tersimpan" hanya dari respons pickup, bukan 201 upload).
+  async function handleUploadCustomerPhoto(file: File) {
+    const uploadingForId = booking?.id ?? null;
+    photoUploadForBookingId.current = uploadingForId;
+    setUploadingPhoto(true);
+    setPhotoUploadError(null);
+    try {
+      const { key, previewDataUrl } = await uploadCustomerPhoto(session, businessId, file);
+      // Guard per-sesi (koreksi koordinator poin 10) -- buang hasil kalau
+      // modal sudah pindah ke booking lain sejak upload ini dimulai.
+      if (photoUploadForBookingId.current !== uploadingForId || booking?.id !== uploadingForId) return;
+      setCustomerPhotoKey(key);
+      setCustomerPhotoPreview(previewDataUrl);
+    } catch (err) {
+      if (photoUploadForBookingId.current !== uploadingForId || booking?.id !== uploadingForId) return;
+      setPhotoUploadError(err instanceof Error ? err.message : 'Gagal mengunggah foto.');
+    } finally {
+      if (photoUploadForBookingId.current === uploadingForId) setUploadingPhoto(false);
+    }
+  }
 
   async function handleConfirm() {
     if (!booking) return;
@@ -85,17 +138,25 @@ export function PickupConfirmModal({
     setSubmitting(true);
     setError(null);
 
-    const { error: err } = await pickupBooking(
+    const { error: err, data } = await pickupBooking(
       booking.id,
       depositType
         ? { type: depositType, amount: depositType === 'uang' ? Number(depositAmount) || 0 : undefined, note: depositNote || null }
         : undefined,
       lunasiSekarang && remaining > 0 ? { amount: remaining, method: payMethod } : undefined,
+      customerPhotoKey || undefined,
     );
 
     setSubmitting(false);
     if (err) {
       setError(err);
+      return;
+    }
+    if (data?.photoWarning) {
+      // Jangan onDone() dulu -- modal akan tertutup dan pesan ini
+      // terlewat tanpa sempat dibaca (koreksi koordinator poin 11:
+      // "jangan diam").
+      setSuccessWarning(data.photoWarning);
       return;
     }
     onDone();
@@ -114,6 +175,21 @@ export function PickupConfirmModal({
           </button>
         </div>
 
+        {successWarning ? (
+          <div className="p-5 space-y-3 text-sm">
+            <p className="font-semibold text-[#26302B]">Barang berhasil ditandai diambil.</p>
+            <p className="text-[11px] text-[#A65C2A] font-semibold bg-[#FAF0EE] border border-[#A65C2A]/40 rounded-lg px-3 py-2">
+              {successWarning}
+            </p>
+            <button
+              type="button"
+              onClick={onDone}
+              className="w-full px-4 py-2.5 rounded-xl bg-[#2B4739] hover:bg-[#1E3429] text-white font-semibold text-sm shadow-sm transition"
+            >
+              Tutup
+            </button>
+          </div>
+        ) : (
         <div className="p-5 space-y-3 text-sm">
           <p className="text-[#6E6853]">
             {booking.booking_number} · {booking.customer?.name}
@@ -202,6 +278,97 @@ export function PickupConfirmModal({
             </div>
           )}
 
+          <div>
+            <label className="block font-semibold text-[#26302B] mb-1">Foto Penyewa (opsional)</label>
+            {customerPhotoPreview ? (
+              <div className="flex items-center gap-3">
+                <img
+                  src={customerPhotoPreview}
+                  alt="Foto penyewa"
+                  className="h-16 w-16 shrink-0 object-cover rounded-lg border border-[#DBD5C1]"
+                />
+                <div className="flex-1 flex flex-col gap-2">
+                  <label className="flex items-center justify-center gap-1.5 min-h-[40px] rounded-lg border border-[#2B4739] text-[#2B4739] font-semibold text-xs hover:bg-[#F1EEE2] cursor-pointer transition">
+                    <Camera className="w-4 h-4" />
+                    {uploadingPhoto ? 'Mengunggah...' : 'Ganti'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      disabled={uploadingPhoto}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handleUploadCustomerPhoto(file);
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomerPhotoKey('');
+                      setCustomerPhotoPreview('');
+                    }}
+                    className="flex items-center justify-center gap-1.5 min-h-[40px] rounded-lg border border-[#A8412E]/40 text-[#A8412E] font-semibold text-xs hover:bg-[#FAF0EE] transition"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    Hapus
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* "Sudah ada foto" (brief, titik 1) -- booking yang sudah
+                    punya foto (mis. diisi saat Catat Transaksi) TIDAK
+                    perlu diambil ulang; mengganti HANYA lewat tombol di
+                    bawah (tindakan eksplisit), tidak otomatis. */}
+                {booking.has_customer_photo && (
+                  <p className="text-[11px] text-[#2B4739] font-semibold mb-1.5">✓ Sudah ada foto penyewa</p>
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="flex flex-col items-center justify-center gap-1 min-h-[40px] py-2.5 rounded-xl bg-[#2B4739] hover:bg-[#1E3429] text-white font-semibold text-xs shadow-sm cursor-pointer transition active:scale-95">
+                    <Camera className="w-5 h-5" />
+                    {uploadingPhoto ? 'Mengunggah...' : 'Ambil Foto'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      disabled={uploadingPhoto}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handleUploadCustomerPhoto(file);
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                  <label className="flex flex-col items-center justify-center gap-1 min-h-[40px] py-2.5 rounded-xl border-2 border-[#2B4739] text-[#2B4739] font-semibold text-xs hover:bg-[#F1EEE2] cursor-pointer transition active:scale-95">
+                    <Image className="w-5 h-5" />
+                    {uploadingPhoto ? 'Mengunggah...' : 'Pilih dari Galeri'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingPhoto}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handleUploadCustomerPhoto(file);
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </>
+            )}
+            {photoUploadError && (
+              <p className="mt-1.5 text-[11px] font-semibold text-[#A8412E]">
+                {photoUploadError} — coba lagi, atau lanjut tanpa foto dengan menekan Ambil.
+              </p>
+            )}
+            <p className="mt-1 text-[10px] text-[#6E6853]">Foto penyewa (opsional). Jangan memotret KTP.</p>
+          </div>
+
           <label className="flex items-start gap-2 p-3 rounded-xl bg-[#F1EEE2] border border-[#DBD5C1] cursor-pointer">
             <input
               type="checkbox"
@@ -221,17 +388,18 @@ export function PickupConfirmModal({
           <div className="flex items-center gap-3 pt-2 border-t border-[#E6E1D2]">
             <button
               type="button"
-              disabled={submitting || !confirmed}
+              disabled={submitting || !confirmed || uploadingPhoto}
               onClick={handleConfirm}
               className="flex-1 px-4 py-2.5 rounded-xl bg-[#2B4739] hover:bg-[#1E3429] text-white font-semibold text-sm shadow-sm transition disabled:opacity-60"
             >
-              {submitting ? 'Memproses...' : 'Ambil'}
+              {uploadingPhoto ? 'Menunggu foto...' : submitting ? 'Memproses...' : 'Ambil'}
             </button>
             <button type="button" onClick={onClose} className="px-4 py-2.5 rounded-xl bg-white border border-[#DBD5C1] text-[#26302B] font-semibold text-sm">
               Batal
             </button>
           </div>
         </div>
+        )}
       </ModalPanel>
     </ModalBackdrop>
   );
