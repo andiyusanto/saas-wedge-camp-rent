@@ -247,6 +247,8 @@ export function RentalSchemeCard({
       late_fee_mode: applyDenda ? 'per_hari_24jam' : business.late_fee_mode,
       late_fee_per_hour: business.late_fee_per_hour,
       late_fee_per_hour_cap_enabled: business.late_fee_per_hour_cap_enabled,
+      // Kartu ini tidak pernah mengatur mode "Atur sendiri" -- apa adanya.
+      late_fee_custom_tiers: business.late_fee_custom_tiers,
       // Field yang SUNGGUHAN diatur kartu ini -- lihat settingsForSchemeOption().
       rental_day_mode: s.rental_day_mode,
       // settingsForSchemeOption() SELALU mengembalikan 'hari'/'hari_malam'

@@ -87,6 +87,12 @@ const ZERO_LATE_FEE_REASON_TEXT: Record<NonNullable<TrackingBooking['late_fee_ze
   per_jam_cap_nol:
     'Nominal Rp/jam sudah diisi, tapi batas per hari (dari tarif alat saat transaksi ini dicatat) Rp0, jadi dendanya ikut dibatasi Rp0. Isi nominal manual di Proses Pengembalian kalau perlu.',
   snapshot_lama: 'Transaksi lama, tidak ada data tarif bertingkat untuk dihitung.',
+  // Migration 084 (mode "Atur sendiri") -- "belum capai ambang" tidak
+  // pakai kata "Anda" (brief Bagian C, gaya bahasa konsisten dengan
+  // teks lain di layar ini).
+  custom_tiers_belum_capai_ambang: 'Belum lewat ambang jam pertama (mode Atur sendiri), denda Rp0 untuk saat ini.',
+  custom_tiers_tidak_lengkap:
+    'Pengaturan tingkat denda (mode Atur sendiri) tidak lengkap saat transaksi ini dicatat. Isi nominal manual di Proses Pengembalian; perubahan setelan hanya berlaku untuk transaksi baru.',
 };
 
 // Mulai Sewa + ambil lebih awal (brief 23 Nov 2026) -- tanggal picked_up_at

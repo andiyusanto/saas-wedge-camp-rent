@@ -185,7 +185,7 @@ export function lateDaysEquivalent(hoursLateValue: number, toleranceHours: numbe
 // Empat mode per rental, snapshot per transaksi (bookings.late_fee_mode,
 // null = 'bertahap_12jam', perilaku di atas TIDAK disentuh sama sekali
 // oleh kode di bawah ini -- regresi default terjamin by construction).
-export type LateFeeMode = 'bertahap_12jam' | 'per_hari_24jam' | 'per_jam' | 'tanpa_denda';
+export type LateFeeMode = 'bertahap_12jam' | 'per_hari_24jam' | 'per_jam' | 'tanpa_denda' | 'custom_tiers';
 
 // Jumlah hari telat PENUH (dibulatkan ke ATAS per 24 jam, lewat toleransi
 // 1 menit pun sudah 1 hari, TANPA setengah hari seperti mode bertahap) --
@@ -253,7 +253,108 @@ export function computeHourlyLateFee(
   return { fee, hours, cap, capped: cap != null && rawFee > cap, needsManualInput: false };
 }
 
-export type LateFeeZeroReason = 'tanpa_denda' | 'tarif_lewat_paket_nol' | 'per_jam_belum_diisi' | 'per_jam_cap_nol' | 'snapshot_lama';
+// ============================================================
+// Mode "custom_tiers" / "Atur sendiri" (migration 084, brief Gelombang
+// 2 Bagian C) — vendor mendefinisikan sendiri maks 4 ambang jam (1-24)
+// dengan PERSEN tarif marginal hari berikutnya, bukan 100%/50% tetap
+// ala mode bertahap_12jam. Disimpan businesses.late_fee_custom_tiers
+// jsonb, divalidasi strict naik (jam) + non-decreasing (persen) oleh
+// is_valid_late_fee_custom_tiers() di DB (migration 084) — fungsi di
+// sini TIDAK mengulang validasi itu, cuma menghitung dari tiers yang
+// sudah valid (snapshot booking yang somehow tidak valid ditangani
+// AMAN oleh caller lewat needs_manual_input, pola per_jam).
+//
+// Rumus (disepakati + koreksi koordinator, brief 1 Des 2026):
+// - effectiveLateHours = hoursLateValue - toleranceHours, MENTAH (tanpa
+//   ceil/round) — beda dari fullDayLateDays/computeLateBlocks yang
+//   langsung membagi ke satuan blok/hari.
+// - cycles = ceil(effectiveLateHours / 24) — siklus 24 jam, PENUH per
+//   siklus (bukan blok 12 jam ala bertahap_12jam).
+// - per siklus ke-i (0-based): hoursInCycle = min(24, effectiveLateHours
+//   - i*24). Siklus yang PENUH 24 jam SELALU 100% (tidak pernah
+//   "ditawar" ke persen tier tertinggi walau kebetulan tier tertinggi
+//   < 100%) — siklus PARSIAL (siklus terakhir, hoursInCycle < 24) pakai
+//   persen tier tertinggi yang ambang jamnya <= hoursInCycle (>= MENTAH,
+//   BUKAN diceil dulu — 4 jam 59 menit TIDAK memenuhi ambang "5 jam").
+// - Tarif per siklus = marginal PER ALAT: computeItemRentalPrice(rates,
+//   rentDuration+i+1) - computeItemRentalPrice(rates, rentDuration+i) —
+//   pola sama computeTieredLateFee/computeFullDayLateFee, BUKAN tarif
+//   flat hari pertama.
+// - fee = Σ(marginal_i × persen_i / 100), dibulatkan SEKALI di akhir
+//   (pola sama computeLateFee/computeTieredLateFee).
+export type CustomLateFeeTier = { after_hours: number; percent: number };
+
+// Persen tier TERTINGGI yang ambangnya sudah terlampaui (>= MENTAH,
+// tanpa ceil) oleh hoursInCycle — 0 kalau belum ada ambang yang
+// terlampaui sama sekali. `tiers` diasumsikan sudah strict naik by
+// after_hours (dijamin is_valid_late_fee_custom_tiers di DB) — kalau
+// somehow tidak urut, cari persen TERTINGGI yang ambangnya terpenuhi
+// (bukan hanya elemen terakhir), supaya tetap aman walau urutan rusak.
+function percentForHoursInCycle(tiers: CustomLateFeeTier[], hoursInCycle: number): number {
+  let percent = 0;
+  for (const tier of tiers) {
+    if (hoursInCycle >= tier.after_hours && tier.percent > percent) {
+      percent = tier.percent;
+    }
+  }
+  return percent;
+}
+
+function customTiersFeeFraction(hoursLateValue: number, toleranceHours: number, tiers: CustomLateFeeTier[]): number[] {
+  const effectiveLateHours = hoursLateValue - toleranceHours;
+  if (effectiveLateHours <= 0) return [];
+  const cycles = Math.ceil(effectiveLateHours / 24);
+  const fractions: number[] = [];
+  for (let i = 0; i < cycles; i++) {
+    const hoursInCycle = Math.min(24, effectiveLateHours - i * 24);
+    const percent = hoursInCycle >= 24 ? 100 : percentForHoursInCycle(tiers, hoursInCycle);
+    fractions.push(percent / 100);
+  }
+  return fractions;
+}
+
+export function computeCustomTiersLateFee(
+  hoursLateValue: number,
+  toleranceHours: number,
+  rentDuration: number,
+  rates: ItemDayRates,
+  tiers: CustomLateFeeTier[],
+): number {
+  const fractions = customTiersFeeFraction(hoursLateValue, toleranceHours, tiers);
+  let fee = 0;
+  for (let i = 0; i < fractions.length; i++) {
+    const marginal =
+      computeItemRentalPrice(rates, rentDuration + i + 1) - computeItemRentalPrice(rates, rentDuration + i);
+    fee += marginal * fractions[i];
+  }
+  return Math.round(fee);
+}
+
+// Fallback flat untuk baris booking_items lama (snapshot tarif
+// bertingkat null, dari sebelum migration 034) — pola sama
+// computeFullDayLateFeeFlat/computeLateFee.
+export function computeCustomTiersLateFeeFlat(
+  hoursLateValue: number,
+  toleranceHours: number,
+  dailyRate: number,
+  tiers: CustomLateFeeTier[],
+): number {
+  const fractions = customTiersFeeFraction(hoursLateValue, toleranceHours, tiers);
+  let fee = 0;
+  for (const fraction of fractions) {
+    fee += dailyRate * fraction;
+  }
+  return Math.round(fee);
+}
+
+export type LateFeeZeroReason =
+  | 'tanpa_denda'
+  | 'tarif_lewat_paket_nol'
+  | 'per_jam_belum_diisi'
+  | 'per_jam_cap_nol'
+  | 'snapshot_lama'
+  | 'custom_tiers_tidak_lengkap'
+  | 'custom_tiers_belum_capai_ambang';
 
 // Bagian C (brief lanjutan, Tahap 2, 30 Nov 2026) -- alasan saran denda
 // Rp0 WALAU sudah telat, MURNI dari nilai yang SUDAH dihitung di jalur
@@ -278,13 +379,23 @@ export function deriveLateFeeZeroReason(params: {
   capIsZero: boolean;
   hasBookingItems: boolean;
   hasTieredSnapshot: boolean;
+  // Mode custom_tiers saja — true kalau snapshot booking.late_fee_custom_
+  // tiers tidak ada/tidak valid (seharusnya tidak pernah terjadi lewat
+  // jalur normal karena constraint DB, tapi booking lama dari SEBELUM
+  // migration 084 atau data corrupt somehow ditangani AMAN di sini,
+  // pola sama needsManualInput mode per_jam) — diabaikan untuk mode lain.
+  customTiersInvalid?: boolean;
 }): LateFeeZeroReason | null {
-  const { isOverdue, suggestedLateFee, lateFeeMode, needsManualInput, capIsZero, hasBookingItems, hasTieredSnapshot } = params;
+  const { isOverdue, suggestedLateFee, lateFeeMode, needsManualInput, capIsZero, hasBookingItems, hasTieredSnapshot, customTiersInvalid } = params;
   if (!isOverdue || suggestedLateFee !== 0) return null;
   if (lateFeeMode === 'tanpa_denda') return 'tanpa_denda';
   if (lateFeeMode === 'per_jam') {
     if (needsManualInput) return 'per_jam_belum_diisi';
     return capIsZero ? 'per_jam_cap_nol' : null;
+  }
+  if (lateFeeMode === 'custom_tiers') {
+    if (customTiersInvalid) return 'custom_tiers_tidak_lengkap';
+    return 'custom_tiers_belum_capai_ambang';
   }
   if (!hasBookingItems) return null;
   return hasTieredSnapshot ? 'tarif_lewat_paket_nol' : 'snapshot_lama';

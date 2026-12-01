@@ -87,7 +87,7 @@ function ItemFormModal({
   variantOptions: string[];
   sizeOptions: string[];
   colorOptions: string[];
-  lateFeeMode: 'bertahap_12jam' | 'per_hari_24jam' | 'per_jam' | 'tanpa_denda';
+  lateFeeMode: 'bertahap_12jam' | 'per_hari_24jam' | 'per_jam' | 'tanpa_denda' | 'custom_tiers';
   minRentalDays: number | null;
   onSave: (input: ItemInput) => Promise<{ error: string | null }>;
   onClose: () => void;
@@ -810,7 +810,7 @@ export function ItemsScreen({
   // Rp0": harus dihormati mode tanpa_denda/per_jam (denda tidak relevan
   // sama sekali), dan min_rental_days TERSIMPAN membantu mendeteksi
   // panjang paket (N) lebih presisi daripada menghitung 0 beruntun saja.
-  lateFeeMode: 'bertahap_12jam' | 'per_hari_24jam' | 'per_jam' | 'tanpa_denda';
+  lateFeeMode: 'bertahap_12jam' | 'per_hari_24jam' | 'per_jam' | 'tanpa_denda' | 'custom_tiers';
   minRentalDays: number | null;
 }) {
   const { items, inactiveItems, loading, addItem, updateItem, setItemActive, refresh } = useItems(businessId);

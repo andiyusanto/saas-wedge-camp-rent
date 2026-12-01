@@ -13,7 +13,10 @@ import {
   computeFullDayLateFeeFlat,
   computeHourlyLateFee,
   fullDayLateDays,
+  computeCustomTiersLateFee,
+  computeCustomTiersLateFeeFlat,
 } from '../penalty.js';
+import type { CustomLateFeeTier } from '../penalty.js';
 import type { ItemDayRates } from '../pricing.js';
 
 const WIB = 'Asia/Jakarta';
@@ -318,4 +321,118 @@ test('deriveLateFeeZeroReason: snapshot bertingkat TIDAK ADA (booking lama, sebe
 
 test('deriveLateFeeZeroReason: booking tanpa alat sama sekali (tidak realistis, tapi dijaga aman) -> null', () => {
   assert.equal(deriveLateFeeZeroReason(zeroReasonArgs({ hasBookingItems: false })), null);
+});
+
+test('deriveLateFeeZeroReason: mode custom_tiers, belum capai ambang pertama -> "custom_tiers_belum_capai_ambang"', () => {
+  assert.equal(deriveLateFeeZeroReason(zeroReasonArgs({ lateFeeMode: 'custom_tiers', customTiersInvalid: false })), 'custom_tiers_belum_capai_ambang');
+});
+
+test('deriveLateFeeZeroReason: mode custom_tiers, snapshot tiers tidak valid/hilang -> "custom_tiers_tidak_lengkap"', () => {
+  assert.equal(deriveLateFeeZeroReason(zeroReasonArgs({ lateFeeMode: 'custom_tiers', customTiersInvalid: true })), 'custom_tiers_tidak_lengkap');
+});
+
+// ============================================================
+// Mode "custom_tiers" / "Atur sendiri" (migration 084, brief Gelombang
+// 2 Bagian C) -- computeCustomTiersLateFee/Flat.
+// ============================================================
+test('computeCustomTiersLateFee: belum telat (effectiveLateHours <= 0) -> 0', () => {
+  const tiers: CustomLateFeeTier[] = [{ after_hours: 5, percent: 50 }];
+  const rates: ItemDayRates = { price_per_day: 30000, day2_rate: 30000, day3_rate: 30000, day4_rate: 30000, day5_rate: 30000, extra_day_rate: 30000 };
+  assert.equal(computeCustomTiersLateFee(10, 10, 1, rates, tiers), 0); // pas toleransi
+  assert.equal(computeCustomTiersLateFee(5, 10, 1, rates, tiers), 0); // belum lewat toleransi
+});
+
+test('computeCustomTiersLateFee: ambang jam MENTAH, inklusif >=, TANPA ceil -- 4j59m < 5j (0%), 5j00m = 5j (50%), 5j01m masih 50% (siklus sama)', () => {
+  const tiers: CustomLateFeeTier[] = [{ after_hours: 5, percent: 50 }];
+  const rates: ItemDayRates = { price_per_day: 40000, day2_rate: 40000, day3_rate: 40000, day4_rate: 40000, day5_rate: 40000, extra_day_rate: 40000 };
+  // Toleransi 0, rentDuration 1 -- marginal hari ke-2 = 40000.
+  assert.equal(computeCustomTiersLateFee(4 + 59 / 60, 0, 1, rates, tiers), 0); // 4j59m: belum capai ambang 5j
+  assert.equal(computeCustomTiersLateFee(5, 0, 1, rates, tiers), 20000); // persis 5j: 50% x 40000
+  assert.equal(computeCustomTiersLateFee(5 + 1 / 60, 0, 1, rates, tiers), 20000); // 5j01m: masih siklus sama, masih 50%
+});
+
+test('computeCustomTiersLateFee: siklus 24 jam PENUH selalu 100%, terlepas dari tier tertinggi yang terpenuhi', () => {
+  // Tier tertinggi cuma 60% di jam 20 -- siklus yang genap 24 jam tetap 100%.
+  const tiers: CustomLateFeeTier[] = [{ after_hours: 6, percent: 25 }, { after_hours: 20, percent: 60 }];
+  const rates: ItemDayRates = { price_per_day: 50000, day2_rate: 50000, day3_rate: 50000, day4_rate: 50000, day5_rate: 50000, extra_day_rate: 50000 };
+  // 24j00m -- 1 siklus PENUH (hoursInCycle=24) -> 100% x marginal hari-2 (50000).
+  assert.equal(computeCustomTiersLateFee(24, 0, 1, rates, tiers), 50000);
+});
+
+test('computeCustomTiersLateFee: 24j01m -> 2 siklus (siklus 1 penuh 100%, siklus 2 cuma 0,01 jam -> 0%, belum capai tier manapun)', () => {
+  const tiers: CustomLateFeeTier[] = [{ after_hours: 6, percent: 25 }];
+  const rates: ItemDayRates = { price_per_day: 50000, day2_rate: 50000, day3_rate: 50000, day4_rate: 50000, day5_rate: 50000, extra_day_rate: 50000 };
+  // Siklus 1 (jam 0-24): 100% x marginal hari-2 (50000). Siklus 2 (jam 24-24.0167):
+  // hoursInCycle = 0.0167, belum capai ambang 6 jam -> 0% x marginal hari-3 (0).
+  assert.equal(computeCustomTiersLateFee(24 + 1 / 60, 0, 1, rates, tiers), 50000);
+});
+
+test('computeCustomTiersLateFee: multi-tier, siklus parsial pakai tier tertinggi yang terpenuhi (bukan tier pertama)', () => {
+  const tiers: CustomLateFeeTier[] = [
+    { after_hours: 3, percent: 25 },
+    { after_hours: 6, percent: 50 },
+    { after_hours: 12, percent: 75 },
+  ];
+  const rates: ItemDayRates = { price_per_day: 100000, day2_rate: 100000, day3_rate: 100000, day4_rate: 100000, day5_rate: 100000, extra_day_rate: 100000 };
+  assert.equal(computeCustomTiersLateFee(3, 0, 1, rates, tiers), 25000); // tepat 3j -> 25%
+  assert.equal(computeCustomTiersLateFee(6, 0, 1, rates, tiers), 50000); // tepat 6j -> 50%
+  assert.equal(computeCustomTiersLateFee(12, 0, 1, rates, tiers), 75000); // tepat 12j -> 75%
+  assert.equal(computeCustomTiersLateFee(23.99, 0, 1, rates, tiers), 75000); // masih < 24j penuh -> tier tertinggi (75%)
+});
+
+test('computeCustomTiersLateFee: toleransi menggeser garis mulai (pola sama computeLateBlocks), tanpa ceil duluan', () => {
+  const tiers: CustomLateFeeTier[] = [{ after_hours: 5, percent: 50 }];
+  const rates: ItemDayRates = { price_per_day: 40000, day2_rate: 40000, day3_rate: 40000, day4_rate: 40000, day5_rate: 40000, extra_day_rate: 40000 };
+  // Telat mentah 11 jam, toleransi 6 jam -> effectiveLateHours = 5 -> 50%.
+  assert.equal(computeCustomTiersLateFee(11, 6, 1, rates, tiers), 20000);
+  // Telat mentah 10.99 jam, toleransi 6 jam -> effectiveLateHours = 4.99, belum capai 5j -> 0.
+  assert.equal(computeCustomTiersLateFee(10.99, 6, 1, rates, tiers), 0);
+});
+
+test('computeCustomTiersLateFee: per-alat marginal independen -- dua alat tarif beda menghasilkan fee beda, bukan dikali jumlah alat flat', () => {
+  const tiers: CustomLateFeeTier[] = [{ after_hours: 1, percent: 100 }];
+  const ratesMahal: ItemDayRates = { price_per_day: 100000, day2_rate: 80000, day3_rate: 80000, day4_rate: 80000, day5_rate: 80000, extra_day_rate: 80000 };
+  const ratesMurah: ItemDayRates = { price_per_day: 10000, day2_rate: 8000, day3_rate: 8000, day4_rate: 8000, day5_rate: 8000, extra_day_rate: 8000 };
+  // 24j penuh, rentDuration 1 -- marginal hari-2 masing-masing alat.
+  assert.equal(computeCustomTiersLateFee(24, 0, 1, ratesMahal, tiers), 80000);
+  assert.equal(computeCustomTiersLateFee(24, 0, 1, ratesMurah, tiers), 8000);
+});
+
+test('computeCustomTiersLateFeeFlat: fallback snapshot lama (tarif bertingkat null) -- dailyRate flat per siklus', () => {
+  const tiers: CustomLateFeeTier[] = [{ after_hours: 6, percent: 25 }, { after_hours: 12, percent: 50 }];
+  // 24j penuh (100%) + belum ada siklus ke-2 -> 1 x dailyRate.
+  assert.equal(computeCustomTiersLateFeeFlat(24, 0, 30000, tiers), 30000);
+  // 6 jam tepat -> 25% x dailyRate, dibulatkan.
+  assert.equal(computeCustomTiersLateFeeFlat(6, 0, 30000, tiers), 7500);
+  // Belum telat -> 0.
+  assert.equal(computeCustomTiersLateFeeFlat(3, 0, 30000, tiers), 0);
+});
+
+test('computeCustomTiersLateFee: pembulatan rupiah SEKALI di akhir, bukan per siklus (tarif ganjil)', () => {
+  const tiers: CustomLateFeeTier[] = [{ after_hours: 5, percent: 33 }];
+  const rates: ItemDayRates = { price_per_day: 37665, day2_rate: 37665, day3_rate: 37665, day4_rate: 37665, day5_rate: 37665, extra_day_rate: 37665 };
+  // 5 jam -> 33% x 37665 = 12429.45 -> round sekali = 12429.
+  assert.equal(computeCustomTiersLateFee(5, 0, 1, rates, tiers), 12429);
+});
+
+// ============================================================
+// REGRESI -- 4 mode lama (bertahap_12jam, per_hari_24jam, per_jam,
+// tanpa_denda) TIDAK BOLEH berubah sama sekali akibat penambahan mode
+// custom_tiers di atas. Spot-check ulang beberapa kasus sudah ada di
+// atas file ini -- blok ini cuma menegaskan fungsi² lama masih
+// diekspor & berfungsi identik, tidak diam² "digeser" perilakunya.
+// ============================================================
+test('REGRESI: computeLateFee (bertahap_12jam) tidak terpengaruh penambahan custom_tiers', () => {
+  assert.equal(computeLateFee(13, 11, 30000), 15000); // 2 jam lewat toleransi -> 1 blok (50%) x 30000
+});
+
+test('REGRESI: computeFullDayLateFee (per_hari_24jam) tidak terpengaruh penambahan custom_tiers', () => {
+  const rates: ItemDayRates = { price_per_day: 30000, day2_rate: 30000, day3_rate: 30000, day4_rate: 30000, day5_rate: 30000, extra_day_rate: 30000 };
+  assert.equal(computeFullDayLateFee(30, 0, 2, rates), 60000);
+});
+
+test('REGRESI: computeHourlyLateFee (per_jam) tidak terpengaruh penambahan custom_tiers', () => {
+  const result = computeHourlyLateFee(10, 0, 5000, true, 100000);
+  assert.equal(result.fee, 50000);
+  assert.equal(result.needsManualInput, false);
 });

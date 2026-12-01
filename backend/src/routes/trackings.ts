@@ -11,8 +11,10 @@ import {
   computeHourlyLateFee,
   fullDayLateDays,
   deriveLateFeeZeroReason,
+  computeCustomTiersLateFee,
+  computeCustomTiersLateFeeFlat,
 } from '../lib/penalty.js';
-import type { LateFeeMode } from '../lib/penalty.js';
+import type { LateFeeMode, CustomLateFeeTier } from '../lib/penalty.js';
 import { rentalDuration, todayInTz, addDays } from '../lib/dates.js';
 import { logBookingStatus, logBookingReschedule, resolveActorName, getCallerRole } from '../lib/audit.js';
 import { checkStockForNewDates } from '../lib/availability.js';
@@ -170,7 +172,7 @@ router.get('/trackings', async (req, res) => {
   const { data: bookings, error: bookingsError } = await supabase
     .from('bookings')
     .select(
-      'id, booking_number, start_date, end_date, status, total_price, dp_paid, created_at, picked_up_at, customer_photo_key, rental_day_mode, duration_label_style, min_rental_days, max_rental_days, return_deadline_time, return_deadline_next_day, late_fee_mode, late_fee_per_hour, late_fee_per_hour_cap_enabled, discount_type_name, discount_percent, discount_amount, payment_plan, late_fee_waived_amount, late_fee_waived_reason, late_fee_waived_by_name, late_fee_waived_at, customer_id, customers(name, phone, address), booking_items(item_id, quantity, price_at_booking, subtotal, day2_rate_at_booking, day3_rate_at_booking, day4_rate_at_booking, day5_rate_at_booking, extra_day_rate_at_booking, bundle_id, bundle_instance_id, bundle_name, bundle_quantity, items(name)), booking_sale_items(sale_item_id, name, price_at_booking, quantity, subtotal), deposits(id, type, amount, note, status), penalties(id, type, amount, description, item_id, items(name)), booking_payments(id, amount, method, kind, note, paid_at, created_by_name), booking_status_history(status, changed_by_name, created_at, reason), booking_reschedules(action, old_start_date, old_end_date, new_start_date, new_end_date, reason, past_deadline, changed_by_name, created_at), booking_item_changes(old_items, new_items, old_total_price, new_total_price, reason, changed_by_name, created_at)',
+      'id, booking_number, start_date, end_date, status, total_price, dp_paid, created_at, picked_up_at, customer_photo_key, rental_day_mode, duration_label_style, min_rental_days, max_rental_days, return_deadline_time, return_deadline_next_day, late_fee_mode, late_fee_per_hour, late_fee_per_hour_cap_enabled, late_fee_custom_tiers, discount_type_name, discount_percent, discount_amount, payment_plan, late_fee_waived_amount, late_fee_waived_reason, late_fee_waived_by_name, late_fee_waived_at, customer_id, customers(name, phone, address), booking_items(item_id, quantity, price_at_booking, subtotal, day2_rate_at_booking, day3_rate_at_booking, day4_rate_at_booking, day5_rate_at_booking, extra_day_rate_at_booking, bundle_id, bundle_instance_id, bundle_name, bundle_quantity, items(name)), booking_sale_items(sale_item_id, name, price_at_booking, quantity, subtotal), deposits(id, type, amount, note, status), penalties(id, type, amount, description, item_id, items(name)), booking_payments(id, amount, method, kind, note, paid_at, created_by_name), booking_status_history(status, changed_by_name, created_at, reason), booking_reschedules(action, old_start_date, old_end_date, new_start_date, new_end_date, reason, past_deadline, changed_by_name, created_at), booking_item_changes(old_items, new_items, old_total_price, new_total_price, reason, changed_by_name, created_at)',
     )
     .in('status', ['dipesan', 'aktif'])
     .order('end_date');
@@ -213,6 +215,12 @@ router.get('/trackings', async (req, res) => {
     let suggestedLateFee = 0;
     let lateFeeHourly: { hours: number; per_hour: number; cap: number | null; capped: boolean; needs_manual_input: boolean } | null =
       null;
+    // Mode "custom_tiers" (migration 084) -- true kalau snapshot booking
+    // tidak punya tiers valid (seharusnya tidak pernah lewat jalur normal
+    // karena constraint DB, lihat migration 084 bagian B; booking lama
+    // dari SEBELUM migration ini / data corrupt ditangani AMAN di sini,
+    // pola sama needsManualInput mode per_jam -- bukan crash).
+    let customTiersInvalid = false;
 
     if (!isPendingPickup && lateFeeMode === 'per_jam') {
       // SATU angka PER TRANSAKSI (bukan per alat, v1) — batas atas =
@@ -240,6 +248,55 @@ router.get('/trackings', async (req, res) => {
         capped: hourly.capped,
         needs_manual_input: hourly.needsManualInput,
       };
+    } else if (!isPendingPickup && lateFeeMode === 'custom_tiers') {
+      // Mode "Atur sendiri" (migration 084) -- per-alat MARGINAL (pola
+      // sama bertahap_12jam/per_hari_24jam di bawah), persen tiap
+      // siklus 24 jam dari businesses.late_fee_custom_tiers SNAPSHOT
+      // booking ini (bookings.late_fee_custom_tiers, bukan setelan live
+      // -- ganti setelan tidak mengubah transaksi berjalan, pola sama
+      // *_at_booking lain). `late_days_equivalent` diisi jumlah SIKLUS
+      // 24 jam yang sudah dievaluasi -- dipakai ReturnModal.tsx (TIDAK
+      // diubah) yang menampilkan "~Rp.../hari × N hari" secara generik,
+      // cocok karena rumus ini memang menilai per siklus 24 jam.
+      const customTiers = (b.late_fee_custom_tiers as CustomLateFeeTier[] | null) ?? null;
+      const tiersValid = Array.isArray(customTiers) && customTiers.length > 0;
+      customTiersInvalid = !tiersValid;
+      if (tiersValid) {
+        const effectiveLateHours = hLate - business.late_tolerance_hours;
+        lateDaysDisplay = effectiveLateHours > 0 ? Math.ceil(effectiveLateHours / 24) : 0;
+        lateFeeBreakdown = bookingItems
+          .map((bi) => ({
+            item_id: bi.item_id,
+            name: bi.items?.name ?? '',
+            fee:
+              bi.quantity *
+              (bi.day2_rate_at_booking == null
+                ? computeCustomTiersLateFeeFlat(hLate, business.late_tolerance_hours, bi.price_at_booking, customTiers as CustomLateFeeTier[])
+                : computeCustomTiersLateFee(
+                    hLate,
+                    business.late_tolerance_hours,
+                    rentDuration,
+                    {
+                      price_per_day: bi.price_at_booking,
+                      day2_rate: bi.day2_rate_at_booking,
+                      day3_rate: bi.day3_rate_at_booking!,
+                      day4_rate: bi.day4_rate_at_booking!,
+                      day5_rate: bi.day5_rate_at_booking!,
+                      extra_day_rate: bi.extra_day_rate_at_booking!,
+                    },
+                    customTiers as CustomLateFeeTier[],
+                  )),
+          }))
+          .filter((x) => x.fee > 0)
+          .map((x) => ({
+            ...x,
+            per_day_rate: lateDaysDisplay > 0 ? Math.round(x.fee / lateDaysDisplay) : 0,
+          }));
+        suggestedLateFee = lateFeeBreakdown.reduce((sum, x) => sum + x.fee, 0);
+      }
+      // tiers tidak valid/hilang -- biarkan nilai awal (suggestedLateFee=0,
+      // lateFeeBreakdown=[]), deriveLateFeeZeroReason() di bawah akan
+      // menandai 'custom_tiers_tidak_lengkap' lewat customTiersInvalid.
     } else if (!isPendingPickup && lateFeeMode !== 'tanpa_denda') {
       // 'bertahap_12jam' (default) atau 'per_hari_24jam' — per item,
       // lihat itemLateFee() di atas. Dijumlah jadi satu saran denda, tapi
@@ -287,6 +344,7 @@ router.get('/trackings', async (req, res) => {
       lateFeeMode,
       needsManualInput: lateFeeHourly?.needs_manual_input ?? false,
       capIsZero: lateFeeHourly?.cap === 0,
+      customTiersInvalid,
       hasBookingItems: bookingItems.length > 0,
       // Snapshot null (booking dari sebelum migration 034) tidak pernah
       // bisa dibedakan dari "tarif lewat paket memang 0" lewat data

@@ -29,7 +29,14 @@ export type TrackingBooking = {
   // SUDAH diresolve, tidak pernah null di respons). `late_fee_hourly`
   // cuma terisi kalau mode === 'per_jam' (satu angka per transaksi,
   // bukan per alat) — `late_fee_breakdown` kosong untuk mode itu.
-  late_fee_mode: 'bertahap_12jam' | 'per_hari_24jam' | 'per_jam' | 'tanpa_denda';
+  // Migration 084 (brief Gelombang 2 Bagian C, 2 Des 2026) -- 'custom_tiers'
+  // ("Atur sendiri") ditambahkan ke union yang SUDAH ADA, 4 mode lama
+  // TIDAK disentuh. Mode ini TIDAK punya tampilan khusus di
+  // TrackingScreen/ReturnModal -- jatuh ke cabang "breakdown per alat"
+  // generik yang sudah ada (sama seperti bertahap_12jam/per_hari_24jam),
+  // konsisten karena backend sudah mengisi late_fee_breakdown/
+  // late_days_equivalent dengan makna yang sama (lihat trackings.ts).
+  late_fee_mode: 'bertahap_12jam' | 'per_hari_24jam' | 'per_jam' | 'tanpa_denda' | 'custom_tiers';
   late_fee_hourly: { hours: number; per_hour: number; cap: number | null; capped: boolean; needs_manual_input: boolean } | null;
   // Bagian C (brief lanjutan, Tahap 2, 30 Nov 2026) -- alasan saran
   // denda Rp0 WALAU sudah telat (lewat toleransi), MURNI dari snapshot
@@ -40,7 +47,16 @@ export type TrackingBooking = {
   // selama jeda deploy backend lama/frontend baru, field ini bisa
   // absen sama sekali dari respons (bukan eksplisit null) -- TrackingScreen.tsx
   // WAJIB aman untuk kedua kasus (lihat ZERO_LATE_FEE_REASON_TEXT di sana).
-  late_fee_zero_reason?: 'tanpa_denda' | 'tarif_lewat_paket_nol' | 'per_jam_belum_diisi' | 'per_jam_cap_nol' | 'snapshot_lama' | null;
+  // 2 alasan baru (migration 084) -- lihat ZERO_LATE_FEE_REASON_TEXT.
+  late_fee_zero_reason?:
+    | 'tanpa_denda'
+    | 'tarif_lewat_paket_nol'
+    | 'per_jam_belum_diisi'
+    | 'per_jam_cap_nol'
+    | 'snapshot_lama'
+    | 'custom_tiers_tidak_lengkap'
+    | 'custom_tiers_belum_capai_ambang'
+    | null;
   items: {
     item_id: string;
     name: string;
@@ -146,7 +162,7 @@ type TrackingsResponse = {
   // (itu ada di tiap TrackingBooking.late_fee_mode) — dipakai cuma untuk
   // label stat "Sewa Terlambat"/tombol filter "Terlambat" (keputusan
   // koordinator 15 Nov 2026).
-  late_fee_mode: 'bertahap_12jam' | 'per_hari_24jam' | 'per_jam' | 'tanpa_denda';
+  late_fee_mode: 'bertahap_12jam' | 'per_hari_24jam' | 'per_jam' | 'tanpa_denda' | 'custom_tiers';
   // Zona rental (migration 053) -- dipakai baris "Diambil" (brief 23 Nov
   // 2026) di struk/nota membaca TANGGAL picked_up_at yang benar.
   timezone: string | null;

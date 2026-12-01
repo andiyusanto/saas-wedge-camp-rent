@@ -137,7 +137,10 @@ export function computeDueAtExample(
   };
 }
 
-export type LateFeeModeForExample = 'bertahap_12jam' | 'per_hari_24jam' | 'per_jam' | 'tanpa_denda';
+// Migration 084 -- 'custom_tiers' ditambahkan ke union, perilaku sama
+// seperti mode lain selain tanpa_denda (verb "kena denda", lihat di
+// bawah) -- tidak perlu cabang baru.
+export type LateFeeModeForExample = 'bertahap_12jam' | 'per_hari_24jam' | 'per_jam' | 'tanpa_denda' | 'custom_tiers';
 
 // Kalimat lengkap, bahasa awam, menyebut NAMA HARI (bukan "besoknya"/
 // "lusanya") -- dipakai BusinessInfoSection.tsx. Berlaku SAMA untuk

@@ -16,7 +16,16 @@ import { deriveSchemeOption, labelForOption, type RentalSchemeSettings } from '.
 import { MoneyInput } from './MoneyInput';
 import { numberToCanonicalDigits } from '../utils/money';
 import { buildDueAtExampleSentence } from '../utils/lateFeeExample';
-import { validateIntegerSetting } from '../utils/businessSettingsValidation';
+import { validateIntegerSetting, validateCustomLateFeeTiers, type CustomTierRow } from '../utils/businessSettingsValidation';
+
+// Preset mode "Atur sendiri" (migration 084, brief Gelombang 2 Bagian C)
+// -- tiga pola dari wawancara, "Kosong" sendiri jadi tombol terpisah di
+// JSX (bukan di sini) karena hasilnya [] bukan 1 tingkat.
+const CUSTOM_TIER_PRESETS: { label: string; rows: { after_hours: number; percent: number }[] }[] = [
+  { label: '25% tiap 6 jam', rows: [{ after_hours: 6, percent: 25 }] },
+  { label: '½ hari setelah 3 jam, 1 hari setelah 6 jam', rows: [{ after_hours: 3, percent: 50 }, { after_hours: 6, percent: 100 }] },
+  { label: '1 hari setelah 5 jam', rows: [{ after_hours: 5, percent: 100 }] },
+];
 
 export function BusinessInfoSection({
   session,
@@ -75,6 +84,14 @@ export function BusinessInfoSection({
   // (tampilan), bukan jadi sumber kebenaran tersimpan.
   const [lateFeePerHour, setLateFeePerHour] = useState<number | null>(business.late_fee_per_hour);
   const [lateFeePerHourCapEnabled, setLateFeePerHourCapEnabled] = useState(business.late_fee_per_hour_cap_enabled);
+  // Mode "Atur sendiri" (migration 084) -- pola SAMA late_fee_per_hour di
+  // atas: tiers TETAP di state apa adanya saat owner pindah ke mode lain
+  // (tidak dihapus/direset), cuma DIPAKAI (dikirim+divalidasi) kalau
+  // lateFeeMode==='custom_tiers'. '' kalau field itu belum diisi sama
+  // sekali (dibedakan dari 0, pola MoneyInput canonical-digits).
+  const [customTiers, setCustomTiers] = useState<CustomTierRow[]>(
+    (business.late_fee_custom_tiers ?? []).map((t) => ({ afterHours: String(t.after_hours), percent: String(t.percent) })),
+  );
   const [logoUrl, setLogoUrl] = useState(business.logo_url ?? '');
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -111,6 +128,7 @@ export function BusinessInfoSection({
     setLateFeeMode(business.late_fee_mode);
     setLateFeePerHour(business.late_fee_per_hour);
     setLateFeePerHourCapEnabled(business.late_fee_per_hour_cap_enabled);
+    setCustomTiers((business.late_fee_custom_tiers ?? []).map((t) => ({ afterHours: String(t.after_hours), percent: String(t.percent) })));
     setLogoUrl(business.logo_url ?? '');
   }, [business]);
 
@@ -175,6 +193,16 @@ export function BusinessInfoSection({
       setError('Nominal Rp/jam wajib diisi (lebih dari 0) untuk mode "Per jam".');
       return;
     }
+    // Mode "Atur sendiri" (migration 084) — pola sama per_jam di atas.
+    let customTiersPayload: { after_hours: number; percent: number }[] | null = business.late_fee_custom_tiers;
+    if (lateFeeMode === 'custom_tiers') {
+      const tiersResult = validateCustomLateFeeTiers(customTiers);
+      if (tiersResult.error) {
+        setError(tiersResult.error);
+        return;
+      }
+      customTiersPayload = tiersResult.value;
+    }
 
     setSubmitting(true);
     setError(null);
@@ -207,6 +235,12 @@ export function BusinessInfoSection({
       // selama mode bukan per_jam (lib/penalty.ts).
       late_fee_per_hour: lateFeePerHour,
       late_fee_per_hour_cap_enabled: lateFeePerHourCapEnabled,
+      // Mode "Atur sendiri" (migration 084) -- pola sama late_fee_per_hour
+      // di atas: pindah ke mode LAIN tidak menghapus tiers TERSIMPAN (kirim
+      // business.late_fee_custom_tiers apa adanya, bukan buffer form yang
+      // mungkin belum valid) -- cuma divalidasi+dikirim dari buffer form
+      // kalau owner SUNGGUHAN sedang di mode ini sekarang.
+      late_fee_custom_tiers: customTiersPayload,
     });
 
     setSubmitting(false);
@@ -472,6 +506,84 @@ export function BusinessInfoSection({
                 Rp30rb/hari, saran denda dipotong jadi Rp60.000 (setara 2 hari penuh), tidak pernah lebih mahal dari
                 mode "Per hari penuh".
               </p>
+            </div>
+          )}
+          <label className="flex items-center gap-2 text-sm text-[#26302B]">
+            <input type="radio" checked={lateFeeMode === 'custom_tiers'} onChange={() => setLateFeeMode('custom_tiers')} className="accent-[#2B4739]" />
+            Atur sendiri (persen bertingkat per jam telat)
+          </label>
+          {lateFeeMode === 'custom_tiers' && (
+            <div className="pl-6 space-y-2">
+              <p className="text-[11px] text-[#6E6853]">
+                Maks 4 tingkat. Jam harus naik (1-24), persen 1-100% dari tarif hari berikutnya, tidak boleh turun
+                antar tingkat (boleh sama).
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {CUSTOM_TIER_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => setCustomTiers(preset.rows.map((r) => ({ afterHours: String(r.after_hours), percent: String(r.percent) })))}
+                    className="text-[11px] px-2 py-1 rounded-full bg-[#E8EFEA] text-[#2B4739] font-semibold"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setCustomTiers([])}
+                  className="text-[11px] px-2 py-1 rounded-full bg-white border border-[#DBD5C1] text-[#6E6853] font-semibold"
+                >
+                  Kosong (atur sendiri)
+                </button>
+              </div>
+              <div className="space-y-1.5">
+                {customTiers.map((row, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <span className="text-[11px] text-[#6E6853] w-5">{i + 1}.</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={24}
+                      value={row.afterHours}
+                      onChange={(e) =>
+                        setCustomTiers((prev) => prev.map((r, idx) => (idx === i ? { ...r, afterHours: e.target.value } : r)))
+                      }
+                      placeholder="jam"
+                      className="w-16 px-2 py-1.5 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-sm focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+                    />
+                    <span className="text-[11px] text-[#6E6853]">jam →</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={row.percent}
+                      onChange={(e) =>
+                        setCustomTiers((prev) => prev.map((r, idx) => (idx === i ? { ...r, percent: e.target.value } : r)))
+                      }
+                      placeholder="persen"
+                      className="w-16 px-2 py-1.5 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-sm focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+                    />
+                    <span className="text-[11px] text-[#6E6853]">%</span>
+                    <button
+                      type="button"
+                      onClick={() => setCustomTiers((prev) => prev.filter((_, idx) => idx !== i))}
+                      className="text-[11px] text-[#A8412E] font-semibold ml-1"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                ))}
+                {customTiers.length < 4 && (
+                  <button
+                    type="button"
+                    onClick={() => setCustomTiers((prev) => [...prev, { afterHours: '', percent: '' }])}
+                    className="text-[11px] font-semibold text-[#2B4739] underline underline-offset-2"
+                  >
+                    + Tambah tingkat
+                  </button>
+                )}
+              </div>
             </div>
           )}
           <label className="flex items-center gap-2 text-sm text-[#26302B]">

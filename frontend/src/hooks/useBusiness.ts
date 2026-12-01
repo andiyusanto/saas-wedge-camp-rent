@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabaseClient';
 import type { DurationLabelStyle, RentalDayMode } from '../utils/formatters';
 import type { BusinessTimezone } from './useRegencies';
+import { mapBusinessCheckViolation } from '../utils/businessCheckErrors';
 
 export type Business = {
   id: string;
@@ -43,9 +44,14 @@ export type Business = {
   // nilai (NOT NULL di DB, beda dari Batas jam kembali yang opsional).
   // Transaksi yang sudah dibuat punya snapshot sendiri di
   // bookings.late_fee_mode (null di sana = 'bertahap_12jam').
-  late_fee_mode: 'bertahap_12jam' | 'per_hari_24jam' | 'per_jam' | 'tanpa_denda';
+  late_fee_mode: 'bertahap_12jam' | 'per_hari_24jam' | 'per_jam' | 'tanpa_denda' | 'custom_tiers';
   late_fee_per_hour: number | null;
   late_fee_per_hour_cap_enabled: boolean;
+  // Mode "Atur sendiri" (migration 084) -- array 1-4 {after_hours,
+  // percent}, null kalau mode ini belum pernah dipilih. Pola sama
+  // late_fee_per_hour -- TIDAK dihapus saat owner pindah ke mode lain,
+  // cuma dipakai kalau late_fee_mode==='custom_tiers'.
+  late_fee_custom_tiers: { after_hours: number; percent: number }[] | null;
   // Ajak Rental Lain / referral (migration 074) — dibuat otomatis saat
   // business dibuat (trigger), tidak pernah null untuk business baru.
   referral_code: string;
@@ -69,10 +75,13 @@ export type BusinessUpdateInput = {
   reschedule_deadline_days: number | null;
   return_deadline_time: string | null;
   return_deadline_next_day: boolean;
-  late_fee_mode: 'bertahap_12jam' | 'per_hari_24jam' | 'per_jam' | 'tanpa_denda';
+  late_fee_mode: 'bertahap_12jam' | 'per_hari_24jam' | 'per_jam' | 'tanpa_denda' | 'custom_tiers';
   late_fee_per_hour: number | null;
   late_fee_per_hour_cap_enabled: boolean;
+  late_fee_custom_tiers: { after_hours: number; percent: number }[] | null;
 };
+
+export type CustomLateFeeTierInput = { after_hours: number; percent: number };
 
 export type MemberRole = 'owner' | 'karyawan';
 
@@ -95,7 +104,7 @@ export function useBusiness(session: Session | null) {
     // RLS (members_select_own_business) sudah membatasi ke baris milik user ini.
     const { data, error: queryError } = await supabase
       .from('businesses')
-      .select('id, name, owner_name, phone, address, regency_id, district_id, late_tolerance_hours, logo_url, rental_day_mode, duration_label_style, timezone, min_rental_days, max_rental_days, reschedule_deadline_days, return_deadline_time, return_deadline_next_day, late_fee_mode, late_fee_per_hour, late_fee_per_hour_cap_enabled, referral_code, created_at')
+      .select('id, name, owner_name, phone, address, regency_id, district_id, late_tolerance_hours, logo_url, rental_day_mode, duration_label_style, timezone, min_rental_days, max_rental_days, reschedule_deadline_days, return_deadline_time, return_deadline_next_day, late_fee_mode, late_fee_per_hour, late_fee_per_hour_cap_enabled, late_fee_custom_tiers, referral_code, created_at')
       .maybeSingle();
 
     // PENTING: error di sini (mis. PGRST116 "multiple rows" kalau akun ini
@@ -169,9 +178,18 @@ export function useBusiness(session: Session | null) {
         late_fee_mode: input.late_fee_mode,
         late_fee_per_hour: input.late_fee_per_hour,
         late_fee_per_hour_cap_enabled: input.late_fee_per_hour_cap_enabled,
+        late_fee_custom_tiers: input.late_fee_custom_tiers,
       })
       .eq('id', business.id);
 
+    // 23514 = check_violation -- jaring pengaman form (validateIntegerSetting/
+    // validateCustomLateFeeTiers) SEHARUSNYA sudah menolak nilai tidak valid
+    // sebelum sampai sini, tapi kalau somehow lolos (mis. frontend lama
+    // yang belum tahu constraint baru), tampilkan pesan jelas -- bukan
+    // teks Postgres mentah (pola sama usePublicPage.ts/migration 082).
+    if (error && error.code === '23514') {
+      return { error: mapBusinessCheckViolation(error.message) };
+    }
     if (error) return { error: error.message };
     await refresh();
     return { error: null };
