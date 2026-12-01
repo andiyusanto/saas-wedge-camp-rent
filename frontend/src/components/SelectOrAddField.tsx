@@ -28,15 +28,45 @@ export function SelectOrAddField({
 }) {
   const [adding, setAdding] = useState(false);
   const [newValue, setNewValue] = useState('');
+  // Nilai SEBELUM masuk mode "adding" -- dikembalikan oleh tombol Batal,
+  // dan dipakai kalau kotak ketik dikosongkan (lihat handleTyping), bukan
+  // '' -- supaya tidak diam-diam menghapus warna/varian/ukuran yang sudah
+  // tersimpan.
+  const [savedValue, setSavedValue] = useState(value);
 
   const selectOptions = Array.from(new Set([...options, value].filter(Boolean))).sort((a, b) =>
     a.localeCompare(b),
   );
 
+  // Dipanggil TIAP KETIKAN (bukan cuma tombol Gunakan) -- menutup celah
+  // "ketik lalu langsung tekan Simpan Alat tanpa tekan Gunakan dulu",
+  // yang sebelumnya membuang ketikan diam-diam karena form pemanggil
+  // hanya membaca `value` dari prop, tidak pernah dari state lokal
+  // `newValue`. Teks di KOTAK KETIK sendiri (`newValue`) tidak pernah
+  // dinormalisasi -- cuma nilai yang dikirim ke onChange yang dicocokkan
+  // case-insensitive ke opsi existing (mis. ketik "m" -> commit "M" kalau
+  // itu Ukuran yang sudah ada), dan karena tiap ketikan kembali memanggil
+  // ini, lanjutan ketikan ("maroon") selalu menang sebagai commit TERAKHIR.
+  function handleTyping(raw: string) {
+    setNewValue(raw);
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      onChange(savedValue);
+      return;
+    }
+    const existingMatch = options.find((o) => o.toLowerCase() === trimmed.toLowerCase());
+    onChange(existingMatch ?? trimmed);
+  }
+
   function confirmNew() {
     const trimmed = newValue.trim();
-    if (!trimmed) return;
-    const existingMatch = selectOptions.find((o) => o.toLowerCase() === trimmed.toLowerCase());
+    if (!trimmed) {
+      onChange(savedValue);
+      setNewValue('');
+      setAdding(false);
+      return;
+    }
+    const existingMatch = options.find((o) => o.toLowerCase() === trimmed.toLowerCase());
     onChange(existingMatch ?? trimmed);
     setNewValue('');
     setAdding(false);
@@ -51,7 +81,7 @@ export function SelectOrAddField({
             type="text"
             autoFocus
             value={newValue}
-            onChange={(e) => setNewValue(e.target.value)}
+            onChange={(e) => handleTyping(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
@@ -73,6 +103,7 @@ export function SelectOrAddField({
             <button
               type="button"
               onClick={() => {
+                onChange(savedValue);
                 setAdding(false);
                 setNewValue('');
               }}
@@ -99,7 +130,10 @@ export function SelectOrAddField({
           </select>
           <button
             type="button"
-            onClick={() => setAdding(true)}
+            onClick={() => {
+              setSavedValue(value);
+              setAdding(true);
+            }}
             className="text-[11px] font-semibold text-[#2B4739] hover:underline"
           >
             + {addButtonLabel}
