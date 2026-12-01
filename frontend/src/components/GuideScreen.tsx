@@ -1325,6 +1325,34 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           Usaha kapan saja (mis. usahamu punya nomor CS terpisah, atau alamat publik yang sengaja beda dari alamat
           internal di struk).
         </p>
+        <p>
+          Di bagian bawah form ada kartu <Ui>Media Sosial</Ui> — isi username saja (boleh tempel link lengkap,
+          otomatis diambil usernamenya) untuk Instagram, TikTok, Facebook, Threads, dan YouTube, plus satu kolom{' '}
+          <Ui>Lainnya</Ui> untuk link lengkap (mis. Linktree, atau kalau link Facebook/YouTube-mu berbentuk
+          profile.php/channel yang tidak punya username). Ikonnya muncul kecil di bawah nama usaha di halaman
+          publik, dan diulang lagi di footer — kosongkan semuanya kalau tidak mau tampil sama sekali.
+        </p>
+        <p>
+          Kartu <Ui>Google Maps</Ui> di bawahnya punya dua isian terpisah: <Ui>Link Bagikan Google Maps</Ui> (dari
+          Google Maps: buka lokasimu → tombol "Bagikan" → salin link) jadi tombol "Buka di Google Maps" di halaman
+          publik, dan <Ui>Kode Sematkan peta</Ui> opsional (dari Google Maps: tombol "Bagikan" → tab "Sematkan
+          peta" → salin SELURUH kode HTML, lalu tempel di kotak ini) jadi peta kecil "Ketuk untuk lihat" di footer
+          halaman publik — petanya baru benar-benar dimuat begitu pengunjung mengetuk kotak itu, supaya tidak
+          menghabiskan kuota pengunjung yang cuma mau lihat katalog. Isian ini hanya menerima kode resmi dari
+          Google Maps — kalau salin dari sumber lain, akan ditolak dengan pesan jelas saat Simpan. Toggle{' '}
+          <Ui>Tampilkan link lokasi di struk WA &amp; Nota A4</Ui> (default mati) menambahkan baris "Lokasi:" di
+          struk/nota kalau kamu mau pelanggan langsung dapat link Maps di sana juga.
+        </p>
+        <Note>
+          Kalau usahamu punya Barang Jual aktif (<Ui>Katalog &amp; Stok Alat</Ui> → <Ui>Barang Jual</Ui>,{' '}
+          <SectionLink id="g-katalog">bagian 5</SectionLink>), itu otomatis ikut tampil di Etalase sebagai kategori{' '}
+          <Ui>🛒 Barang Jual</Ui> tersendiri di pill filter (paling akhir), dan kartunya muncul paling bawah di
+          filter <Ui>Semua</Ui> — harganya tampil "Rp X" saja (tanpa "/hari", karena bukan alat sewa), jasa diberi
+          label <Ui>Jasa</Ui>, dan stoknya menampilkan <Ui>Tersedia (N)</Ui> / <Ui>Habis</Ui> (kartunya jadi pudar)
+          / <Ui>Tersedia</Ui> saja tanpa angka untuk jasa. Beda dari alat sewa, kartu ini TIDAK punya tombol
+          Pilih/keranjang sama sekali — pengunjung diarahkan tombol "Tanya via WhatsApp" (kalau nomor WA publikmu
+          terisi) atau cukup teks "Beli di toko".
+        </Note>
         <Note>Sama seperti Kelola Usaha, tab ini cuma terlihat dan bisa diakses oleh pemilik.</Note>
       </Section>
 

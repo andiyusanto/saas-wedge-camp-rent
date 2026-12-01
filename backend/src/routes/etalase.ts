@@ -428,6 +428,10 @@ type BookingRequestStatus = {
   // (booking_requests belum jadi transaksi, belum ada snapshot).
   return_deadline_time?: string | null;
   return_deadline_next_day?: boolean | null;
+  // Gelombang 2 Bagian B (Google Maps, brief 1 Des 2026) — tombol "Buka
+  // di Google Maps" HANYA tampil setelah status 'dikonfirmasi' (keputusan
+  // Andi), dekat info tanggal ambil.
+  maps_url?: string | null;
 };
 
 // Halaman status pesanan — rencana 2.1 langkah 5/6, 2.8b. Token
@@ -854,6 +858,13 @@ ${data.slug ? `<meta property="og:image" content="${escapeHtml(shareImageUrl(req
     <p style="margin:2px 0 0;font-weight:700;">${escapeHtml(data.customer_name)}</p>
     <p style="margin:10px 0 0;font-size:0.8rem;color:#6E6853;">Tanggal sewa</p>
     <p style="margin:2px 0 0;font-weight:700;">${escapeHtml(formatDateID(data.start_date))} s/d ${escapeHtml(formatDateID(data.end_date))}</p>
+    ${
+      // Gelombang 2 Bagian B — tombol Maps HANYA setelah dikonfirmasi
+      // (keputusan Andi), dekat info tanggal ambil di atas.
+      data.status === 'dikonfirmasi' && data.maps_url
+        ? `<a href="${escapeHtml(data.maps_url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:8px;background:#FBFAF4;color:#2B4739;font-weight:700;font-size:0.8rem;padding:8px 14px;border-radius:10px;text-decoration:none;border:1px solid #2B4739;">📍 Buka di Google Maps</a>`
+        : ''
+    }
     <p style="margin:10px 0 0;font-size:0.8rem;color:#6E6853;">Alat</p>
     <ul style="margin:4px 0 0;padding-left:18px;">${itemsListHtml}</ul>
     ${(() => {

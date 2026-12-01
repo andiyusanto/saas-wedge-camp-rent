@@ -703,6 +703,17 @@ async function main() {
     order_admin_phone_1: null,
     order_admin_phone_2: null,
     order_admin_phone_3: null,
+    // Gelombang 2 Bagian A+B (brief 1 Des 2026) -- sama persis demoReset.ts.
+    social_instagram: 'sewalog.demo',
+    social_tiktok: 'sewalog',
+    social_facebook: null,
+    social_threads: null,
+    social_youtube: null,
+    social_other_url: null,
+    maps_url: 'https://maps.app.goo.gl/1NxLxQZz7Yb2QvA19',
+    maps_embed_src:
+      'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d1979.0!2d112.6304!3d-7.9797!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x2e78827a58cad0a1%3A0x1b2a8a1f3e4e2e3d!2sBalai%20Kota%20Malang!5e0!3m2!1sid!2sid',
+    show_maps_on_receipt: true,
   };
   if (existingPublicPage.length === 0) {
     await rest('public_pages', ownerToken, {
