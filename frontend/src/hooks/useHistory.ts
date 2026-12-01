@@ -301,6 +301,11 @@ type RawSale = {
   id: string;
   sale_number: string;
   customer_name: string | null;
+  // customers(name) (review koordinator: create_quick_sale menyimpan
+  // customer_name=null kalau customer_id diisi, pola sama bookings.
+  // customer_name mentah TIDAK CUKUP untuk tampilan -- harus di-
+  // COALESCE dengan nama dari customer TERTAUT, lihat mapSale di bawah.
+  customers: { name: string } | { name: string }[] | null;
   payment_method: 'tunai' | 'transfer' | 'qris';
   total_price: number;
   status: 'selesai' | 'dibatalkan';
@@ -312,13 +317,18 @@ type RawSale = {
 };
 
 const SALES_SELECT_FIELDS =
-  'id, sale_number, customer_name, payment_method, total_price, status, cancel_reason, created_at, sale_lines(sale_item_id, name, quantity, price_at_sale, subtotal, sale_items(is_service))';
+  'id, sale_number, customer_name, customers(name), payment_method, total_price, status, cancel_reason, created_at, sale_lines(sale_item_id, name, quantity, price_at_sale, subtotal, sale_items(is_service))';
 
 function mapSale(row: RawSale): HistorySale {
+  const linkedCustomer = Array.isArray(row.customers) ? row.customers[0] : row.customers;
   return {
     id: row.id,
     sale_number: row.sale_number,
-    customer_name: row.customer_name,
+    // customer_name mentah diisi HANYA saat pembeli tidak ditautkan ke
+    // customer_id ("Pembeli umum" diketik manual) -- kalau ditautkan,
+    // RPC menyimpannya null (sengaja, hindari duplikasi nama), jadi
+    // nama di sini WAJIB coalesce ke customers.name hasil join.
+    customer_name: row.customer_name ?? linkedCustomer?.name ?? null,
     payment_method: row.payment_method,
     total_price: row.total_price,
     status: row.status,
