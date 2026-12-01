@@ -476,6 +476,24 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           "Ada pembayaran Rp X, pastikan sudah dikembalikan" dan tombol opsional "Catat pengembalian dana" supaya
           laporan kas tetap jujur. Kalau tidak dicatat, uang itu tetap terhitung diterima di Laporan.
         </Note>
+
+        <p className="font-bold text-xs mt-2">Ingatkan via WhatsApp</p>
+        <p>
+          Dua tombol pengingat muncul di kartu transaksi — HANYA kalau nomor WA penyewa terisi. <Ui>Ingatkan via WA</Ui>{' '}
+          (merah) muncul untuk transaksi yang sudah <strong>Terlambat</strong>: menekannya membuka pratinjau pesan +
+          centang <Ui>Sertakan perkiraan denda</Ui> (default aktif, disembunyikan kalau usahamu pakai mode{' '}
+          <Ui>Tanpa denda</Ui> atau perkiraan dendanya memang Rp0) — lalu tombol <Ui>Buka WhatsApp</Ui> membuka chat
+          dengan pesan yang sudah terisi. <Ui>Ingatkan Jadwal Kembali</Ui> (putih) muncul untuk transaksi{' '}
+          <strong>Sedang Disewa</strong> yang batas kembalinya hari ini atau besok — isinya cuma pengingat jadwal,
+          TANPA menyebut denda sama sekali.
+        </p>
+        <Note>
+          Sewalog tidak bisa memastikan pesan WA ini benar-benar terkirim (tidak ada cara memeriksa itu dari luar
+          WhatsApp) — begitu tombol <Ui>Buka WhatsApp</Ui> ditekan, kartu transaksi mencatat baris kecil "WA
+          pengingat dibuka {'{'}waktu{'}'} oleh {'{'}nama{'}'}" (bukan "terkirim"), supaya tim tahu siapa yang sudah
+          menghubungi pelanggan tanpa mengklaim lebih dari yang sebenarnya diketahui. Riwayat lengkap (kalau sudah
+          diingatkan lebih dari sekali) bisa dilipat/dibuka di bawah baris itu.
+        </Note>
       </Section>
 
       <Section

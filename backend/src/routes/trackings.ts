@@ -395,8 +395,37 @@ router.get('/trackings', async (req, res) => {
       late_fee_waived_reason: b.late_fee_waived_reason,
       late_fee_waived_by_name: b.late_fee_waived_by_name,
       late_fee_waived_at: b.late_fee_waived_at,
+      // Diisi di bawah (satu query .in(), bukan N+1).
+      reminders: [] as { kind: string; include_fee: boolean; created_by_name: string; created_at: string }[],
     };
   });
+
+  // Ingatkan via WhatsApp, Bagian C (migration 083) -- SATU query .in()
+  // untuk semua booking di halaman ini, bukan N+1 per kartu. Order
+  // deterministik (created_at desc, id tie-breaker) supaya reminders[0]
+  // SELALU "yang paling baru" tanpa ambigu kalau dua baris kebetulan
+  // created_at identik.
+  if (result.length > 0) {
+    const { data: reminderRows } = await supabase
+      .from('booking_reminders')
+      .select('booking_id, kind, include_fee, created_by_name, created_at, id')
+      .in(
+        'booking_id',
+        result.map((r) => r.id),
+      )
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false });
+
+    const byBookingId = new Map<string, typeof result[number]['reminders']>();
+    for (const row of reminderRows ?? []) {
+      const list = byBookingId.get(row.booking_id) ?? [];
+      list.push({ kind: row.kind, include_fee: row.include_fee, created_by_name: row.created_by_name, created_at: row.created_at });
+      byBookingId.set(row.booking_id, list);
+    }
+    for (const r of result) {
+      r.reminders = byBookingId.get(r.id) ?? [];
+    }
+  }
 
   res.json({
     tolerance_hours: business.late_tolerance_hours,
@@ -805,6 +834,63 @@ router.post('/bookings/:id/payments', async (req, res) => {
 
   const row = Array.isArray(data) ? data[0] : data;
   res.json({ ok: true, paymentId: row?.payment_id ?? null, dpPaid: row?.new_dp_paid ?? null });
+});
+
+// Ingatkan via WhatsApp, Bagian C (brief 1 Des 2026, migration 083) --
+// dipanggil frontend SETELAH window.open(waUrl) (gesture klik tidak
+// pernah ditunda oleh panggilan ini), non-blocking kalau gagal. Pola
+// PERSIS POST /bookings/:id/payments di atas: resolveActorName() di sini
+// (Express), bukan dari payload klien -- RPC sendiri tetap punya jaring
+// pengaman sendiri (fallback 'Staf'+potong 100 karakter) untuk pemanggil
+// yang tidak lewat endpoint ini.
+router.post('/bookings/:id/reminders', async (req, res) => {
+  if (!req.headers.authorization) {
+    res.status(401).json({ error: 'Belum login' });
+    return;
+  }
+
+  const { id } = req.params;
+  const { kind, include_fee } = req.body ?? {};
+  const supabase = createRequestClient(req);
+
+  const ALLOWED_KINDS = new Set(['telat', 'jadwal_kembali']);
+  if (typeof kind !== 'string' || !ALLOWED_KINDS.has(kind)) {
+    res.status(400).json({ error: 'Jenis pengingat tidak valid' });
+    return;
+  }
+
+  const { data: booking, error: bookingError } = await supabase
+    .from('bookings')
+    .select('id, business_id')
+    .eq('id', id)
+    .maybeSingle();
+
+  if (bookingError || !booking) {
+    res.status(404).json({ error: 'Transaksi tidak ditemukan' });
+    return;
+  }
+
+  const { data: actorData } = await supabase.auth.getUser();
+  if (!actorData.user) {
+    res.status(401).json({ error: 'Belum login' });
+    return;
+  }
+  const actorName = await resolveActorName(supabase, booking.business_id, actorData.user.id, actorData.user.email ?? actorData.user.id);
+
+  const { data, error } = await supabase.rpc('log_booking_reminder', {
+    p_booking_id: id,
+    p_kind: kind,
+    p_include_fee: Boolean(include_fee),
+    p_created_by_name: actorName,
+  });
+
+  if (error) {
+    res.status(400).json({ error: error.message });
+    return;
+  }
+
+  const row = Array.isArray(data) ? data[0] : data;
+  res.json({ ok: true, createdAt: row?.created_at ?? null, createdByName: row?.created_by_name ?? actorName });
 });
 
 // Catat denda di tengah masa sewa (mis. penyewa lapor rusak sebelum

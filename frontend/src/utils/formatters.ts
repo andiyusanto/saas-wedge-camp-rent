@@ -41,6 +41,25 @@ export function formatDateTimeIndo(isoString: string): string {
   return `${dateStr} ${timeStr}`;
 }
 
+// Ingatkan via WhatsApp (brief 1 Des 2026) -- label jujur "WA pengingat
+// dibuka {waktu relatif} oleh {nama}" (BUKAN "terkirim", Sewalog tidak
+// bisa memastikan itu). >=7 hari jatuh balik ke tanggal absolut
+// (formatDateTimeIndo) supaya tidak menampilkan "X hari yang lalu" yang
+// semakin tidak informatif untuk rentang lama.
+export function formatRelativeTime(isoString: string): string {
+  const date = new Date(isoString);
+  if (isNaN(date.getTime())) return isoString;
+  const diffMs = Date.now() - date.getTime();
+  const diffMin = Math.floor(diffMs / 60_000);
+  if (diffMin < 1) return 'baru saja';
+  if (diffMin < 60) return `${diffMin} menit lalu`;
+  const diffHour = Math.floor(diffMin / 60);
+  if (diffHour < 24) return `${diffHour} jam lalu`;
+  const diffDay = Math.floor(diffHour / 24);
+  if (diffDay < 7) return `${diffDay} hari lalu`;
+  return formatDateTimeIndo(isoString);
+}
+
 // Dipakai buat auto-generate slug Etalase Online dari nama usaha
 // (EtalaseOnlineScreen.tsx) — vendor tetap bisa edit manual sesudahnya.
 // Keunikan slug-nya sendiri dijaga di level database (unique constraint,
@@ -771,23 +790,6 @@ Cara Bayar: ${SALE_PAYMENT_METHOD_LABEL[data.paymentMethod] ?? data.paymentMetho
 ${data.businessName}${data.businessAddress ? `\n${data.businessAddress}` : ''}`;
 }
 
-// Baris "Diambil: {tanggal jam}" (brief 23 Nov 2026 bagian A) -- CUMA
-// tampil kalau TANGGAL picked_up_at (di zona rental) berbeda dari
-// start_date. Sama kalau diambil tepat waktu -> baris tidak muncul,
-// supaya struk lama/transaksi yang diambil normal tampil PERSIS seperti
-// sebelum fitur ini ada. SATU helper, dipakai struk WA/Nota A4/thermal.
-export function formatPickedUpEarlyLine(startDate: string, pickedUpAt: string | null | undefined, timezone: string | null | undefined): string | null {
-  if (!pickedUpAt) return null;
-  const offsetHours = TZ_OFFSET_HOURS[timezone ?? 'Asia/Jakarta'] ?? 7;
-  const localMs = new Date(pickedUpAt).getTime() + offsetHours * 3_600_000;
-  const local = new Date(localMs);
-  const pickedUpDateStr = `${local.getUTCFullYear()}-${pad2(local.getUTCMonth() + 1)}-${pad2(local.getUTCDate())}`;
-  if (pickedUpDateStr === startDate) return null;
-  const hh = pad2(local.getUTCHours());
-  const mm = pad2(local.getUTCMinutes());
-  return `Diambil: ${formatDateIndo(pickedUpDateStr)} ${hh}:${mm}`;
-}
-
 // toDateStrInTzFrontend: versi ringan toDateStrInTz (backend/src/lib/
 // dates.ts) untuk dipakai di frontend -- offset WIB/WITA/WIT dihitung
 // manual (Indonesia tanpa DST, CLAUDE.md bagian 4), BUKAN lewat
@@ -798,6 +800,31 @@ const TZ_OFFSET_HOURS: Record<string, number> = {
   'Asia/Makassar': 8,
   'Asia/Jayapura': 9,
 };
+
+// Dipisah dari formatPickedUpEarlyLine() (dulu inline di sana) supaya
+// bisa dipakai ulang oleh buildReminderMessage() (Ingatkan via WA, brief
+// 1 Des 2026) -- SATU rumus offset zona rental dipakai di MANA PUN ISO
+// timestamp (due_at/picked_up_at/dll) perlu ditampilkan sebagai tanggal+
+// jam lokal zona rental, bukan zona browser.
+export function formatDateTimeInTz(isoString: string, timezone: string | null | undefined): { dateStr: string; hh: string; mm: string } {
+  const offsetHours = TZ_OFFSET_HOURS[timezone ?? 'Asia/Jakarta'] ?? 7;
+  const localMs = new Date(isoString).getTime() + offsetHours * 3_600_000;
+  const local = new Date(localMs);
+  const dateStr = `${local.getUTCFullYear()}-${pad2(local.getUTCMonth() + 1)}-${pad2(local.getUTCDate())}`;
+  return { dateStr, hh: pad2(local.getUTCHours()), mm: pad2(local.getUTCMinutes()) };
+}
+
+// Baris "Diambil: {tanggal jam}" (brief 23 Nov 2026 bagian A) -- CUMA
+// tampil kalau TANGGAL picked_up_at (di zona rental) berbeda dari
+// start_date. Sama kalau diambil tepat waktu -> baris tidak muncul,
+// supaya struk lama/transaksi yang diambil normal tampil PERSIS seperti
+// sebelum fitur ini ada. SATU helper, dipakai struk WA/Nota A4/thermal.
+export function formatPickedUpEarlyLine(startDate: string, pickedUpAt: string | null | undefined, timezone: string | null | undefined): string | null {
+  if (!pickedUpAt) return null;
+  const { dateStr: pickedUpDateStr, hh, mm } = formatDateTimeInTz(pickedUpAt, timezone);
+  if (pickedUpDateStr === startDate) return null;
+  return `Diambil: ${formatDateIndo(pickedUpDateStr)} ${hh}:${mm}`;
+}
 
 // Pelunasan (brief 17 Nov 2026) -- SATU sumber "sisa tagihan" dipakai di
 // kartu Transaksi Aktif, Riwayat, Nota/struk, ekspor, dan Laporan. Rumus
@@ -1075,6 +1102,66 @@ Status Sewa: *${BOOKING_STATUS_LABEL[data.status] ?? data.status}*
 
 Terima kasih telah menyewa di ${data.businessName}!
 ${data.businessAddress ? `Alamat: ${data.businessAddress}` : ''}`;
+}
+
+// Ingatkan via WhatsApp (brief 1 Des 2026, research/brief-ingatkan-via-
+// wa-2026-12.md) -- SATU fungsi dua jenis (usul koordinator, disetujui):
+// greeting/daftar alat/penutup dibagikan, bagian tengah beda per `kind`.
+// `dueAt` SELALU dipakai untuk KEDUA jenis (bukan end_date/
+// return_deadline_time dirakit sendiri) -- sumber kebenaran yang SAMA
+// dengan kartu Transaksi Aktif & perhitungan denda (sudah memuat Batas
+// Jam Kembali migration 062, jaring "+1 hari", ambil lebih awal
+// migration 072, zona rental), diverifikasi `GET /trackings` SELALU
+// mengembalikan `due_at` untuk booking aktif apa pun (bukan cuma yang
+// overdue) -- tidak perlu fallback menebak.
+export type ReminderKind = 'telat' | 'jadwal_kembali';
+export type ReminderData = {
+  customerName: string;
+  businessName: string;
+  items: ReceiptItem[];
+  dueAt: string;
+  timezone: string | null;
+  // Bagian A (kind='telat') saja -- diabaikan untuk 'jadwal_kembali'.
+  includeFee?: boolean;
+  suggestedLateFee?: number;
+};
+
+export function buildReminderMessage(kind: ReminderKind, data: ReminderData): string {
+  const { dateStr, hh, mm } = formatDateTimeInTz(data.dueAt, data.timezone);
+  const dueText = `${formatDateIndo(dateStr)} pukul ${hh}:${mm}`;
+
+  const itemsText = groupReceiptItemsByBundle(data.items)
+    .map((group) => {
+      const line = (i: ReceiptItem) => `• ${i.name} (${i.quantity}x)`;
+      if (!group.bundleName) return group.items.map(line).join('\n');
+      const header = `• Paket ${group.bundleName}${group.bundleQuantity && group.bundleQuantity > 1 ? ` x${group.bundleQuantity}` : ''}`;
+      return [header, ...group.items.map((i) => `   - ${i.name} (${i.quantity}x)`)].join('\n');
+    })
+    .join('\n');
+
+  const greeting = `Halo Kak ${data.customerName}, mengingatkan dari ${data.businessName}.`;
+
+  if (kind === 'telat') {
+    const feeText =
+      data.includeFee && data.suggestedLateFee != null
+        ? `\nDenda keterlambatan berlaku sesuai ketentuan kami (perkiraan saat ini ${formatIDR(data.suggestedLateFee)}).`
+        : '';
+    return `${greeting}
+
+Alat berikut sudah lewat batas kembali (${dueText}):
+${itemsText}
+
+Mohon segera dikembalikan ya Kak.${feeText}
+
+Terima kasih.`;
+  }
+
+  return `${greeting}
+
+Batas kembali alat sewa Kakak adalah ${dueText}:
+${itemsText}
+
+Terima kasih sudah sewa di ${data.businessName}.`;
 }
 
 export function getWhatsAppShareUrl(phone: string, text: string): string {

@@ -49,6 +49,9 @@ import type { ReceiptData } from '../utils/formatters';
 import {
   formatDateIndo,
   formatDateTimeIndo,
+  formatDateTimeInTz,
+  formatRelativeTime,
+  addDaysStr,
   formatIDR,
   depositLabel,
   fineLabel,
@@ -58,6 +61,7 @@ import {
   groupReceiptItemsByBundle,
   PAYMENT_PLAN_LABEL,
 } from '../utils/formatters';
+import { ReminderModal } from './ReminderModal';
 
 export type StatusFilter = 'all' | 'overdue' | 'active' | 'pending_pickup';
 
@@ -144,6 +148,7 @@ export function TrackingScreen({
     cancelBooking,
     pickupBooking,
     addPayment,
+    logReminder,
     rescheduleBooking,
     extendBooking,
     updateBookingItems,
@@ -193,6 +198,9 @@ export function TrackingScreen({
   const [paymentTarget, setPaymentTarget] = useState<TrackingBooking | null>(null);
   const [invoiceData, setInvoiceData] = useState<ReceiptData | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // Ingatkan via WhatsApp (brief 1 Des 2026) -- target + jenis sekaligus,
+  // satu ReminderModal dipakai untuk kedua jenis (prop `kind`).
+  const [reminderTarget, setReminderTarget] = useState<{ booking: TrackingBooking; kind: 'telat' | 'jadwal_kembali' } | null>(null);
 
   if (loading) return <p className="text-sm text-[#6E6853]">Memuat...</p>;
   if (error) return <p className="text-sm text-[#A8412E]">Gagal memuat: {error}</p>;
@@ -233,6 +241,33 @@ export function TrackingScreen({
     if (!b.customer?.phone) return;
     const text = generateWhatsAppReceipt(buildReceiptData(b, businessName, businessAddress, undefined, timezone, receiptMapsUrl));
     window.open(getWhatsAppShareUrl(b.customer.phone, text), '_blank');
+  }
+
+  // Ingatkan via WhatsApp (brief 1 Des 2026). Bagian B gating: tanggal
+  // due_at DI ZONA RENTAL (BUKAN end_date vs todayStr() browser, koreksi
+  // koordinator) dibandingkan ke "hari ini"/"besok" di zona yang SAMA.
+  function isDueTodayOrTomorrowInTz(b: TrackingBooking): boolean {
+    const todayDateStr = formatDateTimeInTz(new Date().toISOString(), timezone).dateStr;
+    const dueDateStr = formatDateTimeInTz(b.due_at, timezone).dateStr;
+    return dueDateStr === todayDateStr || dueDateStr === addDaysStr(todayDateStr, 1);
+  }
+
+  // Centang "Sertakan perkiraan denda" disembunyikan kalau mode tanpa_denda
+  // ATAU saran sudah Rp0 ATAU per_jam belum diisi nominalnya (ketiganya
+  // bermuara ke suggested_late_fee===0 ATAU needs_manual_input -- disetujui
+  // koordinator sebagai cara pengecekan tunggal, bukan tiap zero_reason).
+  function isLateFeeApplicable(b: TrackingBooking): boolean {
+    if (b.late_fee_mode === 'tanpa_denda') return false;
+    if (b.late_fee_hourly?.needs_manual_input) return false;
+    return b.suggested_late_fee > 0;
+  }
+
+  function handleReminderSent(bookingId: string, kind: 'telat' | 'jadwal_kembali', includeFee: boolean) {
+    // Non-blocking (brief eksplisit): window.open() sudah dipanggil di
+    // ReminderModal SEBELUM fungsi ini -- kegagalan di sini TIDAK PERNAH
+    // mengganggu/membatalkan pesan WA yang sudah/sedang terbuka, cukup
+    // diamkan (pola sama restore_sale_item_stock_for_booking).
+    logReminder(bookingId, { kind, include_fee: includeFee }).catch(() => {});
   }
 
   function handlePrintInvoice(b: TrackingBooking) {
@@ -554,6 +589,8 @@ export function TrackingScreen({
               onReschedule={() => setRescheduleTarget({ booking: b, mode: b.is_pending_pickup ? 'ubah_jadwal' : 'perpanjang' })}
               onUbahAlat={() => setUbahAlatTarget(b)}
               onCatatPembayaran={() => setPaymentTarget(b)}
+              onReminder={(kind) => setReminderTarget({ booking: b, kind })}
+              showReminderJadwalKembali={isDueTodayOrTomorrowInTz(b)}
               rescheduleDeadlineDays={rescheduleDeadlineDays}
             />
           ))
@@ -630,6 +667,23 @@ export function TrackingScreen({
         onDone={() => {
           setRescheduleTarget(null);
           refresh();
+        }}
+      />
+
+      <ReminderModal
+        isOpen={reminderTarget !== null}
+        onClose={() => setReminderTarget(null)}
+        kind={reminderTarget?.kind ?? 'telat'}
+        customerName={reminderTarget?.booking.customer?.name ?? ''}
+        customerPhone={reminderTarget?.booking.customer?.phone ?? ''}
+        businessName={businessName}
+        items={reminderTarget?.booking.items ?? []}
+        dueAt={reminderTarget?.booking.due_at ?? ''}
+        timezone={timezone}
+        lateFeeApplicable={reminderTarget ? isLateFeeApplicable(reminderTarget.booking) : false}
+        suggestedLateFee={reminderTarget?.booking.suggested_late_fee ?? 0}
+        onSent={(includeFee) => {
+          if (reminderTarget) handleReminderSent(reminderTarget.booking.id, reminderTarget.kind, includeFee);
         }}
       />
 
@@ -931,6 +985,8 @@ function BookingCard({
   onReschedule,
   onUbahAlat,
   onCatatPembayaran,
+  onReminder,
+  showReminderJadwalKembali,
   rescheduleDeadlineDays,
 }: {
   session: Session;
@@ -944,6 +1000,13 @@ function BookingCard({
   onReschedule: () => void;
   onUbahAlat: () => void;
   onCatatPembayaran: () => void;
+  // Ingatkan via WhatsApp (brief 1 Des 2026) -- dua tombol berbeda,
+  // gating 'telat' (b.is_overdue) dihitung di sini (sudah ada di data
+  // booking), gating 'jadwal_kembali' (hari ini/besok di zona rental)
+  // dihitung oleh pemanggil (butuh `timezone` yang tidak dikirim ke
+  // komponen ini sebelumnya) dan dilewatkan sebagai boolean siap pakai.
+  onReminder: (kind: 'telat' | 'jadwal_kembali') => void;
+  showReminderJadwalKembali: boolean;
   rescheduleDeadlineDays: number | null;
 }) {
   const lateFines = b.penalties.filter((p) => p.type === 'keterlambatan');
@@ -957,6 +1020,7 @@ function BookingCard({
   // sudah dibayar), bukan disamakan dengan LUNAS.
   const remaining = computeRemainingBalance(b.total_price, totalFines, b.dp_paid);
   const [showHistory, setShowHistory] = useState(false);
+  const [showReminderHistory, setShowReminderHistory] = useState(false);
 
   // Cara hitung denda telat (migration 063): mode 'tanpa_denda' DIPERHALUS
   // (keputusan Andi 15 Nov 2026) -- status DB telat/is_overdue TETAP sama
@@ -964,6 +1028,15 @@ function BookingCard({
   // bukan merah "TERLAMBAT", supaya tidak kelihatan seperti tagihan denda
   // yang memang tidak dipungut rental ini.
   const lateFeeDisabled = b.late_fee_mode === 'tanpa_denda';
+  // Ingatkan via WhatsApp (brief 1 Des 2026) -- tombol HANYA kalau ada
+  // nomor WA penyewa, ditambah gating per jenis (telat: b.is_overdue
+  // sudah tersedia di data; jadwal_kembali: aktif+belum telat+due hari
+  // ini/besok, tanggal due sudah dihitung pemanggil karena butuh timezone
+  // yang tidak dikirim ke komponen ini).
+  const hasCustomerPhone = !!b.customer?.phone;
+  const showReminderTelat = hasCustomerPhone && b.is_overdue;
+  const showReminderJadwalKembaliFinal = hasCustomerPhone && !b.is_pending_pickup && !b.is_overdue && showReminderJadwalKembali;
+  const lastReminder = b.reminders[0] ?? null;
 
   let statusBadge = (
     <span className="px-2.5 py-1 rounded-md bg-[#E8EFEA] text-[#2B4739] text-xs font-bold border border-[#2B4739]/30">Sedang Disewa</span>
@@ -1272,6 +1345,40 @@ function BookingCard({
         </div>
       )}
 
+      {b.reminders.length > 0 && lastReminder && (
+        <div className="pt-3 mt-3 border-t border-[#E6E1D2]">
+          <p className="text-[11px] text-[#6E6853]">
+            WA pengingat dibuka {formatRelativeTime(lastReminder.created_at)} oleh {lastReminder.created_by_name}
+          </p>
+          {b.reminders.length > 1 && (
+            <>
+              <button
+                onClick={() => setShowReminderHistory((v) => !v)}
+                className="flex items-center gap-1.5 text-[11px] font-bold text-[#6E6853] hover:text-[#26302B] transition mt-1"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>Riwayat Pengingat ({b.reminders.length})</span>
+                {showReminderHistory ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </button>
+              {showReminderHistory && (
+                <ol className="mt-2 space-y-1.5">
+                  {b.reminders.map((r, idx) => (
+                    <li key={idx} className="flex items-start gap-2 text-[11px]">
+                      <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-[#2B4739] mt-1.5" />
+                      <span className="text-[#26302B]">
+                        {r.kind === 'telat' ? 'Ingatkan via WA' : 'Ingatkan Jadwal Kembali'}
+                        {r.include_fee && ' (sertakan denda)'} oleh {r.created_by_name}
+                        <span className="text-[#6E6853]"> · {formatDateTimeIndo(r.created_at)}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between pt-3 mt-3 border-t border-[#E6E1D2] gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -1281,6 +1388,24 @@ function BookingCard({
             <Send className="w-3.5 h-3.5 text-[#A65C2A]" />
             <span>Kirim Struk WA</span>
           </button>
+          {showReminderTelat && (
+            <button
+              onClick={() => onReminder('telat')}
+              className="px-3 py-1.5 rounded-lg bg-[#A8412E] hover:bg-[#8F3626] text-white text-xs font-semibold flex items-center gap-1.5 transition"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>Ingatkan via WA</span>
+            </button>
+          )}
+          {showReminderJadwalKembaliFinal && (
+            <button
+              onClick={() => onReminder('jadwal_kembali')}
+              className="px-3 py-1.5 rounded-lg bg-white border border-[#DBD5C1] hover:bg-[#F1EEE2] text-[#26302B] text-xs font-semibold flex items-center gap-1.5 transition"
+            >
+              <Send className="w-3.5 h-3.5 text-[#2B4739]" />
+              <span>Ingatkan Jadwal Kembali</span>
+            </button>
+          )}
           <button
             onClick={onPrintInvoice}
             className="px-3 py-1.5 rounded-lg bg-white border border-[#DBD5C1] hover:bg-[#F1EEE2] text-[#26302B] text-xs font-semibold flex items-center gap-1.5 transition"

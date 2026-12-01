@@ -126,6 +126,10 @@ export type TrackingBooking = {
   late_fee_waived_reason: string | null;
   late_fee_waived_by_name: string | null;
   late_fee_waived_at: string | null;
+  // Ingatkan via WhatsApp, Bagian C (migration 083) -- terurut PALING
+  // BARU dulu (created_at desc, id desc di backend), reminders[0] =
+  // "terakhir diingatkan". [] = belum pernah diingatkan sama sekali.
+  reminders: { kind: 'telat' | 'jadwal_kembali'; include_fee: boolean; created_by_name: string; created_at: string }[];
 };
 
 type TrackingsResponse = {
@@ -271,6 +275,22 @@ export function useTrackings(session: Session | null) {
     }
   }
 
+  // Ingatkan via WhatsApp, Bagian C (migration 083) -- dipanggil SETELAH
+  // window.open(waUrl) di ReminderModal.tsx (gesture klik tidak pernah
+  // ditunda), non-blocking: pemanggil (TrackingScreen.tsx) menelan error
+  // ini sendiri (diamkan/peringatan kecil), tidak pernah menganggap
+  // "Ingatkan" itu sendiri gagal.
+  async function logReminder(bookingId: string, body: { kind: 'telat' | 'jadwal_kembali'; include_fee: boolean }) {
+    if (!session) return { error: 'Belum login' };
+    try {
+      await apiFetch(session, `/api/bookings/${bookingId}/reminders`, { method: 'POST', body: JSON.stringify(body) });
+      await refresh();
+      return { error: null };
+    } catch (err) {
+      return { error: (err as Error).message };
+    }
+  }
+
   // Ubah Jadwal (status dipesan) / Perpanjang (status aktif) — Tahap 2,
   // migration 055. Dua endpoint terpisah, lihat backend/src/routes/trackings.ts.
   // Mengembalikan error mentah dari server (termasuk pesan "lewat batas
@@ -359,6 +379,7 @@ export function useTrackings(session: Session | null) {
     cancelBooking,
     pickupBooking,
     addPayment,
+    logReminder,
     rescheduleBooking,
     extendBooking,
     updateBookingItems,
