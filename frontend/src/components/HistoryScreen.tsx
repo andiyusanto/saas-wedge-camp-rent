@@ -384,9 +384,9 @@ export function HistoryScreen({
             <button
               type="button"
               onClick={handleExport}
-              disabled={filtered.length === 0 || exporting}
+              disabled={(filtered.length === 0 && visibleFilteredSales.length === 0) || exporting}
               className={`flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl font-bold text-xs border transition shrink-0 w-full sm:w-auto ${
-                filtered.length === 0 || exporting
+                (filtered.length === 0 && visibleFilteredSales.length === 0) || exporting
                   ? 'bg-[#F1EEE2] text-[#6E6853] border-[#DBD5C1] cursor-not-allowed'
                   : 'bg-white text-[#2B4739] border-[#2B4739] hover:bg-[#E8EFEA]'
               }`}
@@ -394,7 +394,19 @@ export function HistoryScreen({
               <Download className="w-4 h-4" />
               <span>{exporting ? 'Menyiapkan...' : 'Unduh Excel'}</span>
             </button>
-            <span className="text-[10px] text-[#6E6853]">{filtered.length} transaksi sesuai filter</span>
+            {/* Jual Cepat (brief 1 Des 2026, perbaikan koordinator): counter
+                SEBELUMNYA cuma menghitung `filtered` (booking), jadi
+                Jenis=Penjualan/Semua bisa tampil "0 transaksi" walau
+                tabel Penjualan di bawahnya benar berisi data -- counter
+                sekarang ikut typeFilter supaya selalu mencerminkan apa
+                yang ditampilkan (Sewa=booking saja, Penjualan=sales saja,
+                Semua=keduanya dipisah supaya tidak menjumlah dua satuan
+                yang beda arti). */}
+            <span className="text-[10px] text-[#6E6853]">
+              {typeFilter === 'sewa' && `${filtered.length} transaksi sesuai filter`}
+              {typeFilter === 'penjualan' && `${visibleFilteredSales.length} transaksi sesuai filter`}
+              {typeFilter === 'semua' && `${filtered.length} sewa · ${visibleFilteredSales.length} penjualan`}
+            </span>
           </div>
         </div>
         )}
