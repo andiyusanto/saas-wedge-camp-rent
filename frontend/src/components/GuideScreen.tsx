@@ -810,6 +810,12 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           <strong>bukan aplikasi kasir</strong> — fitur ini sengaja ringan, tanpa modal/laba, riwayat stok masuk,
           atau barcode.
         </p>
+        <p>
+          Lewat <Ui>Catat Transaksi</Ui>, barang jual cuma bisa ditambahkan BERSAMA minimal satu alat sewa (tidak
+          bisa dicatat sendirian di sana) — kalau penyewanya memang cuma mau membeli barang TANPA menyewa apa pun
+          (mis. cuma beli refill gas), pakai tombol <Ui>Jual Barang</Ui> di Navbar (lihat bagian "Jual Barang Tanpa
+          Sewa" di bawah), bukan <Ui>Catat Transaksi</Ui>.
+        </p>
         <Steps
           items={[
             <>Tekan <Ui>Tambah Barang</Ui>, isi nama, harga jual per buah, stok sekarang, dan batas stok menipis
@@ -842,6 +848,42 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           Di struk WA, Nota Sewa cetak, dan struk printer thermal (<SectionLink id="g-cetak-thermal">bagian 3b</SectionLink>), barang jual selalu tampil di
           bagian TERPISAH dari alat sewa (dengan Total Sewa dan Total Barang Jual sendiri-sendiri) — supaya tidak
           tercampur dengan alat yang harus dikembalikan.
+        </Note>
+        <Note>
+          Centang <Ui>Jasa (tanpa stok)</Ui> untuk barang yang tidak punya stok fisik sama sekali (mis. "Jasa Cuci
+          Tenda") — kolom Stok/Batas Stok Menipis/tombol <Ui>+ Tambah stok</Ui> ikut hilang dari tampilannya, dan
+          stoknya tidak pernah dikurangi/dikembalikan apa pun yang terjadi. Mencentang/melepas centang ini pada
+          barang yang SUDAH punya angka stok tidak menghapus angka lamanya — kalau nanti dikembalikan jadi barang
+          biasa (bukan jasa), stok lamanya langsung kepakai lagi tanpa perlu diisi ulang.
+        </Note>
+
+        <h4 className="text-sm font-bold text-[#26302B] pt-2">Jual Barang Tanpa Sewa (Jual Cepat)</h4>
+        <p>
+          Untuk penjualan yang SAMA SEKALI tidak melibatkan sewa alat (mis. pelanggan cuma mau beli refill gas atau
+          hand warmer, tanpa menyewa apa pun) — pakai tombol <Ui>Jual Barang</Ui> di Navbar (muncul kalau sudah ada
+          minimal satu Barang Jual aktif), BUKAN <Ui>Catat Transaksi</Ui> yang mewajibkan minimal satu alat sewa.
+          Boleh dipakai owner maupun karyawan.
+        </p>
+        <Steps
+          items={[
+            <>Tekan <Ui>Jual Barang</Ui>, pilih barang/jasa (stok 0 tetap tampil tapi tidak bisa ditambah — jasa
+              selalu bisa), isi nama pembeli (opsional, kosong = "Pembeli umum", bisa juga pilih dari pelanggan
+              lama lewat kotak cari), dan cara bayar.</>,
+            <>Tekan <Ui>Simpan Penjualan</Ui> — nota berjudul <Ui>NOTA PENJUALAN</Ui> langsung terbuka (beda dari
+              Nota Sewa), lengkap dengan tombol Kirim Struk WA (kalau nomor WA pembeli diisi), Bagikan Nota
+              (gambar), Nota/PDF, dan Cetak Struk — semua memakai pengaturan printer yang sama dengan Nota Sewa.</>,
+          ]}
+        />
+        <Note>
+          Penjualan ini dicatat TERPISAH dari transaksi sewa (nomor sendiri, format <Ui>JL-YYYYMMDD-NN</Ui>) —
+          lihat di <Ui>Riwayat Transaksi</Ui> lewat filter <Ui>Jenis: Penjualan</Ui>. Angkanya ikut masuk ke
+          Laporan (Jumlah Penjualan, Penjualan Barang, Total Pemasukan, Uang Diterima) dan ke total belanja
+          pelanggan kalau penjualannya ditautkan ke pelanggan tertentu.
+        </Note>
+        <Note>
+          Membatalkan penjualan (tombol <Ui>Batalkan</Ui> di Riwayat) HANYA bisa dilakukan owner, dan alasan WAJIB
+          diisi. Stok barang (bukan jasa) yang terjual di penjualan itu dikembalikan otomatis — tidak bisa
+          dibatalkan dua kali, dan tidak ada jalur hapus permanen (riwayatnya tetap ada, ditandai Dibatalkan).
         </Note>
 
         <h4 className="text-sm font-bold text-[#26302B] pt-2">Impor dari Excel (banyak alat sekaligus)</h4>

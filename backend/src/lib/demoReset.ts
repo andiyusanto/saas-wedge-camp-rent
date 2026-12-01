@@ -640,10 +640,16 @@ export async function resetDemoData(): Promise<DemoResetResult> {
   );
   const existingSaleItemByName = Object.fromEntries(existingSaleItems.map((s) => [s.name, s.id]));
 
-  const SALE_ITEM_DEFS: { name: string; price: number; stock: number; low_stock_threshold: number | null }[] = [
+  // Jual Cepat + Jasa tanpa stok (brief 1 Des 2026) -- "Jasa Cuci
+  // Tenda" ditambahkan sebagai contoh is_service=true: stok 0/null
+  // (tidak relevan untuk jasa, RPC tidak pernah membacanya untuk baris
+  // ini), supaya pengunjung demo langsung lihat pola Jasa di Katalog +
+  // bisa dicoba lewat tombol "Jual Barang" di Navbar.
+  const SALE_ITEM_DEFS: { name: string; price: number; stock: number; low_stock_threshold: number | null; is_service?: boolean }[] = [
     { name: 'Baterai AA', price: 10000, stock: 40, low_stock_threshold: 10 },
     { name: 'Jas Hujan Plastik', price: 15000, stock: 25, low_stock_threshold: 5 },
     { name: 'Hand Warmer', price: 12000, stock: 30, low_stock_threshold: 5 },
+    { name: 'Jasa Cuci Tenda', price: 25000, stock: 0, low_stock_threshold: null, is_service: true },
   ];
 
   for (const def of SALE_ITEM_DEFS) {
@@ -652,13 +658,19 @@ export async function resetDemoData(): Promise<DemoResetResult> {
       await rest(`sale_items?id=eq.${existingId}`, ownerToken, {
         method: 'PATCH',
         headers: { Prefer: 'return=minimal' },
-        body: JSON.stringify({ price: def.price, stock: def.stock, low_stock_threshold: def.low_stock_threshold, deactivated_at: null }),
+        body: JSON.stringify({
+          price: def.price,
+          stock: def.stock,
+          low_stock_threshold: def.low_stock_threshold,
+          is_service: def.is_service ?? false,
+          deactivated_at: null,
+        }),
       });
     } else {
       await rest('sale_items', ownerToken, {
         method: 'POST',
         headers: { Prefer: 'return=minimal' },
-        body: JSON.stringify({ business_id: businessId, ...def }),
+        body: JSON.stringify({ business_id: businessId, ...def, is_service: def.is_service ?? false }),
       });
     }
   }

@@ -588,10 +588,14 @@ async function main() {
   const existingSaleItems = await rest(`sale_items?select=id,name&business_id=eq.${businessId}`, ownerToken);
   const existingSaleItemByName = Object.fromEntries(existingSaleItems.map((s) => [s.name, s.id]));
 
+  // Jual Cepat + Jasa tanpa stok (brief 1 Des 2026) -- "Jasa Cuci
+  // Tenda" (is_service=true) ditambahkan ke seed, pola PERSIS
+  // demoReset.ts.
   const saleItemDefs = [
     { name: 'Baterai AA', price: 10000, stock: 40, low_stock_threshold: 10 },
     { name: 'Jas Hujan Plastik', price: 15000, stock: 25, low_stock_threshold: 5 },
     { name: 'Hand Warmer', price: 12000, stock: 30, low_stock_threshold: 5 },
+    { name: 'Jasa Cuci Tenda', price: 25000, stock: 0, low_stock_threshold: null, is_service: true },
   ];
 
   for (const def of saleItemDefs) {
@@ -600,13 +604,19 @@ async function main() {
       await rest(`sale_items?id=eq.${existingId}`, ownerToken, {
         method: 'PATCH',
         headers: { Prefer: 'return=minimal' },
-        body: JSON.stringify({ price: def.price, stock: def.stock, low_stock_threshold: def.low_stock_threshold, deactivated_at: null }),
+        body: JSON.stringify({
+          price: def.price,
+          stock: def.stock,
+          low_stock_threshold: def.low_stock_threshold,
+          is_service: def.is_service ?? false,
+          deactivated_at: null,
+        }),
       });
     } else {
       await rest('sale_items', ownerToken, {
         method: 'POST',
         headers: { Prefer: 'return=minimal' },
-        body: JSON.stringify({ business_id: businessId, ...def }),
+        body: JSON.stringify({ business_id: businessId, ...def, is_service: def.is_service ?? false }),
       });
     }
     console.log(`  + Barang Jual ${def.name}`);
