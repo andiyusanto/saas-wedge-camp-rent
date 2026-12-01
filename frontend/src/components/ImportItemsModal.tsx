@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { X, Upload, Download, AlertTriangle, CheckCircle2, XCircle, ChevronDown, ChevronUp, Image, ImageOff, Send } from 'lucide-react';
 import { apiFetch } from '../lib/api';
-import { formatIDR, computeItemRentalPrice } from '../utils/formatters';
+import { formatIDR, computeItemRentalPrice, buildTierAnomalyMessage } from '../utils/formatters';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
 import { isSuspiciouslySmallAmount } from '../utils/money';
 
@@ -455,6 +455,17 @@ export function ImportItemsModal({
                           <p className="text-[#A65C2A] font-semibold mt-1 text-left flex items-start gap-1">
                             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                             <span>{smallValueWarning(row.data)}</span>
+                          </p>
+                        )}
+                        {/* Bagian 2 brief Wasup -- row.data SUDAH nilai
+                            hasil resolve (lihat komentar priceLadder di
+                            atas), input yang tepat untuk fungsi ini
+                            (bukan tierRaw mentah). Non-blocking, cuma
+                            peringatan, tidak pernah mengoreksi sendiri. */}
+                        {row.data && buildTierAnomalyMessage(row.data) && (
+                          <p className="text-[#A65C2A] font-semibold mt-1 text-left flex items-start gap-1">
+                            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                            <span>{buildTierAnomalyMessage(row.data)}</span>
                           </p>
                         )}
                       </button>

@@ -337,6 +337,125 @@ export function tierAfterPackageDays(tiers: ItemDayRates, days: number): number 
   return tiers.extra_day_rate;
 }
 
+// Peringatan tarif tidak wajar di Katalog (brief Wasup 1 Des 2026,
+// Bagian 2) -- tiga pola independen, dipakai dengan NILAI YANG SUDAH
+// DIRESOLVE (fullResolvedTiers, kosong sudah mewarisi tingkat
+// sebelumnya), BUKAN tierRaw mentah -- supaya field kosong tidak
+// dianggap 0 (koreksi koordinator). Urutan yang dibandingkan: day2,
+// day3, day4, day5, extra_day_rate (price_per_day/hari-1 dibandingkan
+// terpisah untuk (b), tidak ikut masuk rentetan (a)/(c)).
+export type TierAnomalyReason = 'increasing' | 'above_day1' | 'zero_gap';
+
+export function detectTierAnomalies(tiers: ItemDayRates): TierAnomalyReason[] {
+  const seq = [tiers.day2_rate, tiers.day3_rate, tiers.day4_rate, tiers.day5_rate, tiers.extra_day_rate];
+  const reasons: TierAnomalyReason[] = [];
+
+  // (a) Tarif menanjak di antara hari SETELAH hari pertama -- SETIAP
+  // pasangan berurutan di `seq` (termasuk day2->day3), kedua nilai > 0,
+  // dan nilai berikutnya > nilai sebelumnya. Wasup: 0/7.500/15.000/
+  // 22.500/30.000 -- day3(7.500)<day4(15.000)<day5(22.500)<extra(30.000)
+  // semuanya naik & positif -> trigger. Tidak trigger pada paket normal
+  // (lanjutan RATA, bukan naik) atau tarif menurun/flat.
+  for (let i = 0; i < seq.length - 1; i++) {
+    if (seq[i] > 0 && seq[i + 1] > 0 && seq[i + 1] > seq[i]) {
+      reasons.push('increasing');
+      break;
+    }
+  }
+
+  // (b) Ada tarif hari lanjutan yang LEBIH MAHAL dari hari pertama --
+  // Gorpcore (day5=375.000 > price_per_day=25.000), Malano (day6=600.000
+  // > price_per_day=250.000). Independen dari (a) -- bisa salah ketik
+  // satu angka saja tanpa pola menanjak di sekitarnya.
+  if (seq.some((v) => v > tiers.price_per_day)) {
+    reasons.push('above_day1');
+  }
+
+  // (c) Tarif Rp0 SETELAH tarif positif mana pun di `seq` -- termasuk di
+  // EKOR (mis. 15.000/10.000/10.000/0/0: zero_gap di day5 & extra).
+  // Nol di AWAL (sebelum nilai positif pertama muncul di `seq`) adalah
+  // pola paket normal (hari-hari gratis termasuk paket) dan TIDAK
+  // trigger -- Borneo (45.000/0/0/45.000/67.500/90.000, h1=45.000 lalu
+  // seq=[0,0,45.000,67.500,90.000]) juga TIDAK trigger lewat (c) karena
+  // dua nol itu mendahului nilai positif pertama di seq (day4=45.000) --
+  // (c) sengaja tidak bisa membedakannya dari paket 3 hari sungguhan;
+  // yang menangkap Borneo adalah (a) (day4<day5<extra, naik & positif).
+  const firstPositiveIndex = seq.findIndex((v) => v > 0);
+  if (firstPositiveIndex !== -1) {
+    for (let i = firstPositiveIndex + 1; i < seq.length; i++) {
+      if (seq[i] === 0) {
+        reasons.push('zero_gap');
+        break;
+      }
+    }
+  }
+
+  return reasons;
+}
+
+// Satu kalimat GABUNGAN per alat (koreksi koordinator -- bukan tiga
+// kotak terpisah yang bisa menumpuk). null kalau tidak ada anomali sama
+// sekali (alat flat, tarif menurun, paket normal N 2-5 dengan lanjutan
+// rata -- semuanya tidak memicu detectTierAnomalies di atas).
+export function buildTierAnomalyMessage(tiers: ItemDayRates): string | null {
+  const reasons = detectTierAnomalies(tiers);
+  if (reasons.length === 0) return null;
+  const parts: string[] = [];
+  if (reasons.includes('increasing')) {
+    const totals = ([2, 3, 4, 5, 6] as const).map((n) => formatIDR(computeItemRentalPrice(tiers, n))).join(', ');
+    parts.push(`tarif tiap hari dijumlahkan -- total sewa 2/3/4/5/6 hari jadi ${totals}`);
+  }
+  if (reasons.includes('above_day1')) {
+    parts.push('ada tarif hari lanjutan yang lebih mahal dari hari pertama');
+  }
+  if (reasons.includes('zero_gap')) {
+    parts.push('ada tarif Rp0 di tengah/ekor tingkat harga -- sewa lebih lama tidak menambah biaya');
+  }
+  return `Tarif alat ini mungkin salah ketik: ${parts.join('; ')}.`;
+}
+
+// Status pendek di bawah tiap kolom Hari ke-2..6 (tambahan brief Wasup,
+// diminta Andi 1 Des 2026) -- murni dari NILAI MENTAH (kosong/null =
+// belum diisi) + nilai HASIL resolve (kosong mewarisi tingkat
+// sebelumnya), bukan dari tierRaw/resolvedTiers yang sudah tercampur.
+// `rawValue===0` ARTINYA diketik eksplisit 0 oleh user (beda dari
+// kosong yang KEBETULAN meresolve ke 0 lewat warisan -- dua kalimat
+// beda, lihat test).
+export type TierColumnKey = 'day2' | 'day3' | 'day4' | 'day5' | 'extra';
+
+const TIER_COLUMN_DAY_NUMBER: Record<TierColumnKey, number> = { day2: 2, day3: 3, day4: 4, day5: 5, extra: 6 };
+const TIER_COLUMN_PREV_LABEL: Record<TierColumnKey, string> = {
+  day2: 'hari ke-1',
+  day3: 'hari ke-2',
+  day4: 'hari ke-3',
+  day5: 'hari ke-4',
+  extra: 'hari ke-5',
+};
+
+export function tierColumnStatusText(
+  key: TierColumnKey,
+  rawValue: number | null,
+  resolvedValue: number,
+  packageDetection: PackageDaysDetection | null,
+): string | null {
+  if (rawValue !== null) {
+    // Diisi eksplisit -- nilai > 0 tidak butuh status apa pun.
+    if (rawValue !== 0) return null;
+    // 0 eksplisit: "Termasuk paket" kalau kolom ini ADA DI DALAM rentang
+    // hari gratis paket yang terdeteksi PASTI (dayNumber <= N) --
+    // selain itu (ambigu, atau di luar rentang paket -- itu konsep
+    // "tarif lewat paket" yang beda, sudah ditangani peringatan "denda
+    // Rp0" terpisah) tetap "Gratis".
+    const dayNumber = TIER_COLUMN_DAY_NUMBER[key];
+    const includedInPackage =
+      packageDetection !== null && packageDetection.certain && dayNumber <= packageDetection.days;
+    return includedInPackage ? 'Termasuk paket' : 'Gratis';
+  }
+  // Kosong -- mewarisi tingkat sebelumnya (resolveTiers di pemanggil).
+  if (resolvedValue === 0) return `Ikut ${TIER_COLUMN_PREV_LABEL[key]}: gratis`;
+  return `Ikut ${TIER_COLUMN_PREV_LABEL[key]}: ${formatIDR(resolvedValue)}`;
+}
+
 // Paket Alat Tahap 1 (brief 15 Nov 2026, migration 064) -- salinan
 // frontend dari backend/src/lib/pricing.ts allocateBundlePrice dkk
 // (satu definisi per runtime, pola sama computeItemRentalPrice di atas

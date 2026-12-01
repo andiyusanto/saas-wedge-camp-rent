@@ -47,7 +47,9 @@ export function MoneyInput({
   className,
   disabled,
   autoFocus,
+  id,
   'aria-label': ariaLabel,
+  'aria-describedby': ariaDescribedBy,
   // Peringatan nilai kecil (brief Bagian A, koreksi koordinator poin 6)
   // -- HANYA muncul setelah user BENAR-BENAR mengetik (blur, bukan
   // render awal dari DB) dan nilainya 1-999 (0 tidak memicu). Default
@@ -64,7 +66,12 @@ export function MoneyInput({
   className?: string;
   disabled?: boolean;
   autoFocus?: boolean;
+  id?: string;
   'aria-label'?: string;
+  // Dipakai menghubungkan input ke status pendek di bawahnya (Bagian 2
+  // brief Wasup, "Ikut hari ke-N: ..."/"Gratis"/"Termasuk paket") --
+  // 360px, status tidak menggeser kolom lain, cukup dibacakan lewat ini.
+  'aria-describedby'?: string;
   warnIfSmall?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -173,6 +180,7 @@ export function MoneyInput({
     <>
       <input
         ref={inputRef}
+        id={id}
         type="text"
         inputMode="numeric"
         value={formatted}
@@ -184,6 +192,7 @@ export function MoneyInput({
         disabled={disabled}
         autoFocus={autoFocus}
         aria-label={ariaLabel}
+        aria-describedby={ariaDescribedBy}
         // text-base (16px) WAJIB -- type="text" di bawah 16px memicu zoom
         // otomatis Safari iOS saat fokus (brief).
         className={className ?? 'w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base focus:outline-none focus:ring-1 focus:ring-[#2B4739]'}

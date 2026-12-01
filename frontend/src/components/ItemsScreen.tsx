@@ -13,6 +13,8 @@ import {
   computePackageTierRates,
   detectPackageDaysFromTiers,
   tierAfterPackageDays,
+  buildTierAnomalyMessage,
+  tierColumnStatusText,
 } from '../utils/formatters';
 import { resizeImageToDataUrl } from '../utils/imageResize';
 import { matchesSearchQuery } from '../utils/search';
@@ -188,6 +190,16 @@ function ItemFormModal({
   // (price_per_day 0 -> saran 50% = 0, tombol jadi tidak berarti apa-apa).
   const canShowIsi50 = packageDetection !== null && packageDetection.certain && packageDetection.days <= 5 && suggestedOverRate > 0;
 
+  // Peringatan tarif tidak wajar (brief Wasup 1 Des 2026, Bagian 2) --
+  // SATU kalimat gabungan dari fullResolvedTiers (nilai SUDAH diresolve,
+  // kosong tidak dianggap 0). Independen dari showZeroDendaWarning di
+  // atas (kondisi beda: itu soal tarif-lewat-paket yang 0, ini soal
+  // pola menanjak/di-atas-hari-1/lubang-nol di tingkat harganya sendiri
+  // -- bisa tampil BERSAMAAN untuk alat yang sama tanpa saling
+  // menumpuk/bertentangan, lihat anomalyMessage ditaruh TERPISAH dan
+  // DI ATAS showZeroDendaWarning di render).
+  const anomalyMessage = buildTierAnomalyMessage(fullResolvedTiers);
+
   async function handleUploadImage(file: File) {
     setUploadingImage(true);
     setError(null);
@@ -362,10 +374,23 @@ function ItemFormModal({
             ) : (
               <>
                 <p className="font-semibold text-[#26302B]">Harga per hari (opsional)</p>
+                {/* Teks diminta Andi 1 Des 2026 (lanjutan brief Wasup) --
+                    menegaskan EKSPLISIT bahwa 0 ARTINYA gratis (bukan
+                    "belum diisi"), beda dari kosong yang mewarisi. */}
                 <p className="text-[11px] text-[#6E6853]">
-                  Kosongkan tingkat manapun supaya ikut tarif tingkat sebelumnya — alat dengan harga tetap cukup isi
-                  "Sewa /Hari" di atas saja, biarkan semua ini kosong.
+                  Kosong = ikut tarif hari sebelumnya. 0 = gratis (tidak menambah biaya sewa dan denda di hari itu).
+                  Alat dengan harga tetap cukup isi "Sewa /Hari" di atas saja, biarkan semua ini kosong.
                 </p>
+                {/* Peringatan tarif tidak wajar (Bagian 2, dari
+                    fullResolvedTiers -- lihat definisi anomalyMessage di
+                    atas). Ditaruh DI ATAS peringatan "denda Rp0" di
+                    bawah -- dua kondisi berbeda, bisa tampil bersamaan
+                    tanpa saling menumpuk/bertentangan. */}
+                {anomalyMessage && (
+                  <p className="text-[11px] text-[#A65C2A] font-semibold bg-[#FAF0EE] border border-[#A65C2A]/40 rounded-lg p-2">
+                    {anomalyMessage}
+                  </p>
+                )}
                 <label className="block text-[11px] text-[#6E6853]">
                   Tarif lewat paket (Rp/hari, opsional) — dipakai kalau pelanggan sewa lebih lama dari paket. Kalau
                   diisi lewat tombol "Paket N hari" di bawah, angka ini JUGA jadi tarif hari setelah paket untuk
@@ -511,27 +536,54 @@ function ItemFormModal({
                       ['day5', 'Hari ke-5'],
                       ['extra', 'Hari ke-6 dst (/hari)'],
                     ] as const
-                  ).map(([key, label]) => (
-                    <div key={key}>
-                      <label className="block font-semibold text-[#26302B] mb-1">{label}</label>
-                      <MoneyInput
-                        value={numberToCanonicalDigits(tierRaw[key])}
-                        onChange={(digits) => setTierRaw((prev) => ({ ...prev, [key]: digits === '' ? null : Number(digits) }))}
-                        placeholder={formatIDR(
-                          key === 'day2'
-                            ? Number(form.price_per_day) || 0
-                            : key === 'day3'
-                              ? resolvedTiers.day2_rate
-                              : key === 'day4'
-                                ? resolvedTiers.day3_rate
-                                : key === 'day5'
-                                  ? resolvedTiers.day4_rate
-                                  : resolvedTiers.day5_rate,
+                  ).map(([key, label]) => {
+                    // Status pendek di bawah kolom (tambahan Andi 1 Des
+                    // 2026) -- resolvedTiers[key sesuai] sudah
+                    // memperhitungkan warisan, tierRaw[key] mentah (null
+                    // = kosong) membedakan "kosong" dari "diisi 0".
+                    const resolvedValue =
+                      key === 'day2'
+                        ? resolvedTiers.day2_rate
+                        : key === 'day3'
+                          ? resolvedTiers.day3_rate
+                          : key === 'day4'
+                            ? resolvedTiers.day4_rate
+                            : key === 'day5'
+                              ? resolvedTiers.day5_rate
+                              : resolvedTiers.extra_day_rate;
+                    const statusText = tierColumnStatusText(key, tierRaw[key], resolvedValue, packageDetection);
+                    const statusId = `tier-status-${key}`;
+                    return (
+                      <div key={key}>
+                        <label className="block font-semibold text-[#26302B] mb-1" htmlFor={`tier-input-${key}`}>
+                          {label}
+                        </label>
+                        <MoneyInput
+                          id={`tier-input-${key}`}
+                          value={numberToCanonicalDigits(tierRaw[key])}
+                          onChange={(digits) => setTierRaw((prev) => ({ ...prev, [key]: digits === '' ? null : Number(digits) }))}
+                          placeholder={formatIDR(
+                            key === 'day2'
+                              ? Number(form.price_per_day) || 0
+                              : key === 'day3'
+                                ? resolvedTiers.day2_rate
+                                : key === 'day4'
+                                  ? resolvedTiers.day3_rate
+                                  : key === 'day5'
+                                    ? resolvedTiers.day4_rate
+                                    : resolvedTiers.day5_rate,
+                          )}
+                          aria-describedby={statusText ? statusId : undefined}
+                          className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base"
+                        />
+                        {statusText && (
+                          <p id={statusId} className="text-[10px] text-[#6E6853] mt-0.5">
+                            {statusText}
+                          </p>
                         )}
-                        className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base"
-                      />
-                    </div>
-                  ))}
+                      </div>
+                    );
+                  })}
                 </div>
                 <p className="text-[11px] text-[#6E6853]">
                   Contoh: sewa 3 hari = <strong className="text-[#2B4739]">{formatIDR(previewTotal)}</strong>
@@ -626,6 +678,9 @@ function ItemCard({ item, emailByUserId, onEdit, onDeactivate, onReactivate, onP
 }) {
   const editorEmail = item.updated_by ? emailByUserId[item.updated_by] : null;
   const creatorEmail = item.created_by ? emailByUserId[item.created_by] : null;
+  // Penanda kecil (Bagian 2) -- dari tarif TERSIMPAN apa adanya (sudah
+  // konkret, tidak ada "kosong" di level DB), bukan dari form terbuka.
+  const tierAnomalyMessage = buildTierAnomalyMessage(item);
   return (
     <div className="bg-[#FBFAF4] rounded-2xl p-4 border border-[#DBD5C1] shadow-xs flex flex-col justify-between space-y-3 hover:border-[#2B4739]/60 transition">
       <div>
@@ -647,6 +702,14 @@ function ItemCard({ item, emailByUserId, onEdit, onDeactivate, onReactivate, onP
                 </span>
               )}
               {item.category && <span className="text-[10px] text-[#6E6853] font-medium truncate">{item.category}</span>}
+              {tierAnomalyMessage && (
+                <span
+                  title={tierAnomalyMessage}
+                  className="px-1.5 py-0.5 rounded bg-[#FAF0EE] text-[#A65C2A] text-[10px] font-bold border border-[#A65C2A]/40"
+                >
+                  ⚠ Tarif
+                </span>
+              )}
             </div>
             <h3 className="font-bold text-sm text-[#26302B] mt-1 line-clamp-1">{item.name}</h3>
             {(item.variant || item.size || item.color) && (
@@ -785,6 +848,14 @@ export function ItemsScreen({
     return matchesCategory && matchesSearch;
   });
 
+  // Ringkasan jumlah alat dengan tarif tidak wajar (Bagian 2 brief
+  // Wasup) -- dari SEMUA alat aktif (bukan cuma `filtered`), supaya
+  // ringkasannya tidak berubah-ubah ikut pencarian/filter kategori.
+  const tierAnomalyCount = useMemo(
+    () => items.filter((item) => buildTierAnomalyMessage(item) !== null).length,
+    [items],
+  );
+
 
   return (
     <div className="space-y-6">
@@ -871,6 +942,12 @@ export function ItemsScreen({
           </>
         )}
       </div>
+
+      {catalogTab === 'alat' && tierAnomalyCount > 0 && (
+        <p className="text-xs font-semibold text-[#A65C2A] bg-[#FAF0EE] border border-[#A65C2A]/40 rounded-lg px-3 py-2">
+          ⚠ {tierAnomalyCount} alat tarifnya mungkin salah ketik — buka tiap alat (penanda "⚠ Tarif" di kartu) untuk rinciannya.
+        </p>
+      )}
 
       {catalogTab === 'paket' ? (
         <BundlesScreen businessId={businessId} writable={writable} session={session} />
