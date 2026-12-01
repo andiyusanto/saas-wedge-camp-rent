@@ -1985,8 +1985,16 @@ export function NewBookingModal({
                   return (
                     <div key={saleItem.id} className="flex items-center justify-between p-2 rounded-lg bg-white border border-[#DBD5C1]">
                       <div className="flex-1 min-w-0 pr-2">
-                        <p className="font-semibold text-[#26302B] text-xs truncate">{saleItem.name}</p>
-                        <p className="text-[11px] text-[#6E6853]">{formatIDR(saleItem.price)} · Stok: {saleItem.stock}</p>
+                        <p className="font-semibold text-[#26302B] text-xs truncate">
+                          {saleItem.name}
+                          {saleItem.is_service && (
+                            <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#2B4739]/10 text-[#2B4739]">Jasa</span>
+                          )}
+                        </p>
+                        <p className="text-[11px] text-[#6E6853]">
+                          {formatIDR(saleItem.price)}
+                          {!saleItem.is_service && ` · Stok: ${saleItem.stock}`}
+                        </p>
                       </div>
                       <div className="flex items-center gap-1 bg-[#F1EEE2] rounded-lg p-1 border border-[#DBD5C1] shrink-0">
                         <button
@@ -1999,8 +2007,13 @@ export function NewBookingModal({
                         <span className="w-6 text-center font-bold text-[#26302B] text-xs">{qty}</span>
                         <button
                           type="button"
-                          onClick={() => setSaleQuantities((prev) => ({ ...prev, [saleItem.id]: Math.min(saleItem.stock, qty + 1) }))}
-                          disabled={qty >= saleItem.stock}
+                          onClick={() =>
+                            setSaleQuantities((prev) => ({
+                              ...prev,
+                              [saleItem.id]: saleItem.is_service ? qty + 1 : Math.min(saleItem.stock, qty + 1),
+                            }))
+                          }
+                          disabled={!saleItem.is_service && qty >= saleItem.stock}
                           className="w-6 h-6 rounded bg-white font-bold hover:bg-[#DBD5C1] text-[#26302B] transition disabled:opacity-30"
                         >
                           +

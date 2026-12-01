@@ -273,6 +273,7 @@ export function UbahAlatModal({
   // Maks stepper = stok SEKARANG + jumlah yang SUDAH tertahan di booking
   // ini (menambah balik ke jumlah semula tidak butuh stok tambahan).
   function maxQtyForSaleItem(saleItem: SaleItem): number {
+    if (saleItem.is_service) return Infinity;
     return saleItem.stock + (existingSaleByItemId.get(saleItem.id)?.quantity ?? 0);
   }
 
@@ -569,11 +570,17 @@ export function UbahAlatModal({
                         <div className="flex-1 min-w-0 pr-2">
                           <p className="font-semibold text-[#26302B] text-xs truncate">
                             {saleItem.name}
+                            {saleItem.is_service && (
+                              <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#2B4739]/10 text-[#2B4739]">Jasa</span>
+                            )}
                             {saleItem.deactivated_at && (
                               <span className="ml-1.5 text-[9px] font-semibold text-[#A8412E] uppercase">Nonaktif</span>
                             )}
                           </p>
-                          <p className="text-[11px] text-[#6E6853]">{formatIDR(saleItem.price)} · Stok: {saleItem.stock}</p>
+                          <p className="text-[11px] text-[#6E6853]">
+                            {formatIDR(saleItem.price)}
+                            {!saleItem.is_service && ` · Stok: ${saleItem.stock}`}
+                          </p>
                         </div>
                         <div className="flex items-center gap-1 bg-[#F1EEE2] rounded-lg p-1 border border-[#DBD5C1] shrink-0">
                           <button
