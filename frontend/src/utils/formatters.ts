@@ -540,6 +540,39 @@ export function derivePriceLabel(tiers: ItemDayRates, minRentalDays: number | nu
   return { kind: 'package', days: n, totalForDays, extraRate };
 }
 
+// Bug Bagian 5 brief Wasup (1 Des 2026) -- form "Harga paket sendiri"
+// (BundlesScreen.tsx) menulis placeholder "kosong = warisi" tapi SEMUA
+// titik yang membaca tarifnya (NewBookingModal.tsx, bundleBookingRequest.ts,
+// routes/etalase.ts) memperlakukan kosong (null) sebagai Rp0 lewat
+// `?? 0` polos per kolom -- salah, karena resolveTiers() ItemsScreen
+// (alat satuan) SUDAH mewarisi tingkat sebelumnya sejak lama, tapi
+// paket "sendiri" tidak pernah punya resolver yang sama. SATU fungsi
+// murni di sini (+ salinan backend/src/lib/pricing.ts, paritas
+// diverifikasi test) dipakai di SEMUA titik itu -- pola PERSIS
+// resolveTier()/resolveTiers() di ItemsScreen.tsx: kosong (null)
+// mewarisi tingkat sebelumnya yang SUDAH diresolve, 0 eksplisit TETAP
+// 0 (tidak ikut `??` karena bukan null/undefined). Terdampak live:
+// 6 paket aktif (Bumi 5, Pendaki Santri 1) semua h2..h6 null -- kode
+// ini TIDAK mengubah data tersimpan sama sekali, cuma cara membacanya.
+export type BundleOwnTiersInput = {
+  price_per_day: number | null;
+  day2_rate: number | null;
+  day3_rate: number | null;
+  day4_rate: number | null;
+  day5_rate: number | null;
+  extra_day_rate: number | null;
+};
+
+export function resolveBundleOwnTiers(bundle: BundleOwnTiersInput): ItemDayRates {
+  const day1 = bundle.price_per_day ?? 0;
+  const day2 = bundle.day2_rate ?? day1;
+  const day3 = bundle.day3_rate ?? day2;
+  const day4 = bundle.day4_rate ?? day3;
+  const day5 = bundle.day5_rate ?? day4;
+  const extra = bundle.extra_day_rate ?? day5;
+  return { price_per_day: day1, day2_rate: day2, day3_rate: day3, day4_rate: day4, day5_rate: day5, extra_day_rate: extra };
+}
+
 // Paket Alat Tahap 1 (brief 15 Nov 2026, migration 064) -- salinan
 // frontend dari backend/src/lib/pricing.ts allocateBundlePrice dkk
 // (satu definisi per runtime, pola sama computeItemRentalPrice di atas

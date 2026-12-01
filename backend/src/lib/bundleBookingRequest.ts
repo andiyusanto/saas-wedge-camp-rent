@@ -5,7 +5,7 @@
 // paket jadi baris per komponen SERVER-SIDE dari resep get_public_page.bundles
 // -- client anon tidak pernah dipercaya soal komposisi paket sama sekali.
 import crypto from 'node:crypto';
-import { computeItemRentalPrice, combinedComponentRates, applyBundleDiscount, allocateBundlePrice } from './pricing.js';
+import { computeItemRentalPrice, combinedComponentRates, applyBundleDiscount, allocateBundlePrice, resolveBundleOwnTiers } from './pricing.js';
 import type { ItemDayRates, BundleComponent } from './pricing.js';
 
 export const MAX_ITEMS_PER_REQUEST = 20;
@@ -130,14 +130,7 @@ export function explodeBundleRow(
 
   const effectiveRates: ItemDayRates =
     bundle.pricing_mode === 'sendiri'
-      ? {
-          price_per_day: bundle.price_per_day ?? 0,
-          day2_rate: bundle.day2_rate ?? 0,
-          day3_rate: bundle.day3_rate ?? 0,
-          day4_rate: bundle.day4_rate ?? 0,
-          day5_rate: bundle.day5_rate ?? 0,
-          extra_day_rate: bundle.extra_day_rate ?? 0,
-        }
+      ? resolveBundleOwnTiers(bundle)
       : applyBundleDiscount(combinedComponentRates(components), bundle.discount_type, bundle.discount_value);
 
   const totalPerInstance = computeItemRentalPrice(effectiveRates, days);

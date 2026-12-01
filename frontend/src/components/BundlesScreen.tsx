@@ -5,7 +5,8 @@ import { ModalBackdrop, ModalPanel } from './ModalShell';
 import { useItems } from '../hooks/useItems';
 import { useBundles } from '../hooks/useBundles';
 import type { Bundle, BundleComponentInput, BundleInput } from '../hooks/useBundles';
-import { formatIDR } from '../utils/formatters';
+import { formatIDR, resolveBundleOwnTiers, tierColumnStatusText } from '../utils/formatters';
+import type { TierColumnKey } from '../utils/formatters';
 import { resizeImageToDataUrl } from '../utils/imageResize';
 import { apiFetch } from '../lib/api';
 import { matchesSearchQuery } from '../utils/search';
@@ -305,26 +306,63 @@ function BundleFormModal({
               </span>
             </label>
             {form.pricing_mode === 'sendiri' && (
-              <div className="pl-6 grid grid-cols-2 gap-2">
-                {([
-                  ['price_per_day', 'Hari 1'],
-                  ['day2_rate', 'Hari 2'],
-                  ['day3_rate', 'Hari 3'],
-                  ['day4_rate', 'Hari 4'],
-                  ['day5_rate', 'Hari 5'],
-                  ['extra_day_rate', 'Hari 6+'],
-                ] as const).map(([key, label]) => (
-                  <div key={key}>
-                    <label className="block text-[10px] text-[#6E6853] font-semibold">{label}</label>
-                    <MoneyInput
-                      value={numberToCanonicalDigits(form[key])}
-                      onChange={(digits) => setForm((p) => ({ ...p, [key]: digits === '' ? null : Number(digits) }))}
-                      placeholder={key === 'price_per_day' ? 'wajib' : 'kosong = warisi'}
-                      className="w-full px-2 py-1.5 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base"
-                    />
-                  </div>
-                ))}
-              </div>
+              <>
+                {/* Teks disamakan dengan ItemsScreen.tsx (Bagian 2/5 brief
+                    Wasup) -- dulu placeholder tiap kolom bilang "kosong =
+                    warisi" tapi SELURUH titik baca (NewBookingModal.tsx,
+                    bundleBookingRequest.ts, routes/etalase.ts) memperlakukan
+                    kosong sebagai Rp0 (bug nyata, 6 paket live terdampak) --
+                    sudah diperbaiki lewat resolveBundleOwnTiers(), teks ini
+                    sekarang BENAR mencerminkan kode. */}
+                <p className="pl-6 text-[10px] text-[#6E6853]">
+                  Kosong = ikut tarif hari sebelumnya. 0 = gratis (tidak menambah biaya sewa di hari itu).
+                </p>
+                <div className="pl-6 grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      ['price_per_day', 'Hari 1', null, null],
+                      ['day2_rate', 'Hari 2', 'day2', 'day2_rate'],
+                      ['day3_rate', 'Hari 3', 'day3', 'day3_rate'],
+                      ['day4_rate', 'Hari 4', 'day4', 'day4_rate'],
+                      ['day5_rate', 'Hari 5', 'day5', 'day5_rate'],
+                      ['extra_day_rate', 'Hari 6+', 'extra', 'extra_day_rate'],
+                    ] as const
+                  ).map(([key, label, statusKey, resolvedKey]) => {
+                    // Status pendek (Bagian 2/5) -- packageDetection
+                    // SENGAJA null (paket "sendiri" tidak melalui deteksi
+                    // pola paket alat satuan sama sekali di jalur manapun)
+                    // -- 0 eksplisit selalu "Gratis", tidak pernah
+                    // "Termasuk paket" di sini (dikonfirmasi koordinator).
+                    const resolved = resolveBundleOwnTiers(form);
+                    const resolvedValue = resolvedKey ? resolved[resolvedKey] : null;
+                    const statusText =
+                      statusKey && resolvedValue !== null
+                        ? tierColumnStatusText(statusKey as TierColumnKey, form[key], resolvedValue, null)
+                        : null;
+                    const statusId = `bundle-tier-status-${key}`;
+                    return (
+                      <div key={key}>
+                        <label className="block text-[10px] text-[#6E6853] font-semibold" htmlFor={`bundle-tier-input-${key}`}>
+                          {label}
+                        </label>
+                        <MoneyInput
+                          id={`bundle-tier-input-${key}`}
+                          value={numberToCanonicalDigits(form[key])}
+                          onChange={(digits) => setForm((p) => ({ ...p, [key]: digits === '' ? null : Number(digits) }))}
+                          placeholder={key === 'price_per_day' ? 'wajib' : 'kosong = ikut sebelumnya'}
+                          aria-describedby={statusText ? statusId : undefined}
+                          className="w-full px-2 py-1.5 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base"
+                        />
+                        {statusText && (
+                          <p id={statusId} className="text-[10px] text-[#6E6853] mt-0.5">
+                            {statusText}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
             )}
           </div>
         </div>

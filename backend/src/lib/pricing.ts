@@ -301,3 +301,25 @@ export function derivePriceLabel(tiers: ItemDayRates, minRentalDays: number | nu
   const extraRate = allEqual && firstAfter > 0 ? firstAfter : null;
   return { kind: 'package', days: n, totalForDays, extraRate };
 }
+
+// Bug Bagian 5 brief Wasup (1 Des 2026) -- salinan 1:1 dari
+// frontend/src/utils/formatters.ts (paritas diverifikasi
+// bundleOwnTiersParity.test.ts). Lihat komentar lengkap di sana.
+export type BundleOwnTiersInput = {
+  price_per_day: number | null;
+  day2_rate: number | null;
+  day3_rate: number | null;
+  day4_rate: number | null;
+  day5_rate: number | null;
+  extra_day_rate: number | null;
+};
+
+export function resolveBundleOwnTiers(bundle: BundleOwnTiersInput): ItemDayRates {
+  const day1 = bundle.price_per_day ?? 0;
+  const day2 = bundle.day2_rate ?? day1;
+  const day3 = bundle.day3_rate ?? day2;
+  const day4 = bundle.day4_rate ?? day3;
+  const day5 = bundle.day5_rate ?? day4;
+  const extra = bundle.extra_day_rate ?? day5;
+  return { price_per_day: day1, day2_rate: day2, day3_rate: day3, day4_rate: day4, day5_rate: day5, extra_day_rate: extra };
+}

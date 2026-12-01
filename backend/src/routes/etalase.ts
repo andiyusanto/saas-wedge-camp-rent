@@ -13,7 +13,7 @@ function pad2(n: number): string {
 import { buildWhatsAppUrl } from '../lib/whatsapp.js';
 import { getShareCard, shareCardHash, type ShareCardInput } from '../lib/shareCard.js';
 import { TOKO_PUBLIC_HOST, resolveTokoPageUrl, resolveStatusPageUrl } from '../lib/publicUrls.js';
-import { computeItemRentalPrice, combinedComponentRates, applyBundleDiscount, derivePriceLabel } from '../lib/pricing.js';
+import { computeItemRentalPrice, combinedComponentRates, applyBundleDiscount, derivePriceLabel, resolveBundleOwnTiers } from '../lib/pricing.js';
 import type { ItemDayRates, BundleComponent } from '../lib/pricing.js';
 import { resolveBankAccountsForDisplay } from '../lib/paymentSnapshot.js';
 import { buildSocialLinks, type SocialLink } from '../lib/socialLinks.js';
@@ -1190,14 +1190,7 @@ export function renderPage(
           const combined = combinedComponentRates(components);
           const effectiveRates: ItemDayRates =
             bundle.pricing_mode === 'sendiri'
-              ? {
-                  price_per_day: bundle.price_per_day ?? 0,
-                  day2_rate: bundle.day2_rate ?? 0,
-                  day3_rate: bundle.day3_rate ?? 0,
-                  day4_rate: bundle.day4_rate ?? 0,
-                  day5_rate: bundle.day5_rate ?? 0,
-                  extra_day_rate: bundle.extra_day_rate ?? 0,
-                }
+              ? resolveBundleOwnTiers(bundle)
               : applyBundleDiscount(combined, bundle.discount_type, bundle.discount_value);
           // Label harga (brief Wasup 1 Des 2026, Bagian 1) -- dihitung
           // dari effectiveRates (tarif yang SUNGGUHAN dikenakan ke

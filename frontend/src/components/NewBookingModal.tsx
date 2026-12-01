@@ -32,6 +32,7 @@ import {
   combinedComponentRates,
   applyBundleDiscount,
   allocateBundlePrice,
+  resolveBundleOwnTiers,
   formatRentalDuration,
   endDateForDays,
   deriveAutoEndDate,
@@ -89,14 +90,7 @@ function explodeBundleToComponents(
 
   const effectiveRates =
     bundle.pricing_mode === 'sendiri'
-      ? {
-          price_per_day: bundle.price_per_day ?? 0,
-          day2_rate: bundle.day2_rate ?? 0,
-          day3_rate: bundle.day3_rate ?? 0,
-          day4_rate: bundle.day4_rate ?? 0,
-          day5_rate: bundle.day5_rate ?? 0,
-          extra_day_rate: bundle.extra_day_rate ?? 0,
-        }
+      ? resolveBundleOwnTiers(bundle)
       : applyBundleDiscount(combinedComponentRates(components), bundle.discount_type, bundle.discount_value);
 
   const totalPerInstance = computeItemRentalPrice(effectiveRates, days);
