@@ -16,6 +16,7 @@ import { deriveSchemeOption, labelForOption, type RentalSchemeSettings } from '.
 import { MoneyInput } from './MoneyInput';
 import { numberToCanonicalDigits } from '../utils/money';
 import { buildDueAtExampleSentence } from '../utils/lateFeeExample';
+import { validateIntegerSetting } from '../utils/businessSettingsValidation';
 
 export function BusinessInfoSection({
   session,
@@ -79,6 +80,10 @@ export function BusinessInfoSection({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  // Audit pesan Kelola Usaha (brief Gelombang 2 lanjutan, 1 Des 2026) --
+  // pesan PER FIELD (tampil dekat field), terpisah dari `error` umum di
+  // atas (yang tetap dipakai untuk kasus lain seperti nama usaha kosong).
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   // Review -c1: begitu vendor GANTI pengaturan ini, wajib ditegaskan
   // bahwa transaksi LAMA tidak ikut berubah (snapshot per-transaksi,
   // migration 049) — supaya tidak ada yang mengira mengubah setting ini
@@ -137,8 +142,28 @@ export function BusinessInfoSection({
       setError('Nama usaha wajib diisi.');
       return;
     }
-    const minDays = minRentalDays.trim() ? Math.max(1, Number(minRentalDays)) : null;
-    const maxDays = maxRentalDays.trim() ? Math.max(1, Number(maxRentalDays)) : null;
+    // Audit pesan Gelombang 2 lanjutan -- toleransi telat/Ubah Jadwal
+    // H-N/Minimal&Maksimal hari sewa SEBELUMNYA silently clamp nilai di
+    // luar rentang (Math.max) tanpa pesan apa pun. Sekarang nilai TERISI
+    // di luar rentang DITOLAK dengan pesan jelas; field KOSONG tetap
+    // default/tanpa batas seperti sebelumnya (tidak berubah).
+    const nextFieldErrors: Record<string, string> = {};
+    const toleranceResult = validateIntegerSetting(toleranceHours, 'Toleransi telat', 0);
+    if (toleranceResult.error) nextFieldErrors.toleranceHours = toleranceResult.error;
+    const rescheduleResult = validateIntegerSetting(rescheduleDeadlineDays, 'Ubah Jadwal H-N', 0);
+    if (rescheduleResult.error) nextFieldErrors.rescheduleDeadlineDays = rescheduleResult.error;
+    const minDaysResult = validateIntegerSetting(minRentalDays, 'Minimal hari sewa', 1);
+    if (minDaysResult.error) nextFieldErrors.minRentalDays = minDaysResult.error;
+    const maxDaysResult = validateIntegerSetting(maxRentalDays, 'Maksimal hari sewa', 1);
+    if (maxDaysResult.error) nextFieldErrors.maxRentalDays = maxDaysResult.error;
+    setFieldErrors(nextFieldErrors);
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setError('Ada isian yang belum valid — periksa pesan di bawah tiap kolom.');
+      return;
+    }
+
+    const minDays = minDaysResult.value;
+    const maxDays = maxDaysResult.value;
     if (minDays != null && maxDays != null && minDays > maxDays) {
       setError('Minimal hari sewa tidak boleh lebih besar dari maksimal.');
       return;
@@ -162,14 +187,14 @@ export function BusinessInfoSection({
       address: address.trim() || null,
       regency_id: regencyId || null,
       district_id: (regencyId && districtId) || null,
-      late_tolerance_hours: Math.max(0, Number(toleranceHours) || 0),
+      late_tolerance_hours: toleranceResult.value ?? 0,
       logo_url: logoUrl.trim() || null,
       rental_day_mode: rentalDayMode,
       duration_label_style: durationLabelStyle,
       timezone,
       min_rental_days: minDays,
       max_rental_days: maxDays,
-      reschedule_deadline_days: rescheduleDeadlineDays.trim() ? Math.max(0, Number(rescheduleDeadlineDays)) : null,
+      reschedule_deadline_days: rescheduleResult.value,
       return_deadline_time: returnDeadlineTime || null,
       // "00:00" SELALU dianggap hari berikutnya (lihat handler input time
       // di bawah, yang mengunci toggle ini begitu jam = 00:00) -- dikirim
@@ -328,10 +353,16 @@ export function BusinessInfoSection({
               min={0}
               step={1}
               value={toleranceHours}
-              onChange={(e) => setToleranceHours(e.target.value)}
-              className="w-full max-w-[12rem] px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+              onChange={(e) => {
+                setToleranceHours(e.target.value);
+                if (fieldErrors.toleranceHours) setFieldErrors((prev) => ({ ...prev, toleranceHours: '' }));
+              }}
+              className={`w-full max-w-[12rem] px-3 py-2 rounded-lg bg-white border text-[#26302B] font-bold focus:outline-none focus:ring-1 focus:ring-[#2B4739] ${
+                fieldErrors.toleranceHours ? 'border-[#A8412E]' : 'border-[#DBD5C1]'
+              }`}
             />
           </label>
+          {fieldErrors.toleranceHours && <p className="text-[11px] text-[#A8412E] font-semibold">{fieldErrors.toleranceHours}</p>}
           <p className="text-[11px] text-[#6E6853]">
             Isi 2 → pelanggan yang kembali kurang dari 2 jam dari jadwal TIDAK dianggap terlambat. Berapa jam setelah
             janji kembali sebelum transaksi dianggap terlambat dan mulai kena denda.
@@ -468,10 +499,16 @@ export function BusinessInfoSection({
                 type="number"
                 min={1}
                 value={minRentalDays}
-                onChange={(e) => setMinRentalDays(e.target.value)}
+                onChange={(e) => {
+                  setMinRentalDays(e.target.value);
+                  if (fieldErrors.minRentalDays) setFieldErrors((prev) => ({ ...prev, minRentalDays: '' }));
+                }}
                 placeholder="Tanpa batas"
-                className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+                className={`w-full px-3 py-2 rounded-lg bg-white border text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739] ${
+                  fieldErrors.minRentalDays ? 'border-[#A8412E]' : 'border-[#DBD5C1]'
+                }`}
               />
+              {fieldErrors.minRentalDays && <span className="text-[11px] text-[#A8412E] font-semibold">{fieldErrors.minRentalDays}</span>}
             </label>
             <label className="flex-1 min-w-0 flex flex-col gap-1 text-sm text-[#6E6853]">
               <span>Maksimal hari</span>
@@ -479,10 +516,16 @@ export function BusinessInfoSection({
                 type="number"
                 min={1}
                 value={maxRentalDays}
-                onChange={(e) => setMaxRentalDays(e.target.value)}
+                onChange={(e) => {
+                  setMaxRentalDays(e.target.value);
+                  if (fieldErrors.maxRentalDays) setFieldErrors((prev) => ({ ...prev, maxRentalDays: '' }));
+                }}
                 placeholder="Tanpa batas"
-                className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+                className={`w-full px-3 py-2 rounded-lg bg-white border text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739] ${
+                  fieldErrors.maxRentalDays ? 'border-[#A8412E]' : 'border-[#DBD5C1]'
+                }`}
               />
+              {fieldErrors.maxRentalDays && <span className="text-[11px] text-[#A8412E] font-semibold">{fieldErrors.maxRentalDays}</span>}
             </label>
           </div>
           <p className="text-[11px] text-[#6E6853]">
@@ -506,11 +549,19 @@ export function BusinessInfoSection({
               type="number"
               min={0}
               value={rescheduleDeadlineDays}
-              onChange={(e) => setRescheduleDeadlineDays(e.target.value)}
+              onChange={(e) => {
+                setRescheduleDeadlineDays(e.target.value);
+                if (fieldErrors.rescheduleDeadlineDays) setFieldErrors((prev) => ({ ...prev, rescheduleDeadlineDays: '' }));
+              }}
               placeholder="Kapan saja (tanpa batas)"
-              className="px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+              className={`px-3 py-2 rounded-lg bg-white border text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739] ${
+                fieldErrors.rescheduleDeadlineDays ? 'border-[#A8412E]' : 'border-[#DBD5C1]'
+              }`}
             />
           </label>
+          {fieldErrors.rescheduleDeadlineDays && (
+            <p className="text-[11px] text-[#A8412E] font-semibold">{fieldErrors.rescheduleDeadlineDays}</p>
+          )}
           <p className="text-[11px] text-[#6E6853]">
             Isi 3 → kalau pelanggan minta ganti tanggal kurang dari 3 hari sebelum Mulai Sewa, kamu akan diberi
             peringatan (tetap bisa diubah). Kosongkan kalau tidak perlu. Cuma PERINGATAN, bukan penolakan — owner
