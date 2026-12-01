@@ -41,6 +41,15 @@ test('hanya min (tanpa max): isi mulai+min kalau kosong/tidak valid, dipertahank
   assert.equal(r2.endDate, '2026-12-10');
 });
 
+// Koreksi koordinator 1 Des 2026 (review Bagian 4) -- "hanya min" harus
+// mengecek validitas terhadap mulai+min, BUKAN cuma batas dasar mode
+// (hari sama untuk per_hari_kalender). min=3, currentEnd=mulai+1 hari
+// (tidak cukup 3 hari) -> harus diisi ulang ke mulai+3, bukan dipertahankan.
+test('hanya min=3: currentEnd yang kurang dari min diisi ulang (BUKAN dipertahankan)', () => {
+  const result = deriveAutoEndDate('2026-12-07', '2026-12-08', 3, null, 'per_hari_kalender');
+  assert.equal(result.endDate, '2026-12-09');
+});
+
 test('tanpa min/max: perilaku dasar mode (per_hari_kalender = hari sama, per_malam = besok)', () => {
   const kalender = deriveAutoEndDate('2026-12-07', '', null, null, 'per_hari_kalender');
   assert.equal(kalender.endDate, '2026-12-07');

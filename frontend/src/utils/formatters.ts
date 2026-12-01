@@ -100,9 +100,18 @@ export function endDateForDays(startDate: string, days: number, mode: RentalDayM
 // (b) min DAN max -- BARU: isi ke mulai+MIN (bukan lagi max), KECUALI
 // currentEndDate sudah terisi dan masih valid di rentang [min, max],
 // yang dipertahankan apa adanya. (c) hanya min / tidak ada keduanya --
-// TIDAK berubah dari versi 23 Nov: pertahankan currentEndDate kalau
-// masih >= batas dasar (min kalau ada, atau besok/hari-sama tergantung
-// mode), isi ulang ke batas itu kalau tidak valid/kosong.
+// pertahankan currentEndDate kalau masih valid, isi ulang ke batas itu
+// kalau tidak valid/kosong -- TAPI "valid" di sini SEKARANG konsisten
+// memakai minEnd yang SUDAH memperhitungkan min_rental_days (endDateForDays
+// kalau min ada), BUKAN cuma batas dasar mode (besok/hari-sama) seperti
+// versi 23 Nov. Versi lama membandingkan currentEndDate terhadap batas
+// dasar mode SAJA (mengabaikan min untuk pengecekan validitas, min cuma
+// dipakai untuk nilai pengisi ulang) -- celah nyata: tanggal kembali yang
+// sudah diisi bisa "dipertahankan" walau sebenarnya kurang dari
+// min_rental_days dari Mulai Sewa (akan ditolak server). Ditemukan+
+// dikoreksi koordinator 1 Des 2026 saat review Bagian 4 -- lihat kasus
+// min=3 di test (mulai 7 Des, currentEnd 8 Des -> sekarang diisi ulang ke
+// 9 Des, bukan dipertahankan di 8 Des).
 //
 // startDate kosong (date input yang dikosongkan pengguna) mengembalikan
 // endDate kosong TANPA memanggil endDateForDays() sama sekali -- hitungan

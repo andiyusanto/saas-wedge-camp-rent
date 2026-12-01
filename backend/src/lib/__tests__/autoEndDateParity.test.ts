@@ -14,15 +14,26 @@
 // test ini, supaya perubahan template di etalase.ts yang lupa ikut
 // mengubah fungsi ini akan membuat test GAGAL (ekstraksi meleset atau
 // hasilnya beda), bukan diam-diam lolos.
-import 'dotenv/config';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderPage } from '../../routes/etalase.js';
 import type { PublicPageData } from '../../routes/etalase.js';
 import { deriveAutoEndDate } from '../../../../frontend/src/utils/formatters.js';
 import type { RentalDayMode } from '../../../../frontend/src/utils/formatters.js';
 
-process.env.PUBLIC_BASE_URL = 'https://example.test';
+// Dummy SEBELUM import dinamis -- import statis ('../../routes/etalase.js')
+// dieavaluasi lebih dulu dari statement APA PUN di file ini (hoisting ESM),
+// jadi set env di sini TIDAK PERNAH keburu sebelum routes/etalase.ts
+// (lewat lib/supabaseClient.ts) mengevaluasi `if (!url || !key) throw`.
+// Dengan import DINAMIS, baris ini sungguh jalan lebih dulu -- test ini
+// HARUS lulus tanpa .env sama sekali (dibuktikan dengan menjalankannya
+// dari folder tanpa .env, lihat laporan). Tidak ada panggilan jaringan
+// sungguhan di jalur renderPage() -- createAnonClient() cuma membuat
+// instance klien, tidak connect.
+process.env.SUPABASE_URL ??= 'https://example-dummy.supabase.co';
+process.env.SUPABASE_PUBLISHABLE_KEY ??= 'dummy-publishable-key';
+process.env.PUBLIC_BASE_URL ??= 'https://example.test';
+
+const { renderPage } = await import('../../routes/etalase.js');
 
 const fixturePage: PublicPageData = {
   business_name: 'Toko Uji Coba',
@@ -137,6 +148,10 @@ const cases: Case[] = [
   // Hanya min -- perilaku LAMA: isi mulai+min kalau currentEnd kosong/tidak valid.
   { label: 'hanya min=2, kosong', start: '2026-12-07', currentEnd: '', min: 2, max: null, mode: 'per_hari_kalender', wantEndDate: '2026-12-08' },
   { label: 'hanya min=2, sudah valid', start: '2026-12-07', currentEnd: '2026-12-10', min: 2, max: null, mode: 'per_hari_kalender', wantEndDate: '2026-12-10' },
+  // Koreksi koordinator 1 Des 2026: "hanya min" harus mengecek validitas
+  // terhadap mulai+min, BUKAN cuma batas dasar mode -- currentEnd=mulai+1
+  // (kurang dari 3 hari) wajib diisi ulang ke mulai+3, bukan dipertahankan.
+  { label: 'hanya min=3, currentEnd kurang dari min', start: '2026-12-07', currentEnd: '2026-12-08', min: 3, max: null, mode: 'per_hari_kalender', wantEndDate: '2026-12-09' },
   // Tidak ada keduanya -- perilaku dasar mode.
   { label: 'tanpa min/max, per_hari_kalender, kosong', start: '2026-12-07', currentEnd: '', min: null, max: null, mode: 'per_hari_kalender', wantEndDate: '2026-12-07' },
   { label: 'tanpa min/max, per_malam, kosong', start: '2026-12-07', currentEnd: '', min: null, max: null, mode: 'per_malam', wantEndDate: '2026-12-08' },
