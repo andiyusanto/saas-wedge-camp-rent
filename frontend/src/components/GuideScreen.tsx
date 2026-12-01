@@ -333,6 +333,13 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           ]}
         />
         <Note>
+          Di dialog <Ui>Tandai Barang Diambil</Ui>, ada juga tombol opsional untuk memotret/memilih foto penyewa —
+          cukup foto wajah/setengah badan untuk bukti siapa yang bawa barang kalau ada sengketa jaminan nanti.{' '}
+          <strong>Jangan foto KTP/dokumen identitas apa pun</strong> — Sewalog sengaja tidak pernah menyimpan itu.
+          Kalau unggahnya gagal (mis. koneksi lambat), transaksi tetap bisa dilanjutkan tanpa foto — tidak
+          menghalangi proses Ambil. Foto yang sudah ada sebelumnya tidak hilang kalau tidak dipilih foto baru.
+        </Note>
+        <Note>
           Denda keterlambatan dan denda kerusakan/kehilangan sengaja ditampilkan sebagai dua angka terpisah, tidak
           digabung — supaya pemilik bisa langsung tahu penyebabnya tanpa membuka rincian lebih dulu.
         </Note>
@@ -655,7 +662,9 @@ export function GuideScreen({ businessName }: { businessName: string }) {
         </Note>
         <Note>
           Begitu Minimal/Maksimal hari (<SectionLink id="g-kelola-usaha">bagian 7</SectionLink>) diisi, tanggal
-          kembali terisi otomatis saat tanggal mulai dipilih — tidak perlu menghitung sendiri.
+          kembali terisi otomatis saat tanggal mulai dipilih — tidak perlu menghitung sendiri. Kalau keduanya diisi,
+          otomatis mengisi ke Minimal dulu (bisa diubah manual sampai Maksimal); kalau cuma Maksimal yang diisi,
+          tetap otomatis ke Maksimal.
         </Note>
         <Note>
           Kalau pelanggan yang dipilih punya jenis (<SectionLink id="g-pelanggan">bagian 4b</SectionLink>, mis.
@@ -730,7 +739,7 @@ export function GuideScreen({ businessName }: { businessName: string }) {
             { label: 'Harga/hari', desc: 'Tarif harian normal. Boleh ketik titik pemisah ribuan (mis. "25.000") — otomatis terformat sambil mengetik dan tersimpan sebagai angka yang benar (25000), beda dari dulu yang bisa salah tersimpan jadi 25.' },
             {
               label: 'Harga per hari',
-              desc: 'Opsional, lewat "Atur harga per hari" — isi tarif hari ke-2 sampai ke-5 dan hari ke-6 dst kalau sewa lama dapat harga lebih murah per hari. Tingkat yang dikosongkan otomatis ikut tarif tingkat sebelumnya, jadi alat dengan harga tetap cukup isi "Sewa /Hari" saja.',
+              desc: 'Opsional, lewat "Atur harga per hari" — isi tarif hari ke-2 sampai ke-5 dan hari ke-6 dst kalau sewa lama dapat harga lebih murah per hari. Kolom yang DIKOSONGKAN otomatis ikut tarif hari sebelumnya (keterangan ini muncul di bawah tiap kolom) — beda dari diketik eksplisit angka 0 yang berarti gratis mulai hari itu. Alat dengan harga tetap cukup isi "Sewa /Hari" saja.',
             },
             {
               label: 'Paket N hari',
@@ -743,6 +752,13 @@ export function GuideScreen({ businessName }: { businessName: string }) {
             },
           ]}
         />
+        <Note>
+          Kalau isian Harga per hari kelihatan janggal (mis. tarif hari lanjutan malah naik, atau ada hari di
+          tengah yang Rp0 padahal hari sebelum-sesudahnya berbayar), muncul peringatan <Ui>Periksa tarif alat
+          ini</Ui> langsung di bawah kolomnya, plus penanda <Ui>⚠ Tarif</Ui> di daftar Katalog supaya kelihatan
+          tanpa perlu buka form edit satu-satu. Ini cuma peringatan, bukan penghalang — kadang memang disengaja
+          (mis. alat gratis setelah hari tertentu), jadi tetap bisa disimpan apa adanya kalau memang itu maksudnya.
+        </Note>
         <p>
           Alat yang sudah tidak dipakai lagi cukup <Ui>Nonaktifkan</Ui> (ikon daya), bukan dihapus — supaya riwayat
           transaksi lama yang memakai alat tersebut tetap utuh dan bisa ditelusuri.
@@ -1162,13 +1178,17 @@ export function GuideScreen({ businessName }: { businessName: string }) {
             },
             {
               label: 'Maksimal hari',
-              desc: 'Batas PAKET, bukan batas keras. Catat Transaksi otomatis mengisi tanggal kembali sesuai paket (masih bisa diubah manual, ada peringatan kalau melebihi). Pesanan Online dari Etalase tidak bisa melebihi paket sama sekali.',
+              desc: 'Batas PAKET, bukan batas keras. Catat Transaksi otomatis mengisi tanggal kembali (masih bisa diubah manual, ada peringatan kalau melebihi). Pesanan Online dari Etalase tidak bisa melebihi paket sama sekali.',
             },
           ]}
         />
         <Note>
           Begitu Minimal/Maksimal hari diisi, tanggal kembali terisi otomatis saat tanggal mulai dipilih (di Catat
-          Transaksi maupun Etalase) — tidak perlu menghitung sendiri.
+          Transaksi maupun Etalase) — tidak perlu menghitung sendiri. Kalau KEDUANYA diisi, tanggal kembali diisi ke
+          Minimal dulu (bukan Maksimal) — tinggal diubah manual kalau pelanggan mau sewa lebih lama sampai
+          Maksimal. Kalau cuma Maksimal yang diisi (tanpa Minimal), tanggal kembali tetap otomatis ke Maksimal
+          seperti biasa. Tanggal kembali yang sudah diisi tangan tetap dipertahankan selama masih di antara
+          Minimal dan Maksimal — tidak ditimpa ulang tanpa alasan.
         </Note>
         <Note>
           Kosongkan salah satu atau keduanya untuk tanpa batas (perilaku biasa). Harga tetap memakai Harga per hari
@@ -1224,7 +1244,11 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           lewat WhatsApp/Instagram bio — dibuka tanpa perlu login, menampilkan nama usaha, kota, deskripsi, alamat,
           jam operasional (boleh satu baris ringkas, atau dipecah per hari kalau jamnya beda-beda — mis. "SENIN:
           12.00–22.00" di baris pertama, "SELASA-SABTU: 09.00–22.00" di baris berikutnya), tombol WhatsApp, dan
-          katalog alat (foto, kategori, harga per hari). Kalau katalognya
+          katalog alat (foto, kategori, harga). Untuk alat dengan harga per hari biasa, harganya tetap tampil
+          "Rp X / hari" seperti biasa. Untuk alat yang diatur harga paketnya lewat "Paket N hari" (<SectionLink id="g-katalog">bagian 5</SectionLink>),
+          halaman ini otomatis menampilkan "Rp X / N hari" (harga total paketnya, bukan per hari) supaya calon
+          pelanggan tidak salah kira itu tarif harian — atau "Rp X / sewa" kalau panjang paketnya belum jelas
+          dari pengaturan alat itu (mis. belum diisi Minimal hari). Kalau katalognya
           punya lebih dari satu kategori, muncul pill filter di atas daftar alat supaya pengunjung bisa lompat
           langsung ke kategori yang dicari; foto tiap alat juga bisa di-zoom (tekan foto, muncul ukuran penuh)
           buat lihat detail sebelum tanya lebih lanjut. Pengunjung juga bisa isi tanggal ambil &amp; kembali di
