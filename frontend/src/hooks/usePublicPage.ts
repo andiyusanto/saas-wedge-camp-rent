@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { mapPublicPageCheckViolation } from '../utils/publicPageErrors';
 
 // Rencana 2.8/2.8b (tahap 4) — kolom pesanan online + cara bayar/DP,
 // migration 037. Semuanya owner-only untuk DIUBAH (RLS sudah membatasi
@@ -157,6 +158,15 @@ export function usePublicPage(businessId: string | null) {
       // ini adalah slug, jadi pesan generiknya aman diasumsikan soal itu.
       if (error.code === '23505') {
         return { error: `Slug "${input.slug}" sudah dipakai usaha lain, coba slug lain.` };
+      }
+      // 23514 = check_violation — Gelombang 2 (migration 082) menambah
+      // CHECK constraint baru untuk sosmed/Maps yang bisa saja lolos
+      // validasi frontend (mis. race kondisi form berbeda versi) dan
+      // ditolak DB -- JANGAN PERNAH tampilkan error.message Postgres
+      // mentah ("violates check constraint ..."), petakan ke kalimat
+      // jelas menyebut field (publicPageErrors.ts).
+      if (error.code === '23514') {
+        return { error: mapPublicPageCheckViolation(error.message) };
       }
       return { error: error.message };
     }
