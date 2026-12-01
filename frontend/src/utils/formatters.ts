@@ -709,6 +709,59 @@ export type ReceiptData = {
   paymentPlan?: 'transfer' | 'qris' | 'cash' | null;
 };
 
+// Jual Cepat (brief 1 Des 2026, research/brief-jual-cepat-2026-12.md)
+// -- tipe TERPISAH dari ReceiptData (bukan reuse), sesuai rencana yang
+// disetujui koordinator: ReceiptData mewajibkan items/startDate/
+// endDate/rentalDayMode/status sewa dkk yang tidak relevan sama sekali
+// untuk penjualan tanpa sewa -- memaksakannya lebih berisiko
+// (regresi di builder struk sewa yang tebal dengan logika sewa)
+// daripada manfaat berbagi tipe. `lines` DIREUSE dari ReceiptSaleItem
+// (barang jual tetap flat, tidak ada tarif per-hari di sini juga).
+export type SaleReceiptData = {
+  saleNumber: string;
+  customerName: string;
+  customerPhone: string | null;
+  lines: ReceiptSaleItem[];
+  paymentMethod: 'tunai' | 'transfer' | 'qris';
+  totalPrice: number;
+  status: 'selesai' | 'dibatalkan';
+  businessName: string;
+  businessAddress?: string | null;
+  businessLogoUrl?: string | null;
+  createdAt: string;
+  isReprint?: boolean;
+  reprintedAt?: string | null;
+};
+
+const SALE_PAYMENT_METHOD_LABEL: Record<string, string> = {
+  tunai: 'Tunai',
+  transfer: 'Transfer',
+  qris: 'QRIS',
+};
+
+// Pola PERSIS generateWhatsAppReceipt -- cuma lebih sederhana karena
+// tidak ada tanggal sewa/jaminan/status telat/denda sama sekali (brief
+// eksplisit: "tanpa tanggal sewa, jaminan, maupun status sewa").
+export function generateSaleWhatsAppReceipt(data: SaleReceiptData): string {
+  const linesText = data.lines
+    .map((l) => `• ${l.name} (${l.quantity}x) @${formatIDR(l.unitPrice)} = ${formatIDR(l.subtotal)}`)
+    .join('\n');
+
+  return `${data.isReprint ? `*SALINAN -- dicetak ulang ${formatDateIndo(data.reprintedAt ?? '')}*\n` : ''}*NOTA PENJUALAN - ${data.businessName.toUpperCase()}*
+No. Penjualan: *${data.saleNumber}*
+---------------------------------------
+Pembeli: *${data.customerName || 'Pembeli umum'}*${data.customerPhone ? `\nWhatsApp: ${data.customerPhone}` : ''}
+Tanggal: ${formatDateIndo(data.createdAt.slice(0, 10))}
+---------------------------------------
+*BARANG/JASA:*
+${linesText}
+---------------------------------------
+Cara Bayar: ${SALE_PAYMENT_METHOD_LABEL[data.paymentMethod] ?? data.paymentMethod}
+*TOTAL: ${formatIDR(data.totalPrice)}*${data.status === 'dibatalkan' ? '\n\n*PENJUALAN INI SUDAH DIBATALKAN*' : ''}
+---------------------------------------
+${data.businessName}${data.businessAddress ? `\n${data.businessAddress}` : ''}`;
+}
+
 // Baris "Diambil: {tanggal jam}" (brief 23 Nov 2026 bagian A) -- CUMA
 // tampil kalau TANGGAL picked_up_at (di zona rental) berbeda dari
 // start_date. Sama kalau diambil tepat waktu -> baris tidak muncul,

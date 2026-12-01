@@ -12,7 +12,7 @@
 // di-fetch dulu jadi data URL via fetchLogoAsDataUrl(), BUKAN langsung
 // drawImage dari <img src="https://...">), dan supaya tidak menambah
 // bundle size (lihat warning build sudah >500kB).
-import type { ReceiptData } from './formatters';
+import type { ReceiptData, SaleReceiptData } from './formatters';
 import {
   formatIDR,
   formatDateIndo,
@@ -247,7 +247,53 @@ const CONTENT_W = NOTA_IMAGE_WIDTH - PAD_X * 2;
 // sebenarnya -- canvas HTML tidak bisa "auto-grow" tingginya di tengah
 // jalan.
 export async function renderNotaImageCanvas(data: ReceiptData, logoDataUrl: string | null): Promise<HTMLCanvasElement> {
-  const model = buildNotaImageLines(data);
+  return renderModelToCanvas(buildNotaImageLines(data), logoDataUrl);
+}
+
+// Jual Cepat (brief 1 Des 2026) -- model baris TERPISAH dari sewa (tanpa
+// tanggal sewa/jaminan/denda/rencana bayar), tapi REUSE engine canvas
+// yang SAMA (renderModelToCanvas/paintLines di bawah, tidak diduplikasi)
+// lewat NotaImageLine generik yang sudah ada (title/meta-row/item-row/
+// summary-row/footer dkk sudah cukup umum untuk struk penjualan).
+export function buildSaleNotaImageLines(data: SaleReceiptData): NotaImageModel {
+  const lines: NotaImageLine[] = [];
+
+  if (data.isReprint) {
+    lines.push({ kind: 'reprint', text: `SALINAN — dicetak ulang ${formatDateIndo(data.reprintedAt ?? '')}` });
+  }
+  lines.push({ kind: 'logo-placeholder' });
+  lines.push({ kind: 'title', text: data.businessName });
+  lines.push({ kind: 'subtitle', text: 'Nota Penjualan' });
+  lines.push({ kind: 'caption', text: `No: ${data.saleNumber}` });
+  lines.push({ kind: 'divider' });
+  lines.push({
+    kind: 'meta-row',
+    leftLabel: 'Pembeli',
+    leftValue: data.customerName || 'Pembeli umum',
+    rightLabel: 'Tanggal',
+    rightValue: formatDateIndo(data.createdAt.slice(0, 10)),
+  });
+  lines.push({ kind: 'divider' });
+  lines.push({ kind: 'table-header', cols: ['Barang/Jasa', 'Qty', 'Subtotal'] });
+  for (const l of data.lines) {
+    lines.push({ kind: 'item-row', name: l.name, qty: `${l.quantity}x`, subtotal: formatIDR(l.subtotal), indent: false });
+  }
+  lines.push({ kind: 'divider' });
+  lines.push({ kind: 'summary-row', label: 'Cara Bayar', value: PAYMENT_METHOD_LABEL[data.paymentMethod] ?? data.paymentMethod, bold: false });
+  lines.push({ kind: 'summary-row', label: 'TOTAL', value: formatIDR(data.totalPrice), bold: true, accent: 'primary' });
+  if (data.status === 'dibatalkan') {
+    lines.push({ kind: 'summary-row', label: 'STATUS', value: 'DIBATALKAN', bold: true, accent: 'warning' });
+  }
+  lines.push({ kind: 'footer', text: `Terima kasih — ${data.businessName}` });
+
+  return { lines, hasLogo: !!data.businessLogoUrl };
+}
+
+export async function renderSaleNotaImageCanvas(data: SaleReceiptData, logoDataUrl: string | null): Promise<HTMLCanvasElement> {
+  return renderModelToCanvas(buildSaleNotaImageLines(data), logoDataUrl);
+}
+
+async function renderModelToCanvas(model: NotaImageModel, logoDataUrl: string | null): Promise<HTMLCanvasElement> {
   const logoImg = logoDataUrl ? await loadImage(logoDataUrl) : null;
 
   const measureCanvas = document.createElement('canvas');

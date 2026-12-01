@@ -4,7 +4,7 @@
 // research/brief-cetak-printer-thermal-2026-11.md): jaminan "Rencana saat
 // ambil", denda telat vs rusak/hilang dipisah + nama alat, "Kembali paling
 // lambat", Paket "Paket X xN" + rincian komponen, rupiah dibulatkan.
-import type { ReceiptData } from './formatters';
+import type { ReceiptData, SaleReceiptData } from './formatters';
 import {
   formatIDR,
   formatDateIndo,
@@ -232,6 +232,63 @@ export function buildThermalReceiptDoc(data: ReceiptData, paperWidth: PaperWidth
   addRule();
   addText(`Status: ${data.status === 'dipesan' ? 'Siap Diambil' : data.status.toUpperCase()}`, { align: 'center' });
   addBlank();
+  addText(`Terima kasih - ${data.businessName}`, { align: 'center' });
+  if (data.businessAddress) addText(data.businessAddress, { align: 'center' });
+
+  return { lines, textLines };
+}
+
+// Jual Cepat (brief 1 Des 2026) -- struk thermal TERPISAH dari sewa
+// (judul "NOTA PENJUALAN", tanpa tanggal sewa/jaminan/denda sama
+// sekali), tapi memakai mesin ESC/POS yang SAMA (ThermalLine/priceRow/
+// wrapText/sanitizeAscii di atas, tidak diduplikasi).
+export function buildThermalSaleReceiptDoc(data: SaleReceiptData, paperWidth: PaperWidth): ThermalReceiptDoc {
+  const width = columnsForPaperWidth(paperWidth);
+  const lines: ThermalLine[] = [];
+  const textLines: string[] = [];
+
+  const addText = (text: string, opts: { bold?: boolean; align?: 'left' | 'center' | 'right'; doubleHeight?: boolean } = {}) => {
+    const wrapped = opts.align === 'center' ? [sanitizeAscii(text)] : wrapText(text, width);
+    for (const t of wrapped) {
+      lines.push({ kind: 'text', text: t, bold: opts.bold, align: opts.align, doubleHeight: opts.doubleHeight });
+      textLines.push(opts.align === 'center' ? centered(t, width) : t);
+    }
+  };
+  const addRule = () => {
+    lines.push({ kind: 'rule', width });
+    textLines.push('-'.repeat(width));
+  };
+  const addPriceRow = (label: string, value: string) => {
+    for (const row of priceRow(label, value, width)) {
+      lines.push({ kind: 'text', text: row });
+      textLines.push(row);
+    }
+  };
+
+  if (data.isReprint) {
+    addText(`SALINAN - dicetak ulang ${formatDateIndo(data.reprintedAt ?? '')}`, { bold: true, align: 'center' });
+  }
+  addText(data.businessName.toUpperCase(), { bold: true, align: 'center', doubleHeight: true });
+  addText('Nota Penjualan', { align: 'center' });
+  addRule();
+  addText(`No: ${data.saleNumber}`);
+  addText(`Pembeli: ${data.customerName || 'Pembeli umum'}`);
+  if (data.customerPhone) addText(`WA: ${data.customerPhone}`);
+  addText(`Tanggal: ${formatDateIndo(data.createdAt.slice(0, 10))}`);
+  addRule();
+
+  for (const line of data.lines) {
+    addPriceRow(`${line.name} (${line.quantity}x)`, formatIDR(line.subtotal));
+  }
+  addRule();
+
+  addPriceRow('Cara Bayar', PAYMENT_METHOD_LABEL[data.paymentMethod] ?? data.paymentMethod);
+  addPriceRow('TOTAL', formatIDR(data.totalPrice));
+  if (data.status === 'dibatalkan') {
+    addText('PENJUALAN INI SUDAH DIBATALKAN', { bold: true, align: 'center' });
+  }
+
+  addRule();
   addText(`Terima kasih - ${data.businessName}`, { align: 'center' });
   if (data.businessAddress) addText(data.businessAddress, { align: 'center' });
 

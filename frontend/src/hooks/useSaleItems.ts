@@ -18,6 +18,12 @@ export type SaleItem = {
   price: number;
   stock: number;
   low_stock_threshold: number | null;
+  // Jual Cepat + Jasa tanpa stok (brief 1 Des 2026, migration 081) --
+  // true = barang/jasa yang TIDAK punya stok sama sekali (mis. "Jasa
+  // Cuci Tenda"): tidak pernah dikurangi/dikembalikan, tidak pernah
+  // "habis". Default false -- baris lama (semua barang fisik) tidak
+  // berubah perilakunya.
+  is_service: boolean;
   deactivated_at: string | null;
   created_at: string;
 };
@@ -28,9 +34,10 @@ export type SaleItemInput = {
   price: number;
   stock: number;
   low_stock_threshold: number | null;
+  is_service: boolean;
 };
 
-const SELECT_FIELDS = 'id, name, image_url, price, stock, low_stock_threshold, deactivated_at, created_at';
+const SELECT_FIELDS = 'id, name, image_url, price, stock, low_stock_threshold, is_service, deactivated_at, created_at';
 
 export function useSaleItems(businessId: string | undefined) {
   const [allSaleItems, setAllSaleItems] = useState<SaleItem[]>([]);
