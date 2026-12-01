@@ -749,6 +749,11 @@ export function EtalaseOnlineScreen({
               />
               Tampilkan link lokasi di struk WA &amp; Nota A4
             </label>
+            {showMapsOnReceipt && !mapsUrl.trim() && (
+              <p className="text-[11px] text-[#A65C2A] pl-6">
+                Isi link Google Maps dulu supaya baris Lokasi muncul.
+              </p>
+            )}
           </div>
         </div>
       </div>
