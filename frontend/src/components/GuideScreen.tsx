@@ -988,7 +988,7 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           Sewa</Ui>, dan <Ui>Paket Minimal/Maksimal Hari Sewa</Ui> di bawah (lihat masing-masing di bagian ini) —
           kalau kombinasi usahamu sekarang tidak cocok dengan salah satu dari ketiganya, kartu menampilkan "Kustom"
           dan tetap bisa diatur manual lewat pengaturan di bawah seperti biasa. Ada kotak <Ui>Yang akan diatur</Ui>
-          sebelum Simpan supaya jelas apa yang berubah.
+          sebelum <Ui>Simpan Skema</Ui> supaya jelas apa yang berubah.
         </p>
         <p>
           Memilih <Ui>Paket N hari</Ui> menampilkan kartu tambahan opsional <Ui>Terapkan harga paket ke semua alat?</Ui>{' '}
@@ -1007,7 +1007,7 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           Kalau skema Paket sudah tersimpan tapi ada alat aktif yang <Ui>Tarif lewat paket</Ui>-nya masih Rp0,
           kartu ini menampilkan peringatan "X alat belum punya tarif lewat paket, dendanya akan Rp0" lengkap dengan
           daftar namanya dan tautan langsung ke <Ui>Terapkan harga paket</Ui> — peringatan ini tetap muncul kapan
-          pun kartu dibuka (bukan cuma sesaat setelah Simpan) selama kondisinya masih benar. Kalau memang disengaja
+          pun kartu dibuka (bukan cuma sesaat setelah <Ui>Simpan Skema</Ui>) selama kondisinya masih benar. Kalau memang disengaja
           (mis. alat itu tidak pernah disewa lebih dari sekali paket), tekan <Ui>Sengaja Rp0, sembunyikan</Ui> di
           samping nama alatnya — tersimpan per perangkat, bisa dibatalkan lewat <Ui>Tampilkan lagi</Ui>. Mengubah
           angka "N hari" di radio Paket mengosongkan ulang centang pratinjau Terapkan (kembali ke semua tercentang),
@@ -1062,7 +1062,7 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           diingat per perangkat (default TERTUTUP di perangkat baru), tidak memengaruhi perangkat/staf lain. Field di
           sini yang juga dikendalikan kartu <Ui>Skema Sewa Kamu</Ui> (Minimal/Maksimal Hari, Cara Hitung Durasi Sewa,
           Label Lama Sewa) punya catatan "Bisa diatur singkat lewat kartu Skema Sewa Kamu ↑" — dan kalau perubahan di
-          sini akan membuat skema jadi Kustom, muncul peringatan non-blocking sebelum ditekan Simpan.
+          sini akan membuat skema jadi Kustom, muncul peringatan non-blocking sebelum ditekan <Ui>Simpan Info Usaha</Ui>.
         </p>
         <p className="font-bold text-xs mt-2">Batas Jam Kembali</p>
         <p>

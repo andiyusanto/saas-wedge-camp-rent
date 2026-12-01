@@ -706,7 +706,7 @@ export function RentalSchemeCard({
           className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2B4739] hover:bg-[#1E3429] text-white font-semibold text-sm shadow-sm transition disabled:opacity-60"
         >
           <Check className="w-4 h-4" />
-          {saving ? 'Menyimpan...' : 'Simpan'}
+          {saving ? 'Menyimpan...' : 'Simpan Skema'}
         </button>
         {saved && <span className="text-xs font-semibold text-[#2B4739]">Tersimpan.</span>}
         {/* Brief denda Rp0 Bagian B (30 Nov 2026): setelah Simpan skema
@@ -721,7 +721,7 @@ export function RentalSchemeCard({
         )}
         {hasAppliedThisSession && !saved && !pendingMatchesSaved && (
           <span className="text-[11px] font-semibold text-[#A65C2A]">
-            Harga diterapkan — jangan lupa tekan "Simpan" juga supaya skema Paket tersimpan.
+            Harga diterapkan — jangan lupa tekan "Simpan Skema" juga supaya skema Paket tersimpan.
           </span>
         )}
         {onSkip && (

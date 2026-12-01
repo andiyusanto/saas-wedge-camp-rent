@@ -742,7 +742,7 @@ function ItemCard({ item, emailByUserId, onEdit, onDeactivate, onReactivate, onP
             <p className="font-bold text-[#2B4739] text-xs">{formatIDR(item.price_per_day)}</p>
           </div>
         </div>
-        {item.extra_day_rate < item.price_per_day && (
+        {item.extra_day_rate < item.price_per_day && item.extra_day_rate > 0 && (
           <p className="text-[11px] text-[#6E6853] mt-2">
             Mulai <strong className="text-[#2B4739]">{formatIDR(item.extra_day_rate)}</strong>/hari untuk sewa panjang
           </p>

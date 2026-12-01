@@ -660,7 +660,7 @@ export function BusinessInfoSection({
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2B4739] hover:bg-[#1E3429] text-white font-semibold text-sm shadow-sm transition disabled:opacity-60"
           >
             <CheckCircle2 className="w-4 h-4" />
-            {submitting ? 'Menyimpan...' : 'Simpan'}
+            {submitting ? 'Menyimpan...' : 'Simpan Info Usaha'}
           </button>
           {saved && <span className="text-xs font-semibold text-[#2B4739]">Tersimpan.</span>}
         </div>
