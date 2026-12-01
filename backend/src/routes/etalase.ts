@@ -1106,9 +1106,9 @@ export function renderPage(
       : NO_PHOTO_ICON
   }
   <div style="padding:12px;display:flex;flex-direction:column;flex:1;">
-    <p style="margin:0;font-weight:700;color:#26302B;">📦 ${escapeHtml(bundle.name)}</p>
-    ${bundle.description ? `<p style="margin:3px 0 0;font-size:0.8rem;color:#6E6853;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;">${escapeHtml(bundle.description)}</p>` : ''}
-    <p style="margin:6px 0 0;font-size:0.75rem;color:#6E6853;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;">Isi: ${escapeHtml(isiPaket)}</p>
+    <p title="${escapeHtml(bundle.name)}" style="margin:0;font-weight:700;color:#26302B;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">📦 ${escapeHtml(bundle.name)}</p>
+    ${bundle.description ? `<p title="${escapeHtml(bundle.description)}" style="margin:3px 0 0;font-size:0.8rem;color:#6E6853;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${escapeHtml(bundle.description)}</p>` : ''}
+    <p title="Isi: ${escapeHtml(isiPaket)}" style="margin:6px 0 0;font-size:0.75rem;color:#6E6853;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">Isi: ${escapeHtml(isiPaket)}</p>
     <p style="margin:8px 0 0;">
       ${
         hematRp > 0
@@ -1162,7 +1162,7 @@ export function renderPage(
       : NO_PHOTO_ICON
   }
   <div style="padding:12px;display:flex;flex-direction:column;flex:1;">
-    <p style="margin:0;font-weight:700;color:#26302B;">${escapeHtml(item.name)}</p>
+    <p title="${escapeHtml(item.name)}" style="margin:0;font-weight:700;color:#26302B;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${escapeHtml(item.name)}</p>
     ${item.category ? `<p style="margin:2px 0 0;font-size:0.8rem;color:#6E6853;">${escapeHtml(item.category)}</p>` : ''}
     ${details ? `<p style="margin:3px 0 0;font-size:0.75rem;color:#6E6853;font-weight:600;">${escapeHtml(details)}</p>` : ''}
     <p style="margin:8px 0 0;font-weight:700;color:#2B4739;">${itemLabel.priceText} <span style="font-weight:400;color:#6E6853;font-size:0.75rem;">${itemLabel.suffix}</span></p>
@@ -1239,7 +1239,20 @@ export function renderPage(
   .wrap { max-width: 640px; margin: 0 auto; padding: 20px 16px 40px; }
   @media (min-width: 700px) { .wrap { max-width: 860px; } }
   @media (min-width: 1100px) { .wrap { max-width: 1100px; } }
-  .items { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; margin-top: 16px; }
+  .items { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; margin-top: 16px; align-items: stretch; }
+  /* Kartu rata (brief 1 Des 2026) -- display:flex;flex-direction:column
+     SEBELUMNYA cuma ada lewat inline style="" di tiap kartu (lihat
+     bundleCard/itemCard di bawah), sementara filter kategori melakukan
+     card.style.display = cocok ? '' : 'none' -- assignment ke '' MENGHAPUS
+     seluruh properti display dari inline style itu (termasuk flex yang
+     tadinya bagian dari attribute yang sama), jatuh balik ke default
+     block, bukan ke flex. Itu sebabnya kartu "rusak" (alat tidak rata,
+     tombol Pilih tidak di dasar) setelah ganti-ganti kategori. Dipindah
+     ke class di sini supaya reset ke '' jatuh balik ke flex yang benar;
+     inline style="" di tiap kartu TETAP ADA (redundan tapi tidak
+     dihapus, sekadar jaring pengaman render awal sebelum JS apa pun
+     jalan) -- cuma class ini yang baru. */
+  .item-card { display: flex; flex-direction: column; }
   .cat-filter::-webkit-scrollbar { display: none; }
   .cat-filter { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   .cat-pill {
