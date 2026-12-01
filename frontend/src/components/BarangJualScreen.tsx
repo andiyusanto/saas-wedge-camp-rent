@@ -20,7 +20,7 @@ import { numberToCanonicalDigits } from '../utils/money';
 // "Alat"/"Paket"/"Barang Jual" di sana).
 
 function emptySaleItemInput(): SaleItemInput {
-  return { name: '', image_url: null, price: 0, stock: 0, low_stock_threshold: null };
+  return { name: '', image_url: null, price: 0, stock: 0, low_stock_threshold: null, is_service: false };
 }
 
 function SaleItemFormModal({
@@ -49,6 +49,7 @@ function SaleItemFormModal({
           price: initial.price,
           stock: initial.stock,
           low_stock_threshold: initial.low_stock_threshold,
+          is_service: initial.is_service,
         },
   );
   const [error, setError] = useState<string | null>(null);
@@ -85,11 +86,20 @@ function SaleItemFormModal({
       setError('Harga jual tidak valid.');
       return;
     }
-    if (!Number.isInteger(Number(form.stock)) || Number(form.stock) < 0) {
+    // Jasa tidak punya stok sama sekali (brief 1 Des 2026) -- validasi
+    // stok/batas menipis dilewati, nilainya dipaksa 0/null saat disimpan
+    // (lihat payload di bawah) supaya tidak ada sisa angka stok yang
+    // membingungkan kalau nanti dikembalikan jadi barang biasa.
+    if (!form.is_service && (!Number.isInteger(Number(form.stock)) || Number(form.stock) < 0)) {
       setError('Stok harus bilangan bulat, tidak boleh negatif.');
       return;
     }
     setSaving(true);
+    // Koreksi koordinator: stock/low_stock_threshold TIDAK dinolkan di
+    // sini kalau is_service dicentang -- dibiarkan apa adanya (diabaikan
+    // selama jasa, lihat guard is_service di RPC). Kalau barang ini
+    // nanti dikembalikan jadi bukan-jasa, stok lamanya langsung kepakai
+    // lagi tanpa perlu diisi ulang.
     const payload: SaleItemInput = { ...form, name: form.name.trim() };
     const result = isNew ? await addSaleItem(payload) : await updateSaleItem(initial.id, payload);
     setSaving(false);
@@ -124,6 +134,22 @@ function SaleItemFormModal({
             />
           </div>
 
+          <label className="flex items-center gap-2 text-xs sm:text-sm">
+            <input
+              type="checkbox"
+              checked={form.is_service}
+              onChange={(e) => set('is_service', e.target.checked)}
+              className="w-4 h-4 accent-[#2B4739]"
+            />
+            <span className="font-bold text-[#26302B]">Jasa (tanpa stok)</span>
+          </label>
+          {form.is_service && (
+            <p className="text-[11px] text-[#6E6853] -mt-2">
+              Mis. "Jasa Cuci Tenda" — tidak pernah "habis", tidak dikurangi/dikembalikan saat transaksi dicatat/
+              dibatalkan.
+            </p>
+          )}
+
           <div>
             <label className="block font-bold text-[#26302B] mb-1">Foto (opsional)</label>
             <div className="flex items-center gap-2">
@@ -157,18 +183,20 @@ function SaleItemFormModal({
                 className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
               />
             </label>
-            <label className="flex-1 min-w-0 flex flex-col gap-1">
-              <span className="font-bold text-[#26302B]">Stok Sekarang</span>
-              <input
-                type="number"
-                min={0}
-                value={form.stock}
-                onChange={(e) => set('stock', Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
-              />
-            </label>
+            {!form.is_service && (
+              <label className="flex-1 min-w-0 flex flex-col gap-1">
+                <span className="font-bold text-[#26302B]">Stok Sekarang</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={form.stock}
+                  onChange={(e) => set('stock', Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+                />
+              </label>
+            )}
           </div>
-          {!isNew && (
+          {!isNew && !form.is_service && (
             <p className="text-[11px] text-[#A65C2A]">
               Koreksi stok di sini mengganti angkanya LANGSUNG (nilai absolut) — kalau cuma mau menambah stok baru
               datang, pakai tombol "+ Tambah stok" di daftar supaya tidak menimpa pengurangan stok yang terjadi
@@ -176,17 +204,19 @@ function SaleItemFormModal({
             </p>
           )}
 
-          <div>
-            <label className="block font-bold text-[#26302B] mb-1">Batas Stok Menipis (opsional)</label>
-            <input
-              type="number"
-              min={0}
-              value={form.low_stock_threshold ?? ''}
-              onChange={(e) => set('low_stock_threshold', e.target.value === '' ? null : Number(e.target.value))}
-              placeholder="mis. 5 — badge 'Stok menipis' muncul kalau sisa segini atau kurang"
-              className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
-            />
-          </div>
+          {!form.is_service && (
+            <div>
+              <label className="block font-bold text-[#26302B] mb-1">Batas Stok Menipis (opsional)</label>
+              <input
+                type="number"
+                min={0}
+                value={form.low_stock_threshold ?? ''}
+                onChange={(e) => set('low_stock_threshold', e.target.value === '' ? null : Number(e.target.value))}
+                placeholder="mis. 5 — badge 'Stok menipis' muncul kalau sisa segini atau kurang"
+                className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+              />
+            </div>
+          )}
         </div>
 
         <div className="p-4 border-t border-[#DBD5C1] shrink-0">
@@ -381,11 +411,23 @@ export function BarangJualScreen({
                 </div>
               </div>
               <p className="text-[11px] text-[#26302B]">
-                {formatIDR(item.price)} · Stok: <strong>{item.stock}</strong>
+                {formatIDR(item.price)}
+                {item.is_service ? (
+                  <span className="ml-1.5 inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#2B4739]/10 text-[#2B4739]">
+                    Jasa
+                  </span>
+                ) : (
+                  <>
+                    {' '}
+                    · Stok: <strong>{item.stock}</strong>
+                  </>
+                )}
               </p>
-              {badge && <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${badge.className}`}>{badge.text}</span>}
+              {!item.is_service && badge && (
+                <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${badge.className}`}>{badge.text}</span>
+              )}
               {deactivated && <p className="text-[11px] text-[#6E6853] font-semibold italic">Nonaktif</p>}
-              {!deactivated && writable && (
+              {!deactivated && !item.is_service && writable && (
                 <button
                   onClick={() => setAddStockTarget(item)}
                   className="text-[11px] font-bold text-[#2B4739] underline underline-offset-2"

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Calendar, ShieldAlert, Package, Plus, LogOut, Users, BookOpen, Store, History, Globe, ShieldCheck, CreditCard, Contact, ClipboardList } from 'lucide-react';
+import { Calendar, ShieldAlert, Package, Plus, LogOut, Users, BookOpen, Store, History, Globe, ShieldCheck, CreditCard, Contact, ClipboardList, ShoppingBag } from 'lucide-react';
 import { ScrollableRow } from './ScrollableRow';
 import { InstallAppButton } from './InstallAppButton';
 import type { MemberRole } from '../hooks/useBusiness';
@@ -65,6 +65,8 @@ export function Navbar({
   isAppAdmin = false,
   draftCount = 0,
   onOpenDrafts,
+  hasSaleItems = false,
+  onOpenQuickSale,
 }: {
   activeTab: Tab;
   setActiveTab: (tab: Tab) => void;
@@ -77,6 +79,12 @@ export function Navbar({
   // vendor yang tidak pernah memakai fiturnya).
   draftCount?: number;
   onOpenDrafts?: () => void;
+  // Jual Cepat (brief 1 Des 2026) -- tombol "Jual Barang" HANYA tampil
+  // kalau ada ≥1 barang jual aktif (sama prinsip Draf: tidak menambah
+  // kepadatan navbar untuk vendor yang belum pakai fitur Barang Jual
+  // sama sekali).
+  hasSaleItems?: boolean;
+  onOpenQuickSale?: () => void;
   // Rencana tahap 4, bagian B+C: jumlah booking_requests 'menunggu'
   // (sudah difilter belum kedaluwarsa, lihat useBookingRequests.ts) —
   // badge di tab "Transaksi Aktif", bukan tab terpisah (keputusan Andi
@@ -170,6 +178,17 @@ export function Navbar({
               >
                 <ClipboardList className="w-4 h-4 text-[#A65C2A]" />
                 <span>Draf ({draftCount})</span>
+              </button>
+            )}
+            {hasSaleItems && (
+              <button
+                onClick={onOpenQuickSale}
+                disabled={!writable}
+                title={!writable ? 'Masa aktif langganan sudah habis — hubungi Sewalog untuk memperpanjang.' : undefined}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#1E3429] hover:bg-[#15251D] border border-[#3A5C4A] text-[#F1EEE2] font-semibold text-xs transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <ShoppingBag className="w-4 h-4 text-[#A65C2A]" />
+                <span className="hidden sm:inline">Jual Barang</span>
               </button>
             )}
             <button

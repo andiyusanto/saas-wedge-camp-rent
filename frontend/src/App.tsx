@@ -23,6 +23,10 @@ import { ItemsScreen } from './components/ItemsScreen';
 import { CalendarScreen } from './components/CalendarScreen';
 import { NewBookingModal } from './components/NewBookingModal';
 import { DraftListModal } from './components/DraftListModal';
+import { QuickSaleModal } from './components/QuickSaleModal';
+import { SaleInvoiceModal } from './components/SaleInvoiceModal';
+import type { SaleReceiptData } from './utils/formatters';
+import { useSaleItems } from './hooks/useSaleItems';
 import { listBookingDrafts, clearAllBookingDraftsOnLogout } from './hooks/useBookingDrafts';
 import { TrackingScreen } from './components/TrackingScreen';
 import type { StatusFilter } from './components/TrackingScreen';
@@ -429,6 +433,11 @@ function App() {
   // perangkat, bukan state React -- tidak otomatis trigger render).
   const [resumeDraftId, setResumeDraftId] = useState<string | null>(null);
   const [isDraftListOpen, setIsDraftListOpen] = useState(false);
+  const [isQuickSaleOpen, setIsQuickSaleOpen] = useState(false);
+  const [quickSaleReceipt, setQuickSaleReceipt] = useState<SaleReceiptData | null>(null);
+  // Jual Cepat (brief 1 Des 2026) -- tombol Navbar cuma tampil kalau ada
+  // ≥1 barang jual AKTIF (saleItems, bukan allSaleItems/inactiveSaleItems).
+  const { saleItems: activeSaleItemsForQuickSale } = useSaleItems(business?.id);
   // Badge "Draf (N)" di Navbar dihitung inline dari localStorage tiap
   // render App.tsx (listBookingDrafts, bukan state React) -- tick ini
   // cuma dipakai supaya hapus satu/semua draf DI DALAM DraftListModal
@@ -687,6 +696,8 @@ function App() {
         pendingRequestCount={pendingRequestCount}
         draftCount={draftCount}
         onOpenDrafts={() => setIsDraftListOpen(true)}
+        hasSaleItems={activeSaleItemsForQuickSale.length > 0}
+        onOpenQuickSale={() => setIsQuickSaleOpen(true)}
         writable={subscription?.writable ?? true}
         isAppAdmin={isAppAdmin}
       />
@@ -838,6 +849,24 @@ function App() {
         }}
         onChanged={() => setDraftListTick((t) => t + 1)}
       />
+
+      {isQuickSaleOpen && (
+        <QuickSaleModal
+          businessId={business.id}
+          businessName={business.name}
+          businessAddress={business.address}
+          businessLogoUrl={business.logo_url}
+          session={session}
+          onClose={() => setIsQuickSaleOpen(false)}
+          onSaved={(receipt) => {
+            setIsQuickSaleOpen(false);
+            setQuickSaleReceipt(receipt);
+            setRefreshSignal((n) => n + 1);
+          }}
+        />
+      )}
+
+      <SaleInvoiceModal isOpen={!!quickSaleReceipt} onClose={() => setQuickSaleReceipt(null)} data={quickSaleReceipt} />
 
       <footer className="bg-[#1E3429] border-t border-[#3A5C4A] text-[#DBD5C1] text-xs py-4 px-4 text-center">
         <p className="font-semibold text-[#FBFAF4]">Aplikasi Operasional UKM Rental Camping se-Indonesia</p>

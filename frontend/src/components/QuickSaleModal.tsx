@@ -1,0 +1,322 @@
+import { useMemo, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
+import { X, Minus, Plus, Search, ShoppingBag } from 'lucide-react';
+import { ModalBackdrop, ModalPanel } from './ModalShell';
+import { useSaleItems } from '../hooks/useSaleItems';
+import type { SaleItem } from '../hooks/useSaleItems';
+import { useCustomerSearch } from '../hooks/useCustomerSearch';
+import type { CustomerMatch } from '../hooks/useCustomerSearch';
+import { formatIDR } from '../utils/formatters';
+import type { SaleReceiptData } from '../utils/formatters';
+import { filterKeepingSelected } from '../utils/search';
+import { apiFetch } from '../lib/api';
+
+type CartLine = { saleItem: SaleItem; quantity: number };
+
+const PAYMENT_METHODS: { value: 'tunai' | 'transfer' | 'qris'; label: string }[] = [
+  { value: 'tunai', label: 'Tunai' },
+  { value: 'transfer', label: 'Transfer' },
+  { value: 'qris', label: 'QRIS' },
+];
+
+// Jual Cepat (brief 1 Des 2026) -- penjualan barang/jasa TANPA sewa
+// alat. Pola kotak cari + stepper REUSE filterKeepingSelected (sama
+// seperti Paket & Barang Jual di NewBookingModal.tsx), pelanggan
+// opsional REUSE useCustomerSearch (sama seperti pencarian pelanggan
+// Catat Transaksi) -- kosong/tidak dipilih = "Pembeli umum".
+export function QuickSaleModal({
+  businessId,
+  businessName,
+  businessAddress,
+  businessLogoUrl,
+  session,
+  onClose,
+  onSaved,
+}: {
+  businessId: string;
+  businessName: string;
+  businessAddress?: string | null;
+  businessLogoUrl?: string | null;
+  session: Session;
+  onClose: () => void;
+  onSaved: (receipt: SaleReceiptData) => void;
+}) {
+  const { saleItems, loading } = useSaleItems(businessId);
+  const { results: customerResults, search: searchCustomers, clear: clearCustomerResults } = useCustomerSearch(businessId);
+
+  const [cart, setCart] = useState<Record<string, number>>({});
+  const [itemSearch, setItemSearch] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<'tunai' | 'transfer' | 'qris'>('tunai');
+  const [customerQuery, setCustomerQuery] = useState('');
+  const [selectedCustomer, setSelectedCustomer] = useState<CustomerMatch | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const cartLines: CartLine[] = useMemo(
+    () =>
+      Object.entries(cart)
+        .map(([id, quantity]) => {
+          const saleItem = saleItems.find((s) => s.id === id);
+          return saleItem && quantity > 0 ? { saleItem, quantity } : null;
+        })
+        .filter((l): l is CartLine => l !== null),
+    [cart, saleItems],
+  );
+
+  const total = cartLines.reduce((sum, l) => sum + l.saleItem.price * l.quantity, 0);
+
+  // Kotak cari cuma tampil kalau >5 pilihan ATAU kata kuncinya sendiri
+  // sedang terisi -- pola sama NewBookingModal.tsx (brief 30 Nov 2026).
+  const showItemSearch = saleItems.length > 5 || itemSearch.trim().length > 0;
+  const visibleSaleItems = filterKeepingSelected(
+    saleItems,
+    itemSearch,
+    (s) => [s.name],
+    (s) => (cart[s.id] ?? 0) > 0,
+  );
+
+  function setQty(item: SaleItem, qty: number) {
+    const clamped = Math.max(0, qty);
+    if (!item.is_service && clamped > item.stock) return;
+    setCart((prev) => ({ ...prev, [item.id]: clamped }));
+  }
+
+  async function handleSubmit() {
+    setError(null);
+    if (cartLines.length === 0) {
+      setError('Pilih minimal satu barang/jasa.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const body = await apiFetch<{ ok: true; sale: { id: string; sale_number: string; created_at: string } }>(
+        session,
+        '/api/sales',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            businessId,
+            items: cartLines.map((l) => ({ sale_item_id: l.saleItem.id, quantity: l.quantity })),
+            payment_method: paymentMethod,
+            customer_id: selectedCustomer?.id ?? null,
+            customer_name: selectedCustomer ? null : customerQuery.trim() || null,
+          }),
+        },
+      );
+      // Rincian struk dibangun dari cartLines LOKAL (sudah tahu nama/
+      // harga/qty persis yang baru disimpan) -- bukan fetch ulang
+      // sale_lines, supaya struk langsung muncul tanpa round-trip kedua.
+      const receipt: SaleReceiptData = {
+        saleNumber: body.sale.sale_number,
+        customerName: selectedCustomer?.name ?? customerQuery.trim(),
+        customerPhone: selectedCustomer?.phone ?? null,
+        lines: cartLines.map((l) => ({
+          name: l.saleItem.name,
+          quantity: l.quantity,
+          unitPrice: l.saleItem.price,
+          subtotal: l.saleItem.price * l.quantity,
+        })),
+        paymentMethod,
+        totalPrice: total,
+        status: 'selesai',
+        businessName,
+        businessAddress,
+        businessLogoUrl,
+        createdAt: body.sale.created_at,
+      };
+      onSaved(receipt);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan penjualan.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <ModalBackdrop>
+      <ModalPanel className="bg-[#FBFAF4] w-full max-w-lg rounded-2xl border border-[#DBD5C1] shadow-xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
+        <div className="bg-[#2B4739] px-5 py-4 text-white flex items-center justify-between shrink-0">
+          <h2 className="text-lg font-bold flex items-center gap-2">
+            <ShoppingBag className="w-5 h-5" /> Jual Barang
+          </h2>
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-white/10 text-white transition">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-5 overflow-y-auto space-y-4 text-xs sm:text-sm">
+          {error && <p className="text-[#A8412E] font-semibold bg-[#A8412E]/10 p-2.5 rounded-lg">{error}</p>}
+
+          {loading ? (
+            <p className="text-center text-[#6E6853] py-6">Memuat barang...</p>
+          ) : saleItems.length === 0 ? (
+            <p className="text-center text-[#6E6853] py-6 italic">
+              Belum ada barang jual aktif — tambah dulu lewat Katalog &amp; Stok Alat → Barang Jual.
+            </p>
+          ) : (
+            <>
+              {showItemSearch && (
+                <div className="relative">
+                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#6E6853]" />
+                  <input
+                    type="text"
+                    value={itemSearch}
+                    onChange={(e) => setItemSearch(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.preventDefault();
+                    }}
+                    placeholder="Cari barang/jasa..."
+                    className="w-full pl-9 pr-8 py-2 text-base rounded-xl bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+                  />
+                </div>
+              )}
+
+              <div className="space-y-2">
+                {visibleSaleItems.map((item) => {
+                  const qty = cart[item.id] ?? 0;
+                  // Barang stok 0 tetap tampil (brief eksplisit) tapi
+                  // tidak bisa ditambah -- jasa selalu bisa ditambah.
+                  const canAdd = item.is_service || item.stock > 0;
+                  return (
+                    <div key={item.id} className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-[#DBD5C1] bg-white">
+                      <div className="min-w-0">
+                        <p className="font-bold text-[#26302B] truncate">
+                          {item.name}
+                          {item.is_service && (
+                            <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#2B4739]/10 text-[#2B4739]">Jasa</span>
+                          )}
+                        </p>
+                        <p className="text-[11px] text-[#6E6853]">
+                          {formatIDR(item.price)}
+                          {!item.is_service && ` · Stok: ${item.stock}`}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setQty(item, qty - 1)}
+                          disabled={qty <= 0}
+                          className="w-7 h-7 rounded-full border border-[#DBD5C1] flex items-center justify-center text-[#26302B] disabled:opacity-40"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="w-5 text-center font-bold text-[#26302B]">{qty}</span>
+                        <button
+                          type="button"
+                          onClick={() => setQty(item, qty + 1)}
+                          disabled={!canAdd || (!item.is_service && qty >= item.stock)}
+                          className="w-7 h-7 rounded-full border border-[#DBD5C1] flex items-center justify-center text-[#26302B] disabled:opacity-40"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Rincian -- pola buildTransactionSummaryLines (satu
+                  baris per barang/jasa), total persis sum cartLines. */}
+              {cartLines.length > 0 && (
+                <div className="p-3 rounded-xl bg-[#F1EEE2] border border-[#DBD5C1] space-y-1">
+                  {cartLines.map((l) => (
+                    <div key={l.saleItem.id} className="flex items-center justify-between text-[11px] text-[#26302B]">
+                      <span>
+                        {l.saleItem.name} ({l.quantity}x)
+                      </span>
+                      <span>{formatIDR(l.saleItem.price * l.quantity)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div>
+                <label className="block font-bold text-[#26302B] mb-1">Pelanggan (opsional)</label>
+                {selectedCustomer ? (
+                  <div className="flex items-center justify-between p-2 rounded-lg bg-white border border-[#DBD5C1]">
+                    <span className="text-[#26302B] font-semibold">{selectedCustomer.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCustomer(null);
+                        setCustomerQuery('');
+                      }}
+                      className="text-[11px] text-[#A8412E] font-bold"
+                    >
+                      Ganti
+                    </button>
+                  </div>
+                ) : (
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={customerQuery}
+                      onChange={(e) => {
+                        setCustomerQuery(e.target.value);
+                        searchCustomers(e.target.value);
+                      }}
+                      placeholder="Nama pembeli (kosong = Pembeli umum)"
+                      className="w-full px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+                    />
+                    {customerResults.length > 0 && (
+                      <div className="absolute z-10 mt-1 w-full bg-white border border-[#DBD5C1] rounded-lg shadow-lg max-h-40 overflow-y-auto">
+                        {customerResults.map((c) => (
+                          <button
+                            type="button"
+                            key={c.id}
+                            onClick={() => {
+                              setSelectedCustomer(c);
+                              clearCustomerResults();
+                            }}
+                            className="w-full text-left px-3 py-2 hover:bg-[#F1EEE2] text-[#26302B]"
+                          >
+                            {c.name} {c.phone ? `· ${c.phone}` : ''}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block font-bold text-[#26302B] mb-1">Cara Bayar</label>
+                <div className="flex gap-2">
+                  {PAYMENT_METHODS.map((m) => (
+                    <button
+                      type="button"
+                      key={m.value}
+                      onClick={() => setPaymentMethod(m.value)}
+                      className={`flex-1 px-3 py-2 rounded-lg border text-xs font-bold transition ${
+                        paymentMethod === m.value
+                          ? 'bg-[#2B4739] text-white border-[#2B4739]'
+                          : 'bg-white text-[#26302B] border-[#DBD5C1]'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-[#2B4739]/5 border border-[#2B4739]/20 flex items-center justify-between">
+                <span className="font-bold text-[#26302B]">Total</span>
+                <span className="font-bold text-lg text-[#2B4739]">{formatIDR(total)}</span>
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="p-4 border-t border-[#DBD5C1] shrink-0">
+          <button
+            onClick={handleSubmit}
+            disabled={saving || cartLines.length === 0}
+            className="w-full px-4 py-2.5 rounded-xl bg-[#2B4739] hover:bg-[#1E3429] text-white font-bold text-sm shadow-md transition disabled:opacity-60"
+          >
+            {saving ? 'Menyimpan...' : 'Simpan Penjualan'}
+          </button>
+        </div>
+      </ModalPanel>
+    </ModalBackdrop>
+  );
+}
