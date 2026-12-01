@@ -52,23 +52,48 @@ export function useCustomers(businessId: string | undefined) {
       if (!supabase || !businessId || customerIds.length === 0) return;
       const yearStart = `${new Date().getFullYear()}-01-01`;
       const idChunks = chunk(customerIds, CHUNK_SIZE);
-      const results = await Promise.all(
-        idChunks.map((ids) =>
-          supabase!
-            .from('bookings')
-            .select('customer_id, start_date, total_price, status')
-            .eq('business_id', businessId)
-            .neq('status', 'dibatalkan')
-            .in('customer_id', ids)
-            .order('customer_id')
-            .order('start_date'),
+      // Jual Cepat (brief 1 Des 2026) -- penjualan ber-customer_id ikut
+      // dihitung ke totalBelanja (saran koordinator: ya), fetch TERPISAH
+      // ke tabel `sales` (pola sama bookings di atas: chunk+paralel,
+      // business_id eksplisit, status != dibatalkan). TIDAK ikut
+      // jumlahSewaTahunIni/terakhirSewa -- dua metrik itu murni soal
+      // SEWA (start_date), penjualan tanpa sewa alat bukan "sewa".
+      const [bookingResults, saleResults] = await Promise.all([
+        Promise.all(
+          idChunks.map((ids) =>
+            supabase!
+              .from('bookings')
+              .select('customer_id, start_date, total_price, status')
+              .eq('business_id', businessId)
+              .neq('status', 'dibatalkan')
+              .in('customer_id', ids)
+              .order('customer_id')
+              .order('start_date'),
+          ),
         ),
-      );
+        Promise.all(
+          idChunks.map((ids) =>
+            supabase!
+              .from('sales')
+              .select('customer_id, total_price, status')
+              .eq('business_id', businessId)
+              .neq('status', 'dibatalkan')
+              .in('customer_id', ids),
+          ),
+        ),
+      ]);
       const byCustomer: Record<string, { rows: { start_date: string; total_price: number }[] }> = {};
-      for (const r of results) {
+      for (const r of bookingResults) {
         for (const row of (r.data ?? []) as { customer_id: string; start_date: string; total_price: number }[]) {
           if (!byCustomer[row.customer_id]) byCustomer[row.customer_id] = { rows: [] };
           byCustomer[row.customer_id].rows.push({ start_date: row.start_date, total_price: row.total_price });
+        }
+      }
+      const saleTotalByCustomer: Record<string, number> = {};
+      for (const r of saleResults) {
+        for (const row of (r.data ?? []) as { customer_id: string | null; total_price: number }[]) {
+          if (!row.customer_id) continue;
+          saleTotalByCustomer[row.customer_id] = (saleTotalByCustomer[row.customer_id] ?? 0) + row.total_price;
         }
       }
       const next: Record<string, CustomerAggregate> = {};
@@ -76,7 +101,7 @@ export function useCustomers(businessId: string | undefined) {
         const rows = byCustomer[id]?.rows ?? [];
         next[id] = {
           jumlahSewaTahunIni: rows.filter((r) => r.start_date >= yearStart).length,
-          totalBelanja: rows.reduce((sum, r) => sum + r.total_price, 0),
+          totalBelanja: rows.reduce((sum, r) => sum + r.total_price, 0) + (saleTotalByCustomer[id] ?? 0),
           terakhirSewa: rows.length > 0 ? rows.reduce((max, r) => (r.start_date > max ? r.start_date : max), rows[0].start_date) : null,
         };
       }

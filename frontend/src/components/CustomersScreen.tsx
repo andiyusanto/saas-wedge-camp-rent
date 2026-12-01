@@ -8,8 +8,9 @@ import type { CustomerType } from '../hooks/useCustomerTypes';
 import { supabase } from '../lib/supabaseClient';
 import type { MemberRole } from '../hooks/useBusiness';
 import { formatDateIndo, formatIDR } from '../utils/formatters';
-import type { ReceiptData } from '../utils/formatters';
+import type { ReceiptData, SaleReceiptData } from '../utils/formatters';
 import { InvoiceModal } from './InvoiceModal';
+import { SaleInvoiceModal } from './SaleInvoiceModal';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
 
 // Menu "Pelanggan" (brief 23 Nov 2026, migration 073) -- owner & karyawan
@@ -27,6 +28,33 @@ async function fetchCustomerHistory(customerId: string): Promise<HistoryRow[]> {
     .order('start_date', { ascending: false })
     .order('id');
   return (data as HistoryRow[]) ?? [];
+}
+
+// Jual Cepat (brief 1 Des 2026) -- penjualan ber-customer_id muncul di
+// riwayat pelanggan (saran koordinator, lihat juga totalBelanja di
+// useCustomers.ts), fetch TERPISAH dari bookings (tabel beda).
+type SaleHistoryRow = {
+  id: string;
+  sale_number: string;
+  created_at: string;
+  total_price: number;
+  status: 'selesai' | 'dibatalkan';
+  payment_method: 'tunai' | 'transfer' | 'qris';
+  lines: { name: string; quantity: number; price_at_sale: number; subtotal: number }[];
+};
+
+async function fetchCustomerSales(customerId: string): Promise<SaleHistoryRow[]> {
+  if (!supabase) return [];
+  const { data } = await supabase
+    .from('sales')
+    .select('id, sale_number, created_at, total_price, status, payment_method, sale_lines(name, quantity, price_at_sale, subtotal)')
+    .eq('customer_id', customerId)
+    .order('created_at', { ascending: false })
+    .order('id');
+  return ((data ?? []) as unknown as (Omit<SaleHistoryRow, 'lines'> & { sale_lines: SaleHistoryRow['lines'] | null })[]).map((s) => ({
+    ...s,
+    lines: s.sale_lines ?? [],
+  }));
 }
 
 async function fetchReceiptForBooking(bookingId: string): Promise<{
@@ -98,10 +126,32 @@ function CustomerDetailModal({
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryRow[] | null>(null);
   const [invoiceData, setInvoiceData] = useState<ReceiptData | null>(null);
+  const [salesHistory, setSalesHistory] = useState<SaleHistoryRow[] | null>(null);
+  const [saleInvoiceData, setSaleInvoiceData] = useState<SaleReceiptData | null>(null);
 
   async function loadHistory() {
     if (history !== null) return;
-    setHistory(await fetchCustomerHistory(customer.id));
+    const [bookingRows, saleRows] = await Promise.all([fetchCustomerHistory(customer.id), fetchCustomerSales(customer.id)]);
+    setHistory(bookingRows);
+    setSalesHistory(saleRows);
+  }
+
+  function openSaleNota(s: SaleHistoryRow) {
+    setSaleInvoiceData({
+      saleNumber: s.sale_number,
+      customerName: customer.name,
+      customerPhone: customer.phone,
+      lines: s.lines.map((l) => ({ name: l.name, quantity: l.quantity, unitPrice: l.price_at_sale, subtotal: l.subtotal })),
+      paymentMethod: s.payment_method,
+      totalPrice: s.total_price,
+      status: s.status,
+      businessName,
+      businessAddress,
+      businessLogoUrl,
+      createdAt: s.created_at,
+      isReprint: true,
+      reprintedAt: formatDateIndo(new Date().toISOString().slice(0, 10), false),
+    });
   }
 
   async function handleSave() {
@@ -198,7 +248,7 @@ function CustomerDetailModal({
 
           <div className="pt-3 border-t border-[#E6E1D2]">
             <button onClick={loadHistory} className="text-xs font-semibold text-[#2B4739] underline">
-              {history === null ? 'Lihat riwayat transaksi' : `Riwayat Transaksi (${history.length})`}
+              {history === null ? 'Lihat riwayat transaksi' : `Riwayat Transaksi (${history.length + (salesHistory?.length ?? 0)})`}
             </button>
             {history !== null && (
               <div className="mt-2 space-y-1.5 max-h-56 overflow-y-auto">
@@ -213,13 +263,41 @@ function CustomerDetailModal({
                     </button>
                   </div>
                 ))}
-                {history.length === 0 && <p className="text-xs text-[#6E6853] italic">Belum ada transaksi.</p>}
+                {history.length === 0 && salesHistory !== null && salesHistory.length === 0 && (
+                  <p className="text-xs text-[#6E6853] italic">Belum ada transaksi.</p>
+                )}
+                {/* Jual Cepat (brief 1 Des 2026) -- penjualan ber-
+                    customer_id, seksi TERPISAH dari riwayat sewa di atas
+                    (muncul HANYA kalau ada, rental tanpa Jual Cepat sama
+                    sekali tidak melihat perubahan apa pun). */}
+                {salesHistory !== null && salesHistory.length > 0 && (
+                  <>
+                    <p className="text-[11px] font-bold text-[#6E6853] uppercase pt-1">Penjualan (Jual Cepat)</p>
+                    {salesHistory.map((s) => (
+                      <div key={s.id} className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#F1EEE2] border border-[#DBD5C1] text-xs">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-[#26302B]">
+                            {s.sale_number}
+                            {s.status === 'dibatalkan' && <span className="ml-1.5 text-[#A8412E]">(Dibatalkan)</span>}
+                          </p>
+                          <p className="text-[#6E6853]">
+                            {formatDateIndo(s.created_at.slice(0, 10), false)} {isOwner && `· ${formatIDR(s.total_price)}`}
+                          </p>
+                        </div>
+                        <button onClick={() => openSaleNota(s)} className="p-1.5 rounded-lg bg-white border border-[#DBD5C1] text-[#2B4739] shrink-0" title="Lihat Nota">
+                          <Receipt className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </>
+                )}
               </div>
             )}
           </div>
         </div>
       </ModalPanel>
       <InvoiceModal isOpen={invoiceData !== null} onClose={() => setInvoiceData(null)} data={invoiceData} />
+      <SaleInvoiceModal isOpen={saleInvoiceData !== null} onClose={() => setSaleInvoiceData(null)} data={saleInvoiceData} />
     </ModalBackdrop>
   );
 }

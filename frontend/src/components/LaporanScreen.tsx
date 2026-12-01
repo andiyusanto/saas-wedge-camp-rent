@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BarChart3, Download, Package, TrendingDown, TrendingUp } from 'lucide-react';
-import { fetchHistoryBookings, fetchPaymentsInYear } from '../hooks/useHistory';
-import type { HistoryBooking } from '../hooks/useHistory';
+import { fetchHistoryBookings, fetchPaymentsInYear, fetchHistorySales } from '../hooks/useHistory';
+import type { HistoryBooking, HistorySale } from '../hooks/useHistory';
 import { useItems } from '../hooks/useItems';
 import { formatIDR } from '../utils/formatters';
 import { buildMonthlyReport, buildCashReceivedByMonth, buildPerAlatReport, buildBarangJualReport, formatKeterpakaianPersen } from '../utils/reportAggregation';
@@ -36,6 +36,10 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
   // buildCashReceivedByMonth) -- supaya DP yang dibayar di tahun ini
   // untuk booking tahun depan (kasus umum di akhir tahun) tetap terhitung.
   const [paymentsInYear, setPaymentsInYear] = useState<{ amount: number; paid_at: string }[]>([]);
+  // Jual Cepat (brief 1 Des 2026) -- fetch TERPISAH, basis created_at
+  // (tanggal penjualan) dalam tahun yang dipilih, pola sama
+  // fetchHistoryBookings di atas (bukan ikut start_date booking apa pun).
+  const [salesInYear, setSalesInYear] = useState<HistorySale[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -43,10 +47,12 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
     Promise.all([
       fetchHistoryBookings(businessId, `${year}-01-01`, `${year}-12-31`, 'start_date'),
       fetchPaymentsInYear(businessId, year),
-    ]).then(([bookingsRes, paymentsRes]) => {
+      fetchHistorySales(businessId, `${year}-01-01`, `${year}-12-31`),
+    ]).then(([bookingsRes, paymentsRes, salesRes]) => {
       if (cancelled) return;
       setMonthlyBookings(bookingsRes.error ? [] : bookingsRes.rows);
       setPaymentsInYear(paymentsRes.error ? [] : paymentsRes.rows);
+      setSalesInYear(salesRes.error ? [] : salesRes.rows);
       setMonthlyLoading(false);
     });
     return () => {
@@ -54,12 +60,24 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
     };
   }, [businessId, year]);
 
-  const cashReceivedByMonth = useMemo(() => buildCashReceivedByMonth(paymentsInYear), [paymentsInYear]);
+  const salesInYearSelesai = useMemo(() => salesInYear.filter((s) => s.status !== 'dibatalkan'), [salesInYear]);
+
+  // "Uang Diterima" (koreksi koordinator: penjualan langsung lunas sekali
+  // -- dikelompokkan per tanggal PENJUALAN, bukan basis pembayaran
+  // terpisah) -- payments booking SEWA + penjualan Jual Cepat digabung
+  // (concat) SEBELUM dipanggil ke buildCashReceivedByMonth(), yang
+  // SENDIRI TIDAK diubah sama sekali (tidak ada risiko dobel hitung,
+  // penjualan tidak pernah punya baris booking_payments).
+  const cashReceivedByMonth = useMemo(() => {
+    const salesAsPayments = salesInYearSelesai.map((s) => ({ amount: s.total_price, paid_at: s.created_at }));
+    return buildCashReceivedByMonth([...paymentsInYear, ...salesAsPayments]);
+  }, [paymentsInYear, salesInYearSelesai]);
 
   const monthlyRows = useMemo(
-    () => buildMonthlyReport(monthlyBookings.filter((b) => b.status !== 'dibatalkan'), cashReceivedByMonth),
-    [monthlyBookings, cashReceivedByMonth],
+    () => buildMonthlyReport(monthlyBookings.filter((b) => b.status !== 'dibatalkan'), cashReceivedByMonth, salesInYearSelesai),
+    [monthlyBookings, cashReceivedByMonth, salesInYearSelesai],
   );
+  const hasPenjualanDataMonthly = monthlyRows.some((r) => r.jumlahPenjualan > 0);
   // Barang Jual (habis pakai), v1 (brief 16 Nov 2026) -- kolom/kartu baru
   // HANYA tampil kalau business ini memang pernah menjual sesuatu di
   // tahun yang dipilih, supaya rental tanpa barang jual sama sekali
@@ -102,6 +120,10 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
 
   const [perAlatBookings, setPerAlatBookings] = useState<HistoryBooking[]>([]);
   const [perAlatLoading, setPerAlatLoading] = useState(true);
+  // Jual Cepat (brief 1 Des 2026) -- penjualan di periode YANG SAMA
+  // dengan Bagian B (basis created_at, bukan overlap -- sales tidak
+  // punya rentang tanggal sewa untuk "melintasi batas periode").
+  const [perAlatSales, setPerAlatSales] = useState<HistorySale[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -109,9 +131,13 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
     // mode 'overlap' (bukan 'start_date') -- keterpakaian perlu tahu
     // booking yang melintasi batas periode (koordinator 16 Nov 2026),
     // lihat clipOccupiedDaysToPeriod() di reportAggregation.ts.
-    fetchHistoryBookings(businessId, periodStart, periodEnd, 'overlap').then((res) => {
+    Promise.all([
+      fetchHistoryBookings(businessId, periodStart, periodEnd, 'overlap'),
+      fetchHistorySales(businessId, periodStart, periodEnd),
+    ]).then(([bookingsRes, salesRes]) => {
       if (cancelled) return;
-      setPerAlatBookings(res.error ? [] : res.rows);
+      setPerAlatBookings(bookingsRes.error ? [] : bookingsRes.rows);
+      setPerAlatSales(salesRes.error ? [] : salesRes.rows.filter((s) => s.status !== 'dibatalkan'));
       setPerAlatLoading(false);
     });
     return () => {
@@ -133,8 +159,8 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
   // pendapatan), TANPA konsep keterpakaian/okupansi (tidak relevan untuk
   // barang habis pakai, beda dari alat sewa di atas).
   const barangJualRows = useMemo(
-    () => buildBarangJualReport(perAlatBookings.filter((b) => b.status !== 'dibatalkan'), periodStart, periodEnd),
-    [perAlatBookings, periodStart, periodEnd],
+    () => buildBarangJualReport(perAlatBookings.filter((b) => b.status !== 'dibatalkan'), periodStart, periodEnd, perAlatSales),
+    [perAlatBookings, periodStart, periodEnd, perAlatSales],
   );
 
   const sortedRows = useMemo(() => {
@@ -306,6 +332,7 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
                       <th className="p-2.5 font-semibold text-right">Uang Diterima</th>
                       <th className="p-2.5 font-semibold text-right">Jumlah Transaksi</th>
                       <th className="p-2.5 font-semibold text-right">Rata-rata</th>
+                      {hasPenjualanDataMonthly && <th className="p-2.5 font-semibold text-right">Jumlah Penjualan</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -330,6 +357,7 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
                         <td className="p-2.5 text-right font-bold text-[#2B4739]">{formatIDR(row.uangDiterima)}</td>
                         <td className="p-2.5 text-right">{row.jumlahTransaksi}</td>
                         <td className="p-2.5 text-right">{row.rataRata == null ? '-' : formatIDR(row.rataRata)}</td>
+                        {hasPenjualanDataMonthly && <td className="p-2.5 text-right">{row.jumlahPenjualan}</td>}
                       </tr>
                     ))}
                   </tbody>
@@ -526,7 +554,12 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
                   <div className="space-y-1.5">
                     {barangJualRows.map((r) => (
                       <div key={r.saleItemId} className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-[#26302B]">{r.name}</span>
+                        <span className="font-semibold text-[#26302B]">
+                          {r.name}
+                          {r.isService && (
+                            <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#2B4739]/10 text-[#2B4739]">Jasa</span>
+                          )}
+                        </span>
                         <span className="text-[#6E6853]">
                           {r.jumlahTerjual}x terjual — <strong className="text-[#26302B]">{formatIDR(r.pendapatan)}</strong>
                         </span>

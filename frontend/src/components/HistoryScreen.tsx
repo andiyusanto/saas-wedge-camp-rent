@@ -10,9 +10,11 @@ import { computeHistorySummary, downloadHistoryExcel } from '../utils/historyExp
 import { LaporanScreen } from './LaporanScreen';
 import { PaymentModal } from './PaymentModal';
 import { InvoiceModal } from './InvoiceModal';
+import { SaleInvoiceModal } from './SaleInvoiceModal';
+import type { SaleReceiptData } from '../utils/formatters';
 import { apiFetch } from '../lib/api';
 import { supabase } from '../lib/supabaseClient';
-import type { HistoryBooking } from '../hooks/useHistory';
+import type { HistoryBooking, HistorySale } from '../hooks/useHistory';
 
 function firstDayOfMonthStr(): string {
   const d = new Date();
@@ -102,17 +104,54 @@ export function HistoryScreen({
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [invoiceData, setInvoiceData] = useState<ReceiptData | null>(null);
   const [notaLoadingId, setNotaLoadingId] = useState<string | null>(null);
+  // Jual Cepat (brief 1 Des 2026) -- filter jenis transaksi, TERPISAH
+  // dari dropdown Status (yang cuma berlaku untuk status booking sewa).
+  // Default "semua" -- rental tanpa penjualan sama sekali tidak melihat
+  // perubahan apa pun (seksi Penjualan di bawah cuma muncul kalau ada
+  // barisnya, lihat render).
+  const [typeFilter, setTypeFilter] = useState<'semua' | 'sewa' | 'penjualan'>('semua');
+  const [saleInvoiceData, setSaleInvoiceData] = useState<SaleReceiptData | null>(null);
+  const [voidSaleTarget, setVoidSaleTarget] = useState<HistorySale | null>(null);
 
-  const { bookings, dueTodayCount, loading, error, refresh } = useHistory(businessId, from, to);
+  const { bookings, sales, dueTodayCount, loading, error, refresh } = useHistory(businessId, from, to);
 
-  const filtered = bookings.filter((b) => {
-    const matchesStatus = statusFilter === 'semua' || b.status === statusFilter;
-    const matchesCancelledVisibility = showCancelled || statusFilter === 'dibatalkan' || b.status !== 'dibatalkan';
+  const filteredSales = sales.filter((s) => {
+    const matchesCancelledVisibility = showCancelled || s.status !== 'dibatalkan';
     const q = searchQuery.toLowerCase();
-    const matchesSearch =
-      (b.customer?.name ?? '').toLowerCase().includes(q) || (b.booking_number ?? '').toLowerCase().includes(q);
-    return matchesStatus && matchesCancelledVisibility && matchesSearch;
+    const matchesSearch = (s.customer_name ?? '').toLowerCase().includes(q) || s.sale_number.toLowerCase().includes(q);
+    return matchesCancelledVisibility && matchesSearch;
   });
+
+  function openSaleNota(s: HistorySale) {
+    setSaleInvoiceData({
+      saleNumber: s.sale_number,
+      customerName: s.customer_name ?? '',
+      customerPhone: null,
+      lines: s.lines.map((l) => ({ name: l.name, quantity: l.quantity, unitPrice: l.price_at_sale, subtotal: l.subtotal })),
+      paymentMethod: s.payment_method,
+      totalPrice: s.total_price,
+      status: s.status,
+      businessName,
+      businessAddress,
+      businessLogoUrl,
+      createdAt: s.created_at,
+      isReprint: true,
+      reprintedAt: todayStrLocal(),
+    });
+  }
+
+  const filtered =
+    typeFilter === 'penjualan'
+      ? []
+      : bookings.filter((b) => {
+          const matchesStatus = statusFilter === 'semua' || b.status === statusFilter;
+          const matchesCancelledVisibility = showCancelled || statusFilter === 'dibatalkan' || b.status !== 'dibatalkan';
+          const q = searchQuery.toLowerCase();
+          const matchesSearch =
+            (b.customer?.name ?? '').toLowerCase().includes(q) || (b.booking_number ?? '').toLowerCase().includes(q);
+          return matchesStatus && matchesCancelledVisibility && matchesSearch;
+        });
+  const visibleFilteredSales = typeFilter === 'sewa' ? [] : filteredSales;
 
   async function openNota(b: HistoryBooking) {
     setNotaLoadingId(b.id);
@@ -240,7 +279,7 @@ export function HistoryScreen({
   async function handleExport() {
     setExporting(true);
     try {
-      await downloadHistoryExcel(filtered, { from, to, statusFilter, searchQuery });
+      await downloadHistoryExcel(filtered, { from, to, statusFilter, searchQuery }, visibleFilteredSales);
     } finally {
       setExporting(false);
     }
@@ -294,6 +333,18 @@ export function HistoryScreen({
               className="px-3 py-1.5 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-xs"
             />
             {to && <span className="text-[10px] text-[#6E6853]">{formatDateIndo(to, true)}</span>}
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-[#6E6853]">
+            Jenis
+            <select
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value as 'semua' | 'sewa' | 'penjualan')}
+              className="px-3 py-1.5 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-xs"
+            >
+              <option value="semua">Semua</option>
+              <option value="sewa">Sewa</option>
+              <option value="penjualan">Penjualan</option>
+            </select>
           </label>
           <label className="flex flex-col gap-1 text-xs text-[#6E6853]">
             Status
@@ -429,11 +480,11 @@ export function HistoryScreen({
         <p className="text-sm text-[#6E6853]">Memuat...</p>
       ) : error ? (
         <p className="text-sm text-[#A8412E]">Gagal memuat: {error}</p>
-      ) : filtered.length === 0 ? (
+      ) : filtered.length === 0 && visibleFilteredSales.length === 0 ? (
         <div className="bg-[#FBFAF4] rounded-2xl p-8 border border-[#DBD5C1] text-center text-[#6E6853] text-sm">
           Tidak ada transaksi pada rentang/filter ini.
         </div>
-      ) : (
+      ) : filtered.length > 0 ? (
         <div className="bg-[#FBFAF4] rounded-2xl border border-[#DBD5C1] shadow-xs overflow-x-auto">
           <table className="w-full text-xs min-w-[720px]">
             <thead>
@@ -574,6 +625,68 @@ export function HistoryScreen({
             </tbody>
           </table>
         </div>
+      ) : null}
+
+      {/* Jual Cepat (brief 1 Des 2026) -- seksi TERPISAH dari tabel sewa
+          di atas (kolom yang relevan jauh beda: tanpa tanggal ambil/
+          kembali). Rental tanpa penjualan sama sekali (visibleFilteredSales
+          selalu []) -- seksi ini tidak pernah dirender, Riwayat tampil
+          PERSIS seperti sebelum fitur ini ada (regresi). */}
+      {!loading && !error && visibleFilteredSales.length > 0 && (
+        <div className="bg-[#FBFAF4] rounded-2xl border border-[#DBD5C1] shadow-xs overflow-x-auto">
+          <div className="p-3 border-b border-[#DBD5C1]">
+            <h3 className="text-sm font-bold text-[#26302B]">Penjualan (Jual Cepat)</h3>
+          </div>
+          <table className="w-full text-xs min-w-[640px]">
+            <thead>
+              <tr className="border-b border-[#DBD5C1] text-left text-[#6E6853]">
+                <th className="p-3 font-semibold">No. Penjualan</th>
+                <th className="p-3 font-semibold">Pembeli</th>
+                <th className="p-3 font-semibold">Tanggal</th>
+                <th className="p-3 font-semibold text-right">Total</th>
+                <th className="p-3 font-semibold">Status</th>
+                <th className="p-3 font-semibold">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleFilteredSales.map((s) => (
+                <tr key={s.id} className="border-b border-[#E6E1D2] last:border-0">
+                  <td className="p-3 font-semibold text-[#26302B]">{s.sale_number}</td>
+                  <td className="p-3">{s.customer_name || 'Pembeli umum'}</td>
+                  <td className="p-3">{formatDateIndo(s.created_at.slice(0, 10))}</td>
+                  <td className="p-3 text-right font-semibold">{formatIDR(s.total_price)}</td>
+                  <td className="p-3">
+                    <span
+                      className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                        s.status === 'dibatalkan' ? 'bg-white text-[#6E6853] border-[#DBD5C1] line-through' : 'bg-[#E8EFEA] text-[#2B4739] border-[#2B4739]/30'
+                      }`}
+                    >
+                      {s.status === 'dibatalkan' ? 'Dibatalkan' : 'Selesai'}
+                    </span>
+                    {s.status === 'dibatalkan' && s.cancel_reason && (
+                      <p className="text-[10px] text-[#6E6853] italic mt-0.5">Alasan: {s.cancel_reason}</p>
+                    )}
+                  </td>
+                  <td className="p-3">
+                    <div className="flex items-center gap-2">
+                      <button onClick={() => openSaleNota(s)} className="text-[11px] font-bold text-[#2B4739] underline underline-offset-2">
+                        Nota
+                      </button>
+                      {s.status === 'selesai' && (
+                        <button
+                          onClick={() => setVoidSaleTarget(s)}
+                          className="text-[11px] font-bold text-[#A8412E] underline underline-offset-2"
+                        >
+                          Batalkan
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       </>
       )}
@@ -617,6 +730,18 @@ export function HistoryScreen({
 
       <InvoiceModal isOpen={invoiceData !== null} onClose={() => setInvoiceData(null)} data={invoiceData} />
 
+      <SaleInvoiceModal isOpen={saleInvoiceData !== null} onClose={() => setSaleInvoiceData(null)} data={saleInvoiceData} />
+
+      <VoidSaleModal
+        sale={voidSaleTarget}
+        session={session}
+        onClose={() => setVoidSaleTarget(null)}
+        onDone={() => {
+          setVoidSaleTarget(null);
+          refresh();
+        }}
+      />
+
       <VoidModal
         booking={voidTarget}
         session={session}
@@ -627,6 +752,93 @@ export function HistoryScreen({
         }}
       />
     </div>
+  );
+}
+
+// Jual Cepat (brief 1 Des 2026) -- Batalkan penjualan, owner-only
+// (HistoryScreen sudah digerbang di App.tsx, pola sama VoidModal di
+// bawah), alasan SELALU wajib (beda dari VoidModal booking yang cuma
+// wajib untuk status selesai/telat -- brief Jual Cepat eksplisit minta
+// alasan wajib tanpa pengecualian). Tidak ada sub-alur refund terpisah
+// seperti booking (brief tidak memintanya) -- stok non-jasa dikembalikan
+// otomatis oleh cancel_quick_sale() sendiri (migration 081).
+function VoidSaleModal({
+  sale,
+  session,
+  onClose,
+  onDone,
+}: {
+  sale: HistorySale | null;
+  session: Session;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!sale) return null;
+
+  async function handleCancel() {
+    if (!reason.trim()) {
+      setError('Alasan pembatalan wajib diisi.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await apiFetch(session, `/api/sales/${sale!.id}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      setReason('');
+      onDone();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+    setSaving(false);
+  }
+
+  return (
+    <ModalBackdrop>
+      <ModalPanel className="bg-[#FBFAF4] w-full max-w-sm rounded-2xl border border-[#DBD5C1] shadow-xl overflow-hidden">
+        <div className="bg-[#A8412E] px-5 py-4 text-white flex items-center justify-between">
+          <h2 className="text-base font-bold">Batalkan Penjualan {sale.sale_number}</h2>
+          <button
+            onClick={() => {
+              setReason('');
+              setError(null);
+              onClose();
+            }}
+            className="p-1.5 rounded-lg hover:bg-white/10 text-white transition"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        <div className="p-5 space-y-3 text-xs sm:text-sm">
+          {error && <p className="text-[#A8412E] font-semibold bg-[#A8412E]/10 p-2.5 rounded-lg">{error}</p>}
+          <p className="text-[#6E6853]">
+            Stok barang (non-jasa) di penjualan ini akan dikembalikan otomatis. Tindakan ini tidak bisa dibatalkan.
+          </p>
+          <label className="block">
+            <span className="font-bold text-[#26302B]">Alasan</span>
+            <textarea
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              rows={2}
+              className="mt-1 w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+            />
+          </label>
+          <button
+            onClick={handleCancel}
+            disabled={saving}
+            className="w-full px-4 py-2.5 rounded-xl bg-[#A8412E] hover:bg-[#8F3726] text-white font-bold text-sm shadow-md transition disabled:opacity-60"
+          >
+            {saving ? 'Membatalkan...' : 'Batalkan Penjualan'}
+          </button>
+        </div>
+      </ModalPanel>
+    </ModalBackdrop>
   );
 }
 

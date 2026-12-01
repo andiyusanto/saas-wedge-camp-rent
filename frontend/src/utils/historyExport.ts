@@ -1,5 +1,5 @@
-import type { HistoryBooking } from '../hooks/useHistory';
-import { rentalDays, formatDateIndo, bookingStatusLabel, computeRemainingBalance } from './formatters';
+import type { HistoryBooking, HistorySale } from '../hooks/useHistory';
+import { rentalDays, formatDateIndo, bookingStatusLabel, computeRemainingBalance, PAYMENT_METHOD_LABEL } from './formatters';
 
 // Export Excel Riwayat Transaksi — permintaan Andi 29 Okt, dikoreksi 3x
 // (lihat commit message). exceljs di-import DINAMIS di buildAndDownload()
@@ -318,7 +318,16 @@ export async function downloadLaporanExcel(args: {
   URL.revokeObjectURL(url);
 }
 
-export async function downloadHistoryExcel(allFiltered: HistoryBooking[], filters: HistoryExportFilters): Promise<void> {
+export async function downloadHistoryExcel(
+  allFiltered: HistoryBooking[],
+  filters: HistoryExportFilters,
+  // Jual Cepat (brief 1 Des 2026) -- opsional, default [] supaya
+  // pemanggil yang belum diperbarui (atau rental tanpa Jual Cepat sama
+  // sekali) menghasilkan file PERSIS seperti sebelum fitur ini ada
+  // (regresi, pola sama Barang Jual/Pembayaran di bawah: sheet "Penjualan"
+  // cuma dibuat kalau ada baris).
+  allFilteredSales: HistorySale[] = [],
+): Promise<void> {
   const ExcelJS = (await import('exceljs')).default;
   const workbook = new ExcelJS.Workbook();
 
@@ -480,6 +489,39 @@ export async function downloadHistoryExcel(allFiltered: HistoryBooking[], filter
       const row = pembayaranSheet.addRow(r);
       row.getCell('paid_at').numFmt = 'dd-mm-yyyy';
       row.getCell('amount').numFmt = '#,##0';
+    }
+  }
+
+  // --- Sheet "Penjualan" (Jual Cepat, brief 1 Des 2026) -- penjualan
+  // TANPA sewa alat, TERPISAH dari sheet "Transaksi" (kolom beda jauh:
+  // tanpa tanggal ambil/kembali) -- cuma dibuat kalau ada data (pola
+  // sama "Penjualan Barang"/"Pembayaran" di atas). Menampilkan SEMUA
+  // status (termasuk dibatalkan) -- riwayat lengkap, pola sama
+  // "Transaksi".
+  if (allFilteredSales.length > 0) {
+    const penjualanJualCepatSheet = workbook.addWorksheet('Penjualan');
+    penjualanJualCepatSheet.columns = [
+      { header: 'No. Penjualan', key: 'sale_number', width: 20 },
+      { header: 'Pembeli', key: 'customer_name', width: 22 },
+      { header: 'Tanggal', key: 'created_at', width: 14 },
+      { header: 'Barang/Jasa', key: 'lines', width: 32 },
+      { header: 'Cara Bayar', key: 'payment_method', width: 14 },
+      { header: 'Total (Rp)', key: 'total_price', width: 16 },
+      { header: 'Status', key: 'status', width: 14 },
+    ];
+    penjualanJualCepatSheet.getRow(1).font = { bold: true };
+    for (const s of allFilteredSales) {
+      const row = penjualanJualCepatSheet.addRow({
+        sale_number: s.sale_number,
+        customer_name: s.customer_name || 'Pembeli umum',
+        created_at: excelDate(s.created_at.slice(0, 10)),
+        lines: s.lines.map((l) => `${l.name} (${l.quantity}x)`).join('; '),
+        payment_method: PAYMENT_METHOD_LABEL[s.payment_method] ?? s.payment_method,
+        total_price: s.total_price,
+        status: s.status === 'dibatalkan' ? 'Dibatalkan' : 'Selesai',
+      });
+      row.getCell('created_at').numFmt = 'dd-mm-yyyy';
+      row.getCell('total_price').numFmt = '#,##0';
     }
   }
 

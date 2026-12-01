@@ -273,12 +273,169 @@ export async function fetchPaymentsInYear(
   return { rows, error: null };
 }
 
+// Jual Cepat (brief 1 Des 2026) -- baris penjualan TANPA sewa alat,
+// tabel TERPISAH dari bookings (lihat migration 081). Riwayat
+// menampilkannya di filter "Semua"/"Penjualan" di SAMPING booking
+// sewa, basis tanggal = sales.created_at (sama seperti Laporan Bagian
+// A, brief eksplisit) -- BUKAN start_date (sales tidak punya konsep
+// itu).
+export type HistorySale = {
+  id: string;
+  sale_number: string;
+  customer_name: string | null;
+  payment_method: 'tunai' | 'transfer' | 'qris';
+  total_price: number;
+  status: 'selesai' | 'dibatalkan';
+  cancel_reason: string | null;
+  created_at: string;
+  // sale_item_id/is_service (join sale_items) ditambah untuk Laporan
+  // Bagian B (reportAggregation.ts buildBarangJualReport) -- dikelompokkan
+  // SAMA PERSIS dengan barang jual dari transaksi sewa (per sale_item_id),
+  // is_service dipakai label "Jasa". sale_item_id null kalau barang
+  // sudah dihapus dari katalog (tidak mungkin sebenarnya, soft-delete
+  // saja, jaga-jaga join null).
+  lines: { sale_item_id: string | null; name: string; quantity: number; price_at_sale: number; subtotal: number; is_service: boolean }[];
+};
+
+type RawSale = {
+  id: string;
+  sale_number: string;
+  customer_name: string | null;
+  payment_method: 'tunai' | 'transfer' | 'qris';
+  total_price: number;
+  status: 'selesai' | 'dibatalkan';
+  cancel_reason: string | null;
+  created_at: string;
+  sale_lines:
+    | { sale_item_id: string | null; name: string; quantity: number; price_at_sale: number; subtotal: number; sale_items: { is_service: boolean } | null }[]
+    | null;
+};
+
+const SALES_SELECT_FIELDS =
+  'id, sale_number, customer_name, payment_method, total_price, status, cancel_reason, created_at, sale_lines(sale_item_id, name, quantity, price_at_sale, subtotal, sale_items(is_service))';
+
+function mapSale(row: RawSale): HistorySale {
+  return {
+    id: row.id,
+    sale_number: row.sale_number,
+    customer_name: row.customer_name,
+    payment_method: row.payment_method,
+    total_price: row.total_price,
+    status: row.status,
+    cancel_reason: row.cancel_reason,
+    created_at: row.created_at,
+    lines: (row.sale_lines ?? []).map((l) => ({
+      sale_item_id: l.sale_item_id,
+      name: l.name,
+      quantity: l.quantity,
+      price_at_sale: l.price_at_sale,
+      subtotal: l.subtotal,
+      is_service: l.sale_items?.is_service ?? false,
+    })),
+  };
+}
+
+// Pola PERSIS fetchHistoryBookings (paginasi paralel, CLAUDE.md bagian
+// 7) -- filter `created_at` dalam [from, to] (tanggal, bukan datetime,
+// sama format dengan filter Riwayat yang sudah ada).
+export async function fetchHistorySales(
+  businessId: string,
+  from: string,
+  to: string,
+): Promise<{ rows: HistorySale[]; error: string | null }> {
+  if (!supabase) return { rows: [], error: null };
+
+  const PAGE_SIZE = 1000;
+  const fromTs = `${from}T00:00:00`;
+  const toTs = `${to}T23:59:59.999`;
+
+  const { count, error: countError } = await supabase
+    .from('sales')
+    .select('id', { count: 'exact', head: true })
+    .eq('business_id', businessId)
+    .gte('created_at', fromTs)
+    .lte('created_at', toTs);
+  if (countError) return { rows: [], error: countError.message };
+
+  const totalPages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE));
+  const pageResults = await Promise.all(
+    Array.from({ length: totalPages }, (_, pageIndex) => {
+      const offset = pageIndex * PAGE_SIZE;
+      return supabase!
+        .from('sales')
+        .select(SALES_SELECT_FIELDS)
+        .eq('business_id', businessId)
+        .gte('created_at', fromTs)
+        .lte('created_at', toTs)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .range(offset, offset + PAGE_SIZE - 1);
+    }),
+  );
+
+  const firstError = pageResults.find((r) => r.error)?.error;
+  if (firstError) return { rows: [], error: firstError.message };
+
+  const rows = pageResults.flatMap((r) => (r.data ?? []) as unknown as RawSale[]);
+  return { rows: rows.map(mapSale), error: null };
+}
+
+// Jual Cepat (brief 1 Des 2026) -- "Uang Diterima" per bulan (Laporan
+// Bagian A) ikut menjumlah penjualan selesai (langsung lunas sekali,
+// tanpa konsep DP/cicilan) -- dipetakan ke bentuk {amount, paid_at}
+// yang SAMA dengan fetchPaymentsInYear() supaya bisa di-concat sebelum
+// dipanggil ke buildCashReceivedByMonth() TANPA mengubah fungsi itu
+// sama sekali. Penjualan dibatalkan TIDAK ikut dihitung.
+export async function fetchSalesInYear(
+  businessId: string,
+  year: number,
+): Promise<{ rows: { amount: number; paid_at: string }[]; error: string | null }> {
+  if (!supabase) return { rows: [], error: null };
+
+  const PAGE_SIZE = 1000;
+  const from = `${year}-01-01T00:00:00`;
+  const to = `${year}-12-31T23:59:59.999`;
+
+  const { count, error: countError } = await supabase
+    .from('sales')
+    .select('id', { count: 'exact', head: true })
+    .eq('business_id', businessId)
+    .eq('status', 'selesai')
+    .gte('created_at', from)
+    .lte('created_at', to);
+  if (countError) return { rows: [], error: countError.message };
+
+  const totalPages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE));
+  const pageResults = await Promise.all(
+    Array.from({ length: totalPages }, (_, pageIndex) => {
+      const offset = pageIndex * PAGE_SIZE;
+      return supabase!
+        .from('sales')
+        .select('amount:total_price, paid_at:created_at, id')
+        .eq('business_id', businessId)
+        .eq('status', 'selesai')
+        .gte('created_at', from)
+        .lte('created_at', to)
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+        .range(offset, offset + PAGE_SIZE - 1);
+    }),
+  );
+
+  const firstError = pageResults.find((r) => r.error)?.error;
+  if (firstError) return { rows: [], error: firstError.message };
+
+  const rows = pageResults.flatMap((r) => (r.data ?? []) as { amount: number; paid_at: string }[]);
+  return { rows, error: null };
+}
+
 // Riwayat cuma butuh data tersimpan (transaksi yang range tanggalnya sudah
 // lewat/ditutup) — tidak perlu perhitungan live is_overdue/suggested_late_fee
 // seperti useTrackings, jadi query langsung ke Supabase (pola sama seperti
 // useItems.ts), bukan lewat backend.
 export function useHistory(businessId: string | undefined, from: string, to: string) {
   const [bookings, setBookings] = useState<HistoryBooking[]>([]);
+  const [sales, setSales] = useState<HistorySale[]>([]);
   const [dueTodayCount, setDueTodayCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -286,6 +443,7 @@ export function useHistory(businessId: string | undefined, from: string, to: str
   const refresh = useCallback(async () => {
     if (!supabase || !businessId) {
       setBookings([]);
+      setSales([]);
       setDueTodayCount(0);
       setLoading(false);
       return;
@@ -294,8 +452,9 @@ export function useHistory(businessId: string | undefined, from: string, to: str
     setLoading(true);
     setError(null);
 
-    const [{ rows: allRows, error: pageError }, dueTodayResult] = await Promise.all([
+    const [{ rows: allRows, error: pageError }, { rows: saleRows, error: saleError }, dueTodayResult] = await Promise.all([
       fetchHistoryBookings(businessId, from, to, 'start_date'),
+      fetchHistorySales(businessId, from, to),
       supabase
         .from('bookings')
         .select('id', { count: 'exact', head: true })
@@ -304,13 +463,14 @@ export function useHistory(businessId: string | undefined, from: string, to: str
         .eq('end_date', todayStr()),
     ]);
 
-    if (pageError) {
-      setError(pageError);
+    if (pageError || saleError) {
+      setError(pageError ?? saleError);
       setLoading(false);
       return;
     }
 
     setBookings(allRows);
+    setSales(saleRows);
     setDueTodayCount(dueTodayResult.count ?? 0);
     setLoading(false);
   }, [businessId, from, to]);
@@ -319,5 +479,5 @@ export function useHistory(businessId: string | undefined, from: string, to: str
     refresh();
   }, [refresh]);
 
-  return { bookings, dueTodayCount, loading, error, refresh };
+  return { bookings, sales, dueTodayCount, loading, error, refresh };
 }

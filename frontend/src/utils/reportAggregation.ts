@@ -1,4 +1,4 @@
-import type { HistoryBooking } from '../hooks/useHistory';
+import type { HistoryBooking, HistorySale } from '../hooks/useHistory';
 import { rentalDays, computeRemainingBalance } from './formatters';
 import { itemSubtotal, bookingPenaltyByType } from './historyExport';
 
@@ -51,6 +51,16 @@ export type MonthlyReportRow = {
   // ada minimal satu transaksi berisi pembebasan (pola sama diskon).
   dendaDibebaskanJumlah: number;
   dendaDibebaskanNilai: number;
+  // Jual Cepat (brief 1 Des 2026) -- jumlah penjualan TANPA sewa alat
+  // (tabel `sales`, migration 081) di bulan ini, basis sales.created_at
+  // (BUKAN bookings.start_date seperti kolom lain di baris ini). Kolom
+  // cuma muncul di LaporanScreen.tsx kalau ada minimal satu penjualan di
+  // tahun ini (pola sama Barang Jual/Diskon) -- rental tanpa Jual Cepat
+  // sama sekali: selalu 0, tidak mengubah tampilan.
+  jumlahPenjualan: number;
+  // "Transaksi Sewa" / rata-rata per transaksi TIDAK berubah (tetap
+  // jumlahTransaksi booking saja) -- jumlahPenjualan dihitung TERPISAH,
+  // bukan ditambahkan ke jumlahTransaksi.
   jumlahTransaksi: number;
   rataRata: number | null; // null kalau jumlahTransaksi 0
   // null = tidak ada pembanding (Januari -- bulan sebelumnya di luar
@@ -87,6 +97,13 @@ export function buildCashReceivedByMonth(paymentsInYear: { amount: number; paid_
 export function buildMonthlyReport(
   bookingsInYearExcludingCancelled: HistoryBooking[],
   uangDiterimaByMonth: Map<number, number>,
+  // Jual Cepat (brief 1 Des 2026) -- opsional, default [] supaya
+  // pemanggil yang belum diperbarui (atau rental tanpa Jual Cepat sama
+  // sekali) menghasilkan laporan PERSIS seperti sebelum fitur ini ada
+  // (regresi). HARUS sudah dikecualikan status 'dibatalkan' oleh
+  // pemanggil, basis bulan dari `created_at` (BUKAN start_date -- sales
+  // tidak punya konsep itu).
+  salesInYearExcludingCancelled: HistorySale[] = [],
 ): MonthlyReportRow[] {
   const byMonth = new Map<number, HistoryBooking[]>();
   for (const b of bookingsInYearExcludingCancelled) {
@@ -94,6 +111,14 @@ export function buildMonthlyReport(
     const list = byMonth.get(month) ?? [];
     list.push(b);
     byMonth.set(month, list);
+  }
+
+  const salesByMonth = new Map<number, HistorySale[]>();
+  for (const s of salesInYearExcludingCancelled) {
+    const month = Number(s.created_at.slice(5, 7));
+    const list = salesByMonth.get(month) ?? [];
+    list.push(s);
+    salesByMonth.set(month, list);
   }
 
   const rows: MonthlyReportRow[] = [];
@@ -135,6 +160,18 @@ export function buildMonthlyReport(
       }
     }
 
+    // Jual Cepat (brief 1 Des 2026) -- ikut masuk pendapatanBarangJual
+    // (DITAMBAHKAN ke barang jual dari transaksi sewa, bukan kolom
+    // terpisah -- brief eksplisit "Penjualan Barang = barang jual dari
+    // transaksi sewa + Jual Cepat") dan totalPemasukan (lewat variabel
+    // yang sama). jumlahPenjualan DIHITUNG TERPISAH, tidak ikut
+    // jumlahTransaksi/rataRata di bawah (yang tetap murni booking sewa).
+    const sales = salesByMonth.get(month) ?? [];
+    for (const s of sales) {
+      pendapatanBarangJual += s.total_price;
+    }
+    const jumlahPenjualan = sales.length;
+
     const totalPemasukan = pendapatanSewa + pendapatanBarangJual + dendaTelat + dendaKerusakan;
     const jumlahTransaksi = bookings.length;
     const rataRata = jumlahTransaksi > 0 ? totalPemasukan / jumlahTransaksi : null;
@@ -157,6 +194,7 @@ export function buildMonthlyReport(
       diskon,
       dendaDibebaskanJumlah,
       dendaDibebaskanNilai,
+      jumlahPenjualan,
       jumlahTransaksi,
       rataRata,
       perubahanPersenVsBulanLalu,
@@ -369,26 +407,64 @@ export function formatKeterpakaianPersen(persen: number): string {
 // disewa, dibeli putus), cuma jumlah terjual + pendapatan.
 // ----------------------------------------------------------------
 
-export type BarangJualReportRow = { saleItemId: string; name: string; jumlahTransaksi: number; jumlahTerjual: number; pendapatan: number };
+// isService (Jual Cepat, brief 1 Des 2026) -- true kalau SEMUA baris
+// agregat untuk sale_item_id ini berasal dari barang bertanda jasa
+// (is_service, hanya pernah muncul lewat Jual Cepat -- barang jual DI
+// DALAM transaksi sewa tidak pernah mengirim is_service sama sekali,
+// jadi baris itu tidak pernah menaikkan penghitung jasa). false (default)
+// untuk barang biasa, regresi aman untuk rental tanpa Jual Cepat.
+export type BarangJualReportRow = {
+  saleItemId: string;
+  name: string;
+  jumlahTransaksi: number;
+  jumlahTerjual: number;
+  pendapatan: number;
+  isService: boolean;
+};
 
 // Terima dataset yang SAMA dengan buildPerAlatReport (overlap set) --
 // cuma disaring ke "mulai di periode" di sini juga, konsisten semantik
 // jumlahTransaksi/pendapatan di atas (metrik transaksi, bukan okupansi
-// yang memang tidak ada untuk barang jual).
-export function buildBarangJualReport(bookingsOverlapExcludingCancelled: HistoryBooking[], periodStart: string, periodEnd: string): BarangJualReportRow[] {
+// yang memang tidak ada untuk barang jual). `salesInPeriodExcludingCancelled`
+// (Jual Cepat, opsional, default []) -- sudah difilter TANGGAL PENJUALAN
+// (created_at) dalam [periodStart, periodEnd] oleh pemanggil, status
+// 'selesai' saja (dibatalkan tidak dihitung, sesuai brief).
+export function buildBarangJualReport(
+  bookingsOverlapExcludingCancelled: HistoryBooking[],
+  periodStart: string,
+  periodEnd: string,
+  salesInPeriodExcludingCancelled: HistorySale[] = [],
+): BarangJualReportRow[] {
   const startedInPeriod = bookingsOverlapExcludingCancelled.filter(
     (b) => b.start_date >= periodStart && b.start_date <= periodEnd,
   );
 
-  type Agg = { name: string; bookingIds: Set<string>; jumlahTerjual: number; pendapatan: number };
+  type Agg = { name: string; bookingIds: Set<string>; jumlahTerjual: number; pendapatan: number; serviceCount: number; totalLineCount: number };
   const bySaleItemId = new Map<string, Agg>();
   for (const b of startedInPeriod) {
     for (const s of b.saleItems) {
-      const agg = bySaleItemId.get(s.sale_item_id) ?? { name: s.name, bookingIds: new Set(), jumlahTerjual: 0, pendapatan: 0 };
+      const agg = bySaleItemId.get(s.sale_item_id) ?? { name: s.name, bookingIds: new Set(), jumlahTerjual: 0, pendapatan: 0, serviceCount: 0, totalLineCount: 0 };
       agg.bookingIds.add(b.id);
       agg.jumlahTerjual += s.quantity;
       agg.pendapatan += s.subtotal;
+      agg.totalLineCount += 1;
       bySaleItemId.set(s.sale_item_id, agg);
+    }
+  }
+
+  // Jual Cepat -- digabung ke peta YANG SAMA per sale_item_id (barang
+  // yang sama bisa terjual lewat transaksi sewa MAUPUN Jual Cepat,
+  // keduanya harus dijumlah jadi satu baris, bukan dua baris terpisah).
+  for (const s of salesInPeriodExcludingCancelled) {
+    for (const l of s.lines) {
+      if (!l.sale_item_id) continue;
+      const agg = bySaleItemId.get(l.sale_item_id) ?? { name: l.name, bookingIds: new Set(), jumlahTerjual: 0, pendapatan: 0, serviceCount: 0, totalLineCount: 0 };
+      agg.bookingIds.add(s.id);
+      agg.jumlahTerjual += l.quantity;
+      agg.pendapatan += l.subtotal;
+      agg.totalLineCount += 1;
+      if (l.is_service) agg.serviceCount += 1;
+      bySaleItemId.set(l.sale_item_id, agg);
     }
   }
 
@@ -399,6 +475,7 @@ export function buildBarangJualReport(bookingsOverlapExcludingCancelled: History
       jumlahTransaksi: agg.bookingIds.size,
       jumlahTerjual: agg.jumlahTerjual,
       pendapatan: agg.pendapatan,
+      isService: agg.serviceCount > 0 && agg.serviceCount === agg.totalLineCount,
     }))
     .sort((a, b) => b.pendapatan - a.pendapatan);
 }

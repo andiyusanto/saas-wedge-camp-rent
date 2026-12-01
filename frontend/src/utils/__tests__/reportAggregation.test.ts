@@ -11,7 +11,7 @@ import {
   clipOccupiedDaysToPeriod,
   formatKeterpakaianPersen,
 } from '../reportAggregation.js';
-import type { HistoryBooking, HistoryBookingItem, HistorySaleItem } from '../../hooks/useHistory.js';
+import type { HistoryBooking, HistoryBookingItem, HistorySaleItem, HistorySale } from '../../hooks/useHistory.js';
 
 function item(overrides: Partial<HistoryBookingItem>): HistoryBookingItem {
   return {
@@ -53,6 +53,22 @@ function booking(overrides: Partial<HistoryBooking>): HistoryBooking {
 
 function saleItem(overrides: Partial<HistorySaleItem>): HistorySaleItem {
   return { sale_item_id: 'baterai', name: 'Baterai AA', quantity: 1, price_at_booking: 10_000, subtotal: 10_000, ...overrides };
+}
+
+// Jual Cepat (brief 1 Des 2026) -- fixture HistorySale minimal.
+function sale(overrides: Partial<HistorySale>): HistorySale {
+  return {
+    id: 's1',
+    sale_number: 'JL-20260305-01',
+    customer_name: null,
+    payment_method: 'tunai',
+    total_price: 30_000,
+    status: 'selesai',
+    cancel_reason: null,
+    created_at: '2026-03-05',
+    lines: [{ sale_item_id: 'baterai', name: 'Baterai AA', quantity: 3, price_at_sale: 10_000, subtotal: 30_000, is_service: false }],
+    ...overrides,
+  };
 }
 
 test('buildMonthlyReport: status batal TIDAK dihitung (caller harus filter sebelum memanggil)', () => {
@@ -325,4 +341,102 @@ test('buildMonthlyReport: tanpa pembebasan, dendaDibebaskanJumlah/Nilai nol (reg
   const rows = buildMonthlyReport(bookings, new Map());
   assert.equal(rows[5].dendaDibebaskanJumlah, 0);
   assert.equal(rows[5].dendaDibebaskanNilai, 0);
+});
+
+// ----------------------------------------------------------------
+// Jual Cepat (brief 1 Des 2026) -- buildMonthlyReport param ke-3
+// opsional (default []) + buildBarangJualReport param ke-4 opsional.
+// ----------------------------------------------------------------
+
+test('buildMonthlyReport: tanpa param sales (default []) -> jumlahPenjualan 0, totalPemasukan identik seperti sebelum fitur ini (regresi)', () => {
+  const bookings = [booking({ id: 'b1', start_date: '2026-07-05', total_price: 50_000, dp_paid: 50_000 })];
+  const rows = buildMonthlyReport(bookings, new Map());
+  assert.equal(rows[6].jumlahPenjualan, 0);
+  assert.equal(rows[6].pendapatanBarangJual, 0);
+  assert.equal(rows[6].totalPemasukan, 50_000);
+});
+
+test('buildMonthlyReport: penjualan Jual Cepat ikut pendapatanBarangJual + totalPemasukan, jumlahPenjualan dihitung terpisah dari jumlahTransaksi', () => {
+  const bookings = [booking({ id: 'b1', start_date: '2026-07-05', total_price: 50_000, dp_paid: 50_000 })];
+  const sales = [sale({ id: 's1', created_at: '2026-07-10', total_price: 30_000 }), sale({ id: 's2', created_at: '2026-07-20', total_price: 20_000 })];
+  const rows = buildMonthlyReport(bookings, new Map(), sales);
+  const juli = rows[6];
+  assert.equal(juli.jumlahPenjualan, 2);
+  assert.equal(juli.pendapatanBarangJual, 50_000);
+  assert.equal(juli.totalPemasukan, 50_000 + 50_000);
+  // jumlahTransaksi/rataRata TETAP murni booking sewa (brief eksplisit:
+  // "Transaksi Sewa / rata-rata per transaksi tidak berubah").
+  assert.equal(juli.jumlahTransaksi, 1);
+  assert.equal(juli.rataRata, 100_000);
+});
+
+test('buildMonthlyReport: penjualan dibatalkan TIDAK dihitung (caller wajib sudah menyaring, dibuktikan ikut salah kalau lupa)', () => {
+  const bookings = [booking({ id: 'b1', start_date: '2026-08-01', total_price: 10_000, dp_paid: 10_000 })];
+  const sales = [sale({ id: 's1', created_at: '2026-08-05', total_price: 999_999, status: 'dibatalkan' })];
+  const rows = buildMonthlyReport(bookings, new Map(), sales);
+  // Fungsi murni tidak menyaring -- kalau caller lupa filter, baris
+  // dibatalkan tetap ikut masuk (pola sama test booking batal di atas).
+  assert.equal(rows[7].pendapatanBarangJual, 999_999);
+});
+
+test('buildCashReceivedByMonth: Uang Diterima Jual Cepat digabung lewat concat (pola brief), bukan dihitung ulang di dalam fungsi', () => {
+  const payments = [{ amount: 50_000, paid_at: '2026-09-10' }];
+  const salesAsPayments = [{ amount: 30_000, paid_at: '2026-09-15' }];
+  const byMonth = buildCashReceivedByMonth([...payments, ...salesAsPayments]);
+  assert.equal(byMonth.get(9), 80_000);
+});
+
+test('buildBarangJualReport: tanpa param sales (default []) -> identik seperti sebelum fitur ini (regresi)', () => {
+  const bookings = [booking({ id: 'b1', start_date: '2026-03-05', saleItems: [saleItem({})] })];
+  const rows = buildBarangJualReport(bookings, '2026-03-01', '2026-03-31');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].pendapatan, 10_000);
+  assert.equal(rows[0].isService, false);
+});
+
+test('buildBarangJualReport: Jual Cepat digabung ke sale_item_id yang SAMA dengan barang jual transaksi sewa', () => {
+  const bookings = [booking({ id: 'b1', start_date: '2026-03-05', saleItems: [saleItem({ sale_item_id: 'baterai', subtotal: 10_000, quantity: 1 })] })];
+  const sales = [sale({ id: 's1', created_at: '2026-03-10' })]; // 30_000, qty 3, sale_item_id 'baterai'
+  const rows = buildBarangJualReport(bookings, '2026-03-01', '2026-03-31', sales);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].jumlahTerjual, 4); // 1 (sewa) + 3 (Jual Cepat)
+  assert.equal(rows[0].pendapatan, 40_000);
+  assert.equal(rows[0].jumlahTransaksi, 2); // 1 booking + 1 sale
+});
+
+test('buildBarangJualReport: Jual Cepat dibatalkan tidak dihitung kalau caller sudah menyaring sebelum memanggil', () => {
+  const bookings: HistoryBooking[] = [];
+  const sales = [sale({ id: 's1', created_at: '2026-03-10' }), sale({ id: 's2', created_at: '2026-03-11', status: 'dibatalkan' })].filter(
+    (s) => s.status !== 'dibatalkan',
+  );
+  const rows = buildBarangJualReport(bookings, '2026-03-01', '2026-03-31', sales);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].jumlahTerjual, 3);
+});
+
+test('buildBarangJualReport: barang Jasa (semua baris is_service) diberi label isService=true', () => {
+  const bookings: HistoryBooking[] = [];
+  const sales = [
+    sale({
+      id: 's1',
+      created_at: '2026-03-10',
+      lines: [{ sale_item_id: 'jasa-cuci', name: 'Jasa Cuci Tenda', quantity: 1, price_at_sale: 20_000, subtotal: 20_000, is_service: true }],
+    }),
+  ];
+  const rows = buildBarangJualReport(bookings, '2026-03-01', '2026-03-31', sales);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].isService, true);
+});
+
+test('buildBarangJualReport: barang campuran (ada baris non-jasa untuk sale_item_id yang sama) -> isService=false', () => {
+  const bookings = [booking({ id: 'b1', start_date: '2026-03-05', saleItems: [saleItem({ sale_item_id: 'x', subtotal: 5_000, quantity: 1 })] })];
+  const sales = [
+    sale({
+      id: 's1',
+      created_at: '2026-03-10',
+      lines: [{ sale_item_id: 'x', name: 'Barang X', quantity: 1, price_at_sale: 5_000, subtotal: 5_000, is_service: false }],
+    }),
+  ];
+  const rows = buildBarangJualReport(bookings, '2026-03-01', '2026-03-31', sales);
+  assert.equal(rows[0].isService, false);
 });
