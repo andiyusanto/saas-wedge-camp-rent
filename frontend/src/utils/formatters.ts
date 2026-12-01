@@ -768,6 +768,62 @@ export function computeDiscountAmount(brutoRental: number, brutoSaleItems: numbe
   return Math.round((bruto * percent) / 100);
 }
 
+// Rincian di atas "Total Tagihan Sewa" (brief 1 Des 2026, Catat
+// Transaksi) -- MURNI penyusun tampilan dari angka yang SUDAH dihitung
+// form (selectedEntries/explodedBundles/selectedSaleEntries/
+// discountAmount di NewBookingModal.tsx) -- TIDAK ADA rumus harga baru
+// di sini sama sekali. Paket = SATU baris ringkas (totalForAllInstances
+// -- sudah dipotong proporsional kalau ada komponen yang di-override/
+// dihapus, lihat explodeBundleToComponents), detail komponennya cuma
+// dibawa di `components` untuk expand opsional per paket, TIDAK ikut
+// dijumlah terpisah (sudah termasuk di subtotal baris paket itu sendiri).
+//
+// TIDAK ADA parameter "disesuaikan manual" -- NewBookingModal.tsx tidak
+// pernah punya field override total (beda dari Ubah Jadwal/Ubah Alat),
+// jadi skenario itu TIDAK BISA terjadi di form ini (koreksi koordinator
+// 1 Des 2026, dihapus dari rencana awal supaya tidak jadi kode mati).
+export type TransactionSummaryLine = {
+  kind: 'item' | 'bundle' | 'sale' | 'discount';
+  label: string;
+  // Positif untuk alat/paket/barang jual, NEGATIF untuk diskon --
+  // SUM seluruh baris (termasuk diskon) = totalPrice form, dibuktikan
+  // lewat test terhadap payload sungguhan, bukan diasumsikan dari
+  // konstruksi (koreksi koordinator poin 2).
+  subtotal: number;
+  components?: { label: string; subtotal: number }[];
+};
+
+export function buildTransactionSummaryLines(params: {
+  items: { name: string; quantity: number; subtotal: number }[];
+  bundles: { name: string; quantity: number; subtotal: number; components: { name: string; quantity: number; subtotal: number }[] }[];
+  saleItems: { name: string; quantity: number; subtotal: number }[];
+  discount: { label: string; amount: number } | null;
+}): TransactionSummaryLine[] {
+  const lines: TransactionSummaryLine[] = [];
+  for (const it of params.items) {
+    lines.push({ kind: 'item', label: `${it.name} ×${it.quantity}`, subtotal: it.subtotal });
+  }
+  for (const b of params.bundles) {
+    lines.push({
+      kind: 'bundle',
+      label: `📦 ${b.name} ×${b.quantity}`,
+      subtotal: b.subtotal,
+      components: b.components.map((c) => ({ label: `${c.name} ×${c.quantity}`, subtotal: c.subtotal })),
+    });
+  }
+  for (const s of params.saleItems) {
+    lines.push({ kind: 'sale', label: `${s.name} (jual) ×${s.quantity}`, subtotal: s.subtotal });
+  }
+  if (params.discount && params.discount.amount > 0) {
+    lines.push({ kind: 'discount', label: `Diskon ${params.discount.label}`, subtotal: -params.discount.amount });
+  }
+  return lines;
+}
+
+export function sumTransactionSummaryLines(lines: TransactionSummaryLine[]): number {
+  return lines.reduce((sum, l) => sum + l.subtotal, 0);
+}
+
 export const PAYMENT_METHOD_LABEL: Record<string, string> = {
   tunai: 'Tunai',
   transfer: 'Transfer',

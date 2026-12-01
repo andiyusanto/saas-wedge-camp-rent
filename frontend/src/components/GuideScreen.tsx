@@ -665,6 +665,15 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           dilanjutkan).
         </Note>
         <Note>
+          Sebelum Simpan, muncul rincian per baris (alat, paket, barang jual, diskon) tepat di atas kotak{' '}
+          <Ui>Total Tagihan Sewa</Ui> — jumlahnya selalu persis sama dengan Total (sudah termasuk pembulatan alokasi
+          harga paket & diskon). Kalau lebih dari 3 baris, di HP ditampilkan 3 baris dulu + tombol{' '}
+          <Ui>Lihat rincian (+N lainnya)</Ui> (di layar lebar, semua baris langsung tampil tanpa tombol). Baris paket
+          bisa ditekan untuk melihat/menyembunyikan rincian komponennya. Di bawah kotak Total ada juga baris ringkas
+          lama sewa & rentang tanggal (mis. "1 hari · 13-12-2026 – 14-12-2026"). Tidak ada alat/paket/barang jual
+          dipilih sama sekali? Bagian rincian ini tidak muncul.
+        </Note>
+        <Note>
           <strong>Draf &amp; keranjang.</strong> Isian form disimpan otomatis di PERANGKAT ini (bukan dikirim ke
           server) begitu kamu mulai mengisi — kalau formnya ditutup tanpa tekan Simpan (mis. pelanggan masih
           mempertimbangkan alat lain), isiannya tidak hilang. Tombol <Ui>Draf (N)</Ui> muncul di navbar begitu ada

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { X, Calendar, Plus, CheckCircle2, User, ShieldCheck, History, Search, Camera, Image, Trash2 } from 'lucide-react';
+import { X, Calendar, Plus, CheckCircle2, User, ShieldCheck, History, Search, Camera, Image, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
 import { useItems } from '../hooks/useItems';
 import type { Item } from '../hooks/useItems';
@@ -36,6 +36,8 @@ import {
   endDateForDays,
   deriveAutoEndDate,
   computeDiscountAmount,
+  buildTransactionSummaryLines,
+  type TransactionSummaryLine,
 } from '../utils/formatters';
 
 // Paket Alat Tahap 1 (brief 15 Nov 2026, migration 064) — satu paket
@@ -295,6 +297,12 @@ export function NewBookingModal({
   // diskon") -- default true, cuma relevan kalau selectedCustomer punya
   // customer_type_id.
   const [applyDiscount, setApplyDiscount] = useState(true);
+  // Rincian di atas "Total Tagihan Sewa" (brief 1 Des 2026) -- direset
+  // tiap modal dibuka (lihat didInitForOpenSessionRef di bawah), BUKAN
+  // dipertahankan lintas sesi buka-tutup (komponen ini tidak unmount,
+  // pola sama dpMatchedTotal Bagian E).
+  const [summaryExpanded, setSummaryExpanded] = useState(false);
+  const [expandedBundleKeys, setExpandedBundleKeys] = useState<Set<string>>(new Set());
   // Cocokkan pelanggan existing via nomor WA (tugas kecil 23 Nov 2026) --
   // begitu nomor yang diketik cocok dengan pelanggan lama, pilih OTOMATIS
   // (supaya tanda diskon/Waspada langsung terlihat sebelum Simpan) --
@@ -412,6 +420,8 @@ export function NewBookingModal({
     const needsCatalogReady = !!requestPrefill || !!draftId || !!preselectedBundleId;
     if (needsCatalogReady && (itemsLoading || bundlesLoading || saleItemsLoading)) return;
     didInitForOpenSessionRef.current = true;
+    setSummaryExpanded(false);
+    setExpandedBundleKeys(new Set());
     if (requestPrefill) {
       activeDraftIdRef.current = null;
       setStartDate(requestPrefill.startDate);
@@ -791,6 +801,42 @@ export function NewBookingModal({
       : 0;
 
   const totalPrice = rentalBruto + saleItemsTotal - discountAmount;
+
+  // Rincian di atas "Total Tagihan Sewa" (brief 1 Des 2026) -- MURNI dari
+  // angka yang SUDAH dihitung di atas (selectedEntries/explodedBundles/
+  // selectedSaleEntries/discountAmount), TIDAK ADA rumus baru. Jumlah
+  // seluruh baris SELALU persis totalPrice (dibuktikan lewat test
+  // transactionSummaryLines.test.ts, bukan diasumsikan di sini).
+  const summaryLines = buildTransactionSummaryLines({
+    items: selectedEntries
+      .map(([itemId, qty]) => {
+        const item = items.find((i) => i.id === itemId);
+        if (!item) return null;
+        return { name: item.name, quantity: qty, subtotal: qty * itemRentalPrice(item, days) };
+      })
+      .filter((l): l is NonNullable<typeof l> => l !== null),
+    bundles: explodedBundles.map((b) => ({
+      name: b.bundle.name,
+      quantity: b.qty,
+      subtotal: b.exploded.totalForAllInstances,
+      components: b.exploded.lines.map((l) => ({
+        name: items.find((i) => i.id === l.item_id)?.name ?? '(alat tidak dikenal)',
+        quantity: l.quantity,
+        subtotal: l.subtotal,
+      })),
+    })),
+    saleItems: selectedSaleEntries
+      .map(([saleItemId, qty]) => {
+        const saleItem = saleItems.find((s) => s.id === saleItemId);
+        if (!saleItem) return null;
+        return { name: saleItem.name, quantity: qty, subtotal: qty * saleItem.price };
+      })
+      .filter((l): l is NonNullable<typeof l> => l !== null),
+    discount:
+      discountAmount > 0 && selectedCustomerType
+        ? { label: `${selectedCustomerType.name} ${selectedCustomerType.discount_percent}%`, amount: discountAmount }
+        : null,
+  });
 
   const remainingPayment = Math.max(0, totalPrice - (Number(dpPaid) || 0));
 
@@ -1185,6 +1231,65 @@ export function NewBookingModal({
       activeDraftIdRef.current = null;
     }
     onSaved(body.id);
+  }
+
+  // Satu baris rincian (brief 1 Des 2026) -- dipakai DUA KALI (blok
+  // sm:hidden terpotong + blok hidden sm:block lengkap di bawah) supaya
+  // tidak menulis ulang JSX-nya dua kali. Baris paket bisa diklik untuk
+  // membuka/menutup nama komponennya sendiri (state TERPISAH dari
+  // summaryExpanded keseluruhan) -- `keySuffix` membedakan id elemen
+  // antara dua blok supaya tidak ada id duplikat di DOM yang sama.
+  function renderSummaryLine(line: TransactionSummaryLine, index: number, keySuffix: string) {
+    const bundleKey = `${keySuffix}-${index}`;
+    const isBundle = line.kind === 'bundle' && line.components && line.components.length > 0;
+    const isExpanded = expandedBundleKeys.has(bundleKey);
+    return (
+      <div key={bundleKey}>
+        <div
+          className={`flex items-center justify-between text-xs px-1 ${line.kind === 'discount' ? 'text-[#A65C2A] font-semibold' : 'text-[#26302B]'}`}
+          {...(isBundle
+            ? {
+                role: 'button',
+                tabIndex: 0,
+                'aria-expanded': isExpanded,
+                onClick: () =>
+                  setExpandedBundleKeys((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(bundleKey)) next.delete(bundleKey);
+                    else next.add(bundleKey);
+                    return next;
+                  }),
+                onKeyDown: (e: ReactKeyboardEvent) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    (e.currentTarget as HTMLElement).click();
+                  }
+                },
+                className: 'flex items-center justify-between text-xs px-1 text-[#26302B] cursor-pointer',
+              }
+            : {})}
+        >
+          <span className="flex items-center gap-1 truncate pr-2">
+            {isBundle && (isExpanded ? <ChevronUp className="w-3 h-3 shrink-0" /> : <ChevronDown className="w-3 h-3 shrink-0" />)}
+            <span className="truncate">{line.label}</span>
+          </span>
+          <span className="shrink-0 font-semibold">
+            {line.subtotal < 0 ? '-' : ''}
+            {formatIDR(Math.abs(line.subtotal))}
+          </span>
+        </div>
+        {isBundle && isExpanded && (
+          <div className="pl-5 space-y-0.5 mt-0.5">
+            {line.components!.map((c, ci) => (
+              <div key={ci} className="flex items-center justify-between text-[11px] text-[#6E6853] px-1">
+                <span className="truncate pr-2">{c.label}</span>
+                <span className="shrink-0">{formatIDR(c.subtotal)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
   }
 
   return (
@@ -2064,10 +2169,39 @@ export function NewBookingModal({
               </div>
             </div>
 
-            {discountAmount > 0 && (
-              <div className="flex items-center justify-between text-xs text-[#A65C2A] font-semibold px-1">
-                <span>Diskon {selectedCustomerType?.name} {selectedCustomerType?.discount_percent}%</span>
-                <span>-{formatIDR(discountAmount)}</span>
+            {/* Rincian di atas "Total Tagihan Sewa" (brief 1 Des 2026) --
+                kosong (tidak ada apa pun terpilih) = tidak dirender sama
+                sekali. ≤3 baris: semua baris langsung tampil di mobile
+                MAUPUN desktop (tanpa tombol). >3 baris: DUA blok
+                terpisah per breakpoint Tailwind (bukan JS matchMedia,
+                pola mobile-first project) -- sm:hidden terpotong 3
+                baris pertama + tombol buka/tutup, hidden sm:block SELALU
+                lengkap. Kedua blok TIDAK PERNAH tampil bersamaan
+                (display:none saling meniadakan salah satunya), jadi
+                pembaca layar tidak pernah membacakan isinya dua kali
+                walau keduanya ada di DOM. */}
+            {summaryLines.length > 0 && (
+              <div className="space-y-1">
+                {summaryLines.length <= 3 ? (
+                  summaryLines.map((line, i) => renderSummaryLine(line, i, 'all'))
+                ) : (
+                  <>
+                    <div className="sm:hidden space-y-1">
+                      {(summaryExpanded ? summaryLines : summaryLines.slice(0, 3)).map((line, i) => renderSummaryLine(line, i, 'mobile'))}
+                      <button
+                        type="button"
+                        aria-expanded={summaryExpanded}
+                        onClick={() => setSummaryExpanded((v) => !v)}
+                        className="text-[11px] font-semibold text-[#2B4739] hover:underline px-1"
+                      >
+                        {summaryExpanded ? 'Sembunyikan' : `Lihat rincian (+${summaryLines.length - 3} lainnya)`}
+                      </button>
+                    </div>
+                    <div className="hidden sm:block space-y-1">
+                      {summaryLines.map((line, i) => renderSummaryLine(line, i, 'desktop'))}
+                    </div>
+                  </>
+                )}
               </div>
             )}
             <div className="p-3 rounded-xl bg-[#2B4739] text-[#FBFAF4] flex items-center justify-between">
@@ -2076,6 +2210,12 @@ export function NewBookingModal({
                 <p className="text-lg font-extrabold">{formatIDR(totalPrice)}</p>
               </div>
             </div>
+            {startDate && endDate && (
+              <p className="text-[11px] text-[#6E6853] px-1">
+                {formatRentalDuration(days, business.duration_label_style, business.rental_day_mode)} ·{' '}
+                {formatDateIndo(startDate, false)} – {formatDateIndo(endDate, false)}
+              </p>
+            )}
           </div>
 
           <div className="flex items-center space-x-2 pt-1">
