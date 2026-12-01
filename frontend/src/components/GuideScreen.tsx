@@ -755,7 +755,8 @@ export function GuideScreen({ businessName }: { businessName: string }) {
         <Note>
           Kalau isian Harga per hari kelihatan janggal (mis. tarif hari lanjutan malah naik, atau ada hari di
           tengah yang Rp0 padahal hari sebelum-sesudahnya berbayar), muncul peringatan <Ui>Periksa tarif alat
-          ini</Ui> langsung di bawah kolomnya, plus penanda <Ui>⚠ Tarif</Ui> di daftar Katalog supaya kelihatan
+          ini</Ui> langsung di atas bagian Harga per hari (tetap kelihatan walau bagian itu belum dibuka),
+          plus penanda <Ui>⚠ Tarif</Ui> di daftar Katalog supaya kelihatan
           tanpa perlu buka form edit satu-satu. Ini cuma peringatan, bukan penghalang — kadang memang disengaja
           (mis. alat gratis setelah hari tertentu), jadi tetap bisa disimpan apa adanya kalau memang itu maksudnya.
         </Note>
