@@ -16,6 +16,7 @@ import { TOKO_PUBLIC_HOST, resolveTokoPageUrl, resolveStatusPageUrl } from '../l
 import { computeItemRentalPrice, combinedComponentRates, applyBundleDiscount, derivePriceLabel } from '../lib/pricing.js';
 import type { ItemDayRates, BundleComponent } from '../lib/pricing.js';
 import { resolveBankAccountsForDisplay } from '../lib/paymentSnapshot.js';
+import { buildSocialLinks, type SocialLink } from '../lib/socialLinks.js';
 
 const router = Router();
 
@@ -97,6 +98,31 @@ export type PublicPageData = {
   return_deadline_next_day?: boolean | null;
   items: PublicItem[];
   bundles?: PublicBundle[];
+  // Gelombang 2 Bagian A (sosmed) + B (Maps) + D (Barang Jual), migration
+  // 082 — opsional (`?`) supaya backend lama + DB migration belum jalan
+  // tidak pecah (undefined diperlakukan sama seperti null di seluruh
+  // titik pemakaian, pola sama district_name/timezone di atas).
+  social_instagram?: string | null;
+  social_tiktok?: string | null;
+  social_facebook?: string | null;
+  social_threads?: string | null;
+  social_youtube?: string | null;
+  social_other_url?: string | null;
+  maps_url?: string | null;
+  maps_embed_src?: string | null;
+  show_maps_on_receipt?: boolean;
+  sale_items?: PublicSaleItem[];
+};
+
+// Bagian D (Barang Jual di Etalase, Tahap 1 — katalog saja).
+export type PublicSaleItem = {
+  id: string;
+  name: string;
+  price: number;
+  image_url: string | null;
+  is_service: boolean;
+  in_stock: boolean;
+  stock: number | null;
 };
 
 // Dipakai bareng oleh Etalase (PublicPageData) dan halaman status
@@ -974,6 +1000,55 @@ export function renderPage(
     ? buildWhatsAppUrl(page.public_phone, `Halo ${page.business_name}, saya lihat Etalase Online kalian dan tertarik sewa alat.`)
     : null;
 
+  // Gelombang 2 Bagian A — link FINAL dibangun di sini dari username yang
+  // SUDAH tersimpan di DB (lihat socialLinks.ts), dipakai dua kali (header
+  // + footer, keputusan Andi) lewat helper socialIconsHtml() yang sama.
+  const socialLinks = buildSocialLinks({
+    social_instagram: page.social_instagram ?? null,
+    social_tiktok: page.social_tiktok ?? null,
+    social_facebook: page.social_facebook ?? null,
+    social_threads: page.social_threads ?? null,
+    social_youtube: page.social_youtube ?? null,
+    social_other_url: page.social_other_url ?? null,
+  });
+  function socialIconsHtml(links: SocialLink[]): string {
+    if (links.length === 0) return '';
+    return `<div style="display:flex;gap:10px;flex-wrap:wrap;">${links
+      .map(
+        (l) =>
+          `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(l.label)}" style="display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:999px;background:#2B4739;color:#fff;font-weight:700;font-size:0.8rem;text-decoration:none;flex-shrink:0;">${escapeHtml(l.label.charAt(0))}</a>`,
+      )
+      .join('')}</div>`;
+  }
+
+  // Gelombang 2 Bagian B — maps_url sudah divalidasi domain Google di DB
+  // (migration 082 CHECK constraint), escapeHtml tetap dipakai di titik
+  // render (pertahanan berlapis, bukan pengganti validasi DB).
+  const mapsUrl = page.maps_url ?? null;
+  const mapsEmbedSrc = page.maps_embed_src ?? null;
+
+  // Gelombang 2 Bagian B — footer baru (peta "ketuk untuk lihat" → alamat
+  // → tombol Maps → ikon sosmed). Kalau TIDAK ADA satu pun dari ketiga isi
+  // baru ini, footer ini TIDAK DIRENDER SAMA SEKALI — tampilan persis
+  // seperti sebelum fitur ini ada (regresi dijamin, diverifikasi Playwright).
+  const mapsSocialFooterHtml =
+    mapsEmbedSrc || mapsUrl || socialLinks.length > 0
+      ? `<section style="margin-top:24px;padding-top:16px;border-top:1px solid #DBD5C1;">
+    ${
+      mapsEmbedSrc
+        ? `<div id="maps-embed-box" onclick="loadMapsEmbed()" data-src="${escapeHtml(mapsEmbedSrc)}" style="cursor:pointer;height:240px;border-radius:12px;border:1px solid #DBD5C1;background:#F1EEE2;display:flex;align-items:center;justify-content:center;color:#6E6853;font-size:0.85rem;font-weight:700;margin-bottom:12px;">📍 Ketuk untuk lihat peta</div>`
+        : ''
+    }
+    ${page.address ? `<p style="margin:0 0 10px;color:#6E6853;font-size:0.85rem;">📍 ${escapeHtml(page.address)}</p>` : ''}
+    ${
+      mapsUrl
+        ? `<a href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-bottom:12px;background:#FBFAF4;color:#2B4739;font-weight:700;font-size:0.8rem;padding:8px 14px;border-radius:10px;text-decoration:none;border:1px solid #2B4739;">Buka di Google Maps</a>`
+        : ''
+    }
+    ${socialLinks.length > 0 ? socialIconsHtml(socialLinks) : ''}
+  </section>`
+      : '';
+
   const jsonLd: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'LocalBusiness',
@@ -1008,6 +1083,9 @@ export function renderPage(
   // DILEBUR ke chip "Paket" yang sama (sentinel data-cat __paket__)
   // supaya tidak ada 2 chip berlabel sama — bukan dua chip terpisah.
   const PAKET_SENTINEL = '__paket__';
+  const SALE_ITEM_SENTINEL = '__barang_jual__';
+  const saleItems = page.sale_items ?? [];
+  const hasSaleItems = saleItems.length > 0;
   const hasLiteralPaketCategoryCollision =
     hasBundles && page.items.some((item) => (item.category ?? '').trim().toLowerCase() === 'paket');
   const categories = Array.from(
@@ -1025,7 +1103,7 @@ export function renderPage(
   // navbar in-app. Di sini plain button + scrollBy() vanilla JS, bukan
   // komponen React, tapi UX-nya sama persis.
   const categoryFilterHtml =
-    categories.length > 1 || hasBundles
+    categories.length > 1 || hasBundles || hasSaleItems
       ? `<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
     <button type="button" id="cat-scroll-left" aria-label="Geser ke kiri" style="flex-shrink:0;width:28px;height:28px;border-radius:8px;border:1px solid #DBD5C1;background:#FBFAF4;color:#26302B;font-weight:700;cursor:pointer;">&lsaquo;</button>
     <div id="cat-filter" class="cat-filter" style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;">
@@ -1034,6 +1112,7 @@ export function renderPage(
       ${categories
         .map((cat) => `<button type="button" class="cat-pill" data-cat="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`)
         .join('\n      ')}
+      ${hasSaleItems ? `<button type="button" class="cat-pill" data-cat="${SALE_ITEM_SENTINEL}">🛒 Barang Jual</button>` : ''}
     </div>
     <button type="button" id="cat-scroll-right" aria-label="Geser ke kanan" style="flex-shrink:0;width:28px;height:28px;border-radius:8px;border:1px solid #DBD5C1;background:#FBFAF4;color:#26302B;font-weight:700;cursor:pointer;">&rsaquo;</button>
   </div>`
@@ -1188,13 +1267,62 @@ export function renderPage(
         .join('\n')
     : '';
 
-  // Paket (bundlesHtml) digabung ke grid yang sama, SELALU di depan alat
-  // satuan (urutan "Semua": paket dulu, lalu alat — brief 17 Nov 2026).
-  // Pesan "belum ada katalog" cuma relevan kalau BENAR-BENAR tidak ada
-  // alat maupun paket sama sekali.
+  // Bagian D (Gelombang 2, brief 1 Des 2026) -- katalog Barang Jual,
+  // TANPA tombol Pilih/keranjang/data-action sama sekali (berbeda dari
+  // alat/paket) -- diganti baris "Beli di toko atau tanya via WhatsApp"
+  // + tombol WA mini (HANYA kalau public_phone terisi, koreksi
+  // koordinator poin 4 -- kalau tidak ada nomor, cukup teks polos "Beli
+  // di toko"). Pakai class .item-card yang SAMA (perbaikan c48128d)
+  // supaya otomatis rata dengan kartu alat/paket. Stok TIDAK ikut
+  // perhitungan tanggal (statis dari get_public_page(), tidak disentuh
+  // checkAvailability() sama sekali).
+  const saleItemsHtml = saleItems.length
+    ? saleItems
+        .map((saleItem) => {
+          const stockLabel = saleItem.is_service
+            ? 'Tersedia'
+            : saleItem.in_stock
+              ? `Tersedia (${saleItem.stock})`
+              : 'Habis';
+          const stockColor = !saleItem.in_stock ? '#A8412E' : '#2B4739';
+          const waSaleUrl = page.public_phone
+            ? buildWhatsAppUrl(page.public_phone, `Halo, saya mau tanya ${saleItem.name}`)
+            : null;
+          return `<div class="item-card" data-cat="${SALE_ITEM_SENTINEL}" style="background:#FBFAF4;border:1px solid #DBD5C1;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;${saleItem.in_stock ? '' : 'opacity:0.6;'}">
+  ${
+    saleItem.image_url
+      ? `<img src="${escapeHtml(saleItem.image_url)}" alt="${escapeHtml(saleItem.name)}" class="zoomable" style="width:100%;height:160px;object-fit:cover;display:block;" loading="lazy" onclick="openZoom(this)" />`
+      : NO_PHOTO_ICON
+  }
+  <div style="padding:12px;display:flex;flex-direction:column;flex:1;">
+    <p title="${escapeHtml(saleItem.name)}" style="margin:0;font-weight:700;color:#26302B;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
+      ${escapeHtml(saleItem.name)}
+      ${saleItem.is_service ? `<span style="margin-left:4px;font-size:0.65rem;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(43,71,57,0.1);color:#2B4739;vertical-align:middle;">Jasa</span>` : ''}
+    </p>
+    <p style="margin:6px 0 0;font-weight:700;color:#2B4739;">${formatIDR(saleItem.price)}</p>
+    <p style="margin:4px 0 0;font-size:0.75rem;font-weight:700;color:${stockColor};">${stockLabel}</p>
+    <div style="margin-top:auto;padding-top:10px;">
+      <p style="margin:0 0 6px;font-size:0.75rem;color:#6E6853;">${waSaleUrl ? 'Beli di toko atau tanya via WhatsApp' : 'Beli di toko'}</p>
+      ${
+        waSaleUrl
+          ? `<a href="${escapeHtml(waSaleUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;width:100%;text-align:center;box-sizing:border-box;padding:7px 10px;border-radius:10px;background:#2B4739;color:#fff;font-weight:700;font-size:0.75rem;text-decoration:none;">Tanya via WhatsApp</a>`
+          : ''
+      }
+    </div>
+  </div>
+</div>`;
+        })
+        .join('\n')
+    : '';
+
+  // Paket (bundlesHtml) → alat (itemsHtml) → barang jual (saleItemsHtml),
+  // urutan tetap ini untuk "Semua" (barang jual paling bawah -- fokus
+  // utama Etalase tetap alat sewa, lihat CLAUDE.md bagian 6). Pesan
+  // "belum ada katalog" cuma relevan kalau BENAR-BENAR tidak ada alat
+  // maupun paket maupun barang jual sama sekali.
   const catalogGridHtml =
-    bundlesHtml || itemsHtml
-      ? `${bundlesHtml}\n${itemsHtml}`
+    bundlesHtml || itemsHtml || saleItemsHtml
+      ? `${bundlesHtml}\n${itemsHtml}\n${saleItemsHtml}`
       : `<p style="color:#6E6853;">Katalog alat belum ditambahkan.</p>`;
 
   return `<!doctype html>
@@ -1398,6 +1526,7 @@ export function renderPage(
     <h1 style="margin:0;font-size:1.5rem;color:#26302B;">${escapeHtml(page.business_name)}</h1>
     ${locationLabel ? `<p style="margin:4px 0 0;color:#6E6853;font-size:0.875rem;">${escapeHtml(locationLabel)}</p>` : ''}`
     }
+    ${socialLinks.length > 0 ? `<div style="margin-top:8px;">${socialIconsHtml(socialLinks)}</div>` : ''}
     ${page.description ? `<p style="margin:10px 0 0;color:#26302B;line-height:1.5;">${escapeHtml(page.description)}</p>` : ''}
     ${page.address ? `<p style="margin:10px 0 0;color:#6E6853;font-size:0.875rem;">📍 ${escapeHtml(page.address)}</p>` : ''}
     ${page.operating_hours ? `<p style="margin:4px 0 0;color:#6E6853;font-size:0.875rem;white-space:pre-line;">🕒 ${escapeHtml(page.operating_hours)}</p>` : ''}
@@ -1405,11 +1534,18 @@ export function renderPage(
       const label = returnDeadlineLabel(page.return_deadline_time, page.return_deadline_next_day, page.timezone);
       return label ? `<p style="margin:4px 0 0;color:#6E6853;font-size:0.875rem;">⏰ ${escapeHtml(label)}</p>` : '';
     })()}
-    ${
-      waUrl
-        ? `<a href="${escapeHtml(waUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:14px;background:#2B4739;color:#fff;font-weight:700;font-size:0.875rem;padding:10px 18px;border-radius:12px;text-decoration:none;">Hubungi via WhatsApp</a>`
-        : ''
-    }
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
+      ${
+        waUrl
+          ? `<a href="${escapeHtml(waUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#2B4739;color:#fff;font-weight:700;font-size:0.875rem;padding:10px 18px;border-radius:12px;text-decoration:none;">Hubungi via WhatsApp</a>`
+          : ''
+      }
+      ${
+        mapsUrl
+          ? `<a href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#FBFAF4;color:#2B4739;font-weight:700;font-size:0.875rem;padding:10px 18px;border-radius:12px;text-decoration:none;border:1px solid #2B4739;">📍 Buka di Google Maps</a>`
+          : ''
+      }
+    </div>
   </header>
 
   <section>
@@ -1458,6 +1594,8 @@ export function renderPage(
   </section>`
       : ''
   }
+
+  ${mapsSocialFooterHtml}
 
   <footer style="margin-top:32px;padding-top:16px;border-top:1px solid #DBD5C1;font-size:0.75rem;color:#6E6853;">
     Etalase online ini dibuat pakai <a href="https://sewalog.com" style="color:#2B4739;font-weight:600;">Sewalog</a>.
@@ -1548,6 +1686,31 @@ function closeZoom(e) {
 document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') document.getElementById('lightbox').style.display = 'none';
 });
+
+// Gelombang 2 Bagian B — kotak peta "ketuk untuk lihat". TANPA iframe sama
+// sekali di HTML awal (hemat kuota, tidak diam-diam memuat google.com
+// sebelum pengunjung memintanya) -- iframe baru dibuat di sini, SETELAH
+// diketuk, dan src-nya di-set lewat properti DOM (bukan innerHTML string)
+// supaya tidak pernah lewat parser HTML sama sekali (coordinator review
+// 1 Des 2026). dataset.src otomatis ter-decode balik oleh browser dari
+// atribut HTML (escapeHtml() di server meng-encode &amp; dkk saat menulis
+// atribut data-src -- membacanya lewat .dataset memberi string ASLI,
+// bukan string yang masih ter-encode).
+function loadMapsEmbed() {
+  var box = document.getElementById('maps-embed-box');
+  if (!box) return;
+  var src = box.dataset.src;
+  if (!src) return;
+  var iframe = document.createElement('iframe');
+  iframe.src = src;
+  iframe.loading = 'lazy';
+  iframe.referrerPolicy = 'no-referrer-when-downgrade';
+  iframe.style.width = '100%';
+  iframe.style.height = '240px';
+  iframe.style.border = '0';
+  iframe.style.borderRadius = '12px';
+  box.replaceWith(iframe);
+}
 
 (function () {
   // Filter kategori — murni show/hide sisi klien, semua item sudah ada
