@@ -1170,18 +1170,27 @@ export function GuideScreen({ businessName }: { businessName: string }) {
         </Note>
         <p className="font-bold text-xs mt-2">Cara Hitung Denda Telat</p>
         <p>
-          Di bawah Batas Jam Kembali — empat pilihan: <Ui>Bertahap per 12 jam</Ui> (default, sama seperti sekarang —
+          Di bawah Batas Jam Kembali — lima pilihan: <Ui>Bertahap per 12 jam</Ui> (default, sama seperti sekarang —
           50% tarif tiap blok 12 jam), <Ui>Per hari penuh (24 jam)</Ui> (lewat toleransi 1 menit pun langsung
           dihitung 1 hari, tanpa setengah hari), <Ui>Per jam</Ui> (nominal Rp tetap PER TRANSAKSI, bukan per alat —
-          wajib isi nominal lebih dari Rp0), dan <Ui>Tanpa denda otomatis</Ui> (saran Rp0, rincian disembunyikan).
-          Toleransi telat tetap jadi titik mulai hitung di SEMUA pilihan, dan nominal di layar <Ui>Kembalikan</Ui>{' '}
-          tetap bisa diisi manual apa pun modenya.
+          wajib isi nominal lebih dari Rp0), <Ui>Atur sendiri</Ui> (persen bertingkat sendiri per jam telat, lihat di
+          bawah), dan <Ui>Tanpa denda otomatis</Ui> (saran Rp0, rincian disembunyikan). Toleransi telat tetap jadi
+          titik mulai hitung di SEMUA pilihan, dan nominal di layar <Ui>Kembalikan</Ui> tetap bisa diisi manual apa
+          pun modenya.
         </p>
         <Note>
           Mode <Ui>Per jam</Ui> punya batas atas opsional (aktif default): "Batasi maksimal setara Per hari penuh" —
           supaya telat lama tidak membengkak tanpa batas. Contoh: telat 30 jam dengan Rp10.000/jam harusnya
           Rp300.000, tapi kalau sewa 2 hari Rp30rb/hari, batas atas memotongnya jadi Rp60.000 (setara 2 hari penuh,
           sama seperti kalau pakai mode "Per hari penuh" untuk telat sejumlah jam yang sama).
+        </Note>
+        <Note>
+          Mode <Ui>Atur sendiri</Ui>: isi sendiri sampai 4 tingkat "Setelah X jam telat → Y% dari tarif hari
+          berikutnya" (jam harus naik 1-24, persen 1-100% tidak boleh turun antar tingkat — boleh sama). Tiap 24 jam
+          penuh otomatis dihitung 100%, berapa pun tingkat tertinggi yang diatur. Contoh preset "25% tiap 6 jam": alat
+          Rp30rb/hari, telat 30 jam (toleransi 0) = 1 hari penuh (100% × Rp30rb) + 6 jam sisa (25% × Rp30rb) =
+          Rp37.500. Ada 3 tombol preset siap pakai plus "Kosong" untuk mengatur sendiri dari nol. Pindah ke mode lain
+          lalu kembali tidak menghapus tingkat yang sudah diisi (pola sama nominal mode Per jam).
         </Note>
         <Note>
           Mode <Ui>Tanpa denda otomatis</Ui>: status "Terlambat" di kartu transaksi & kartu ringkasan berubah jadi

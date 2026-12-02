@@ -254,6 +254,9 @@ async function main() {
       late_fee_mode: 'bertahap_12jam',
       late_fee_per_hour: null,
       late_fee_per_hour_cap_enabled: true,
+      // Mode "Atur sendiri" (migration 084) — baku null, sama pola
+      // late_fee_per_hour di atas (lihat demoReset.ts).
+      late_fee_custom_tiers: null,
       logo_url: DEMO_LOGO_URL,
     }),
   });

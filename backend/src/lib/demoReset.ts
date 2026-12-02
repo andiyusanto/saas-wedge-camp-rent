@@ -414,6 +414,11 @@ export async function resetDemoData(): Promise<DemoResetResult> {
       late_fee_mode: 'bertahap_12jam',
       late_fee_per_hour: null,
       late_fee_per_hour_cap_enabled: true,
+      // Mode "Atur sendiri" (migration 084) — baku null, sama pola
+      // late_fee_per_hour di atas: pengunjung demo bisa mencoba mode ini
+      // lewat Kelola Usaha, harus direset tiap kali supaya demo tidak
+      // membawa sisa tiers dari pengunjung sebelumnya.
+      late_fee_custom_tiers: null,
       logo_url: DEMO_LOGO_URL,
     }),
   });
