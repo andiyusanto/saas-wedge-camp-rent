@@ -47,6 +47,7 @@ function booking(overrides: Partial<HistoryBooking>): HistoryBooking {
     penalties: [],
     payments: [],
     rental_day_mode: 'per_hari_kalender',
+    extra_charges: [],
     ...overrides,
   };
 }
@@ -439,4 +440,25 @@ test('buildBarangJualReport: barang campuran (ada baris non-jasa untuk sale_item
   ];
   const rows = buildBarangJualReport(bookings, '2026-03-01', '2026-03-31', sales);
   assert.equal(rows[0].isService, false);
+});
+
+// Biaya Lain (Bagian A Gelombang 3, migration 087) -- koreksi koordinator:
+// PEMASUKAN sungguhan, IKUT totalPemasukan (beda dari Diskon yang murni
+// informasi).
+test('buildMonthlyReport: biayaLain ikut totalPemasukan', () => {
+  const bookings = [
+    booking({ id: 'b1', start_date: '2026-05-05', total_price: 100_000, dp_paid: 100_000, extra_charges: [{ name: 'Ongkir antar', amount: 15_000 }] }),
+  ];
+  const rows = buildMonthlyReport(bookings, new Map());
+  const may = rows.find((r) => r.month === 5)!;
+  assert.equal(may.biayaLain, 15_000);
+  assert.equal(may.totalPemasukan, 115_000);
+});
+
+test('buildMonthlyReport: tanpa biaya lain, biayaLain=0 (regresi)', () => {
+  const bookings = [booking({ id: 'b1', start_date: '2026-05-05', total_price: 100_000, dp_paid: 100_000 })];
+  const rows = buildMonthlyReport(bookings, new Map());
+  const may = rows.find((r) => r.month === 5)!;
+  assert.equal(may.biayaLain, 0);
+  assert.equal(may.totalPemasukan, 100_000);
 });

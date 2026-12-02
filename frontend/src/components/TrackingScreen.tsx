@@ -62,6 +62,7 @@ import {
   PAYMENT_PLAN_LABEL,
 } from '../utils/formatters';
 import { ReminderModal } from './ReminderModal';
+import { MoneyInput } from './MoneyInput';
 import { useServiceOrders } from '../hooks/useServiceOrders';
 import type { ServiceOrderLine, ServiceOrderRow } from '../hooks/useServiceOrders';
 
@@ -156,6 +157,8 @@ export function TrackingScreen({
     cancelBooking,
     pickupBooking,
     addPayment,
+    addExtraCharge,
+    deleteExtraCharge,
     logReminder,
     rescheduleBooking,
     extendBooking,
@@ -204,6 +207,8 @@ export function TrackingScreen({
   }
   const [cancelTarget, setCancelTarget] = useState<TrackingBooking | null>(null);
   const [paymentTarget, setPaymentTarget] = useState<TrackingBooking | null>(null);
+  // Biaya Lain (Bagian A Gelombang 3, migration 087).
+  const [extraChargeTarget, setExtraChargeTarget] = useState<TrackingBooking | null>(null);
   const [invoiceData, setInvoiceData] = useState<ReceiptData | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   // Ingatkan via WhatsApp (brief 1 Des 2026) -- target + jenis sekaligus,
@@ -703,6 +708,8 @@ export function TrackingScreen({
               onReschedule={() => setRescheduleTarget({ booking: b, mode: b.is_pending_pickup ? 'ubah_jadwal' : 'perpanjang' })}
               onUbahAlat={() => setUbahAlatTarget(b)}
               onCatatPembayaran={() => setPaymentTarget(b)}
+              onAddExtraCharge={() => setExtraChargeTarget(b)}
+              onDeleteExtraCharge={(chargeId) => runAction(() => deleteExtraCharge(chargeId))}
               onReminder={(kind) => setReminderTarget({ booking: b, kind })}
               showReminderJadwalKembali={isDueTodayOrTomorrowInTz(b)}
               rescheduleDeadlineDays={rescheduleDeadlineDays}
@@ -720,6 +727,7 @@ export function TrackingScreen({
                 paymentTarget.total_price,
                 paymentTarget.penalties.reduce((sum, p) => sum + p.amount, 0),
                 paymentTarget.dp_paid,
+                paymentTarget.extra_charges.filter((c) => !c.deleted_at).reduce((sum, c) => sum + c.amount, 0),
               )
             : 0
         }
@@ -729,12 +737,19 @@ export function TrackingScreen({
             paymentTarget.total_price,
             paymentTarget.penalties.reduce((sum, p) => sum + p.amount, 0),
             paymentTarget.dp_paid,
+            paymentTarget.extra_charges.filter((c) => !c.deleted_at).reduce((sum, c) => sum + c.amount, 0),
           ) < 0
             ? 'refund'
             : 'bayar'
         }
         defaultMethod={paymentTarget?.payment_plan ?? null}
         onSubmit={(body) => addPayment(paymentTarget!.id, body)}
+      />
+
+      <ExtraChargeModal
+        isOpen={extraChargeTarget !== null}
+        onClose={() => setExtraChargeTarget(null)}
+        onSubmit={(body) => addExtraCharge(extraChargeTarget!.id, body)}
       />
 
       <UbahAlatModal
@@ -929,6 +944,107 @@ export function TrackingScreen({
   );
 }
 
+// Biaya Lain (Bagian A Gelombang 3, migration 087) -- tombol "+ Biaya
+// lain" di kartu Transaksi Aktif. Preset nama cepat sesuai brief, bebas
+// diketik manual juga.
+const EXTRA_CHARGE_NAME_PRESETS = ['Ongkir antar', 'Ongkir jemput', 'Lainnya'];
+
+function ExtraChargeModal({
+  isOpen,
+  onClose,
+  onSubmit,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  onSubmit: (body: { name: string; amount: number }) => Promise<{ error: string | null }>;
+}) {
+  const [name, setName] = useState('');
+  const [amount, setAmount] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setName('');
+      setAmount('');
+      setError(null);
+    }
+  }, [isOpen]);
+
+  if (!isOpen) return null;
+
+  async function handleSubmit() {
+    const amountNum = Number(amount) || 0;
+    if (!name.trim()) {
+      setError('Nama biaya wajib diisi.');
+      return;
+    }
+    if (amountNum <= 0) {
+      setError('Nominal harus lebih dari 0.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    const { error: err } = await onSubmit({ name: name.trim(), amount: amountNum });
+    setSaving(false);
+    if (err) {
+      setError(err);
+      return;
+    }
+    onClose();
+  }
+
+  return (
+    <ModalBackdrop>
+      <ModalPanel className="bg-[#FBFAF4] w-full max-w-sm rounded-2xl border border-[#DBD5C1] shadow-xl overflow-hidden">
+        <div className="p-5 space-y-3">
+          <h3 className="font-bold text-[#26302B]">+ Biaya Lain</h3>
+          {error && <p className="text-xs font-semibold text-[#A8412E] bg-[#A8412E]/10 p-2 rounded-lg">{error}</p>}
+          <div className="flex gap-1.5 flex-wrap">
+            {EXTRA_CHARGE_NAME_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setName(preset)}
+                className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition ${
+                  name === preset ? 'bg-[#2B4739] text-white border-[#2B4739]' : 'bg-white text-[#26302B] border-[#DBD5C1]'
+                }`}
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
+          <div>
+            <label className="block text-xs text-[#6E6853] mb-1">Nama biaya</label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="mis. Ongkir antar"
+              className="w-full px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-[#6E6853] mb-1">Nominal</label>
+            <MoneyInput value={amount} onChange={setAmount} className="w-full px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]" />
+          </div>
+          <div className="flex gap-2 pt-1">
+            <button onClick={onClose} className="flex-1 px-4 py-2 rounded-xl border border-[#DBD5C1] text-[#26302B] font-bold text-sm">
+              Batal
+            </button>
+            <button
+              onClick={handleSubmit}
+              disabled={saving}
+              className="flex-1 px-4 py-2 rounded-xl bg-[#2B4739] text-white font-bold text-sm disabled:opacity-60"
+            >
+              {saving ? 'Menyimpan...' : 'Tambah'}
+            </button>
+          </div>
+        </div>
+      </ModalPanel>
+    </ModalBackdrop>
+  );
+}
 
 function FilterButton({
   label,
@@ -1126,6 +1242,8 @@ function BookingCard({
   onReschedule,
   onUbahAlat,
   onCatatPembayaran,
+  onAddExtraCharge,
+  onDeleteExtraCharge,
   onReminder,
   showReminderJadwalKembali,
   rescheduleDeadlineDays,
@@ -1141,6 +1259,8 @@ function BookingCard({
   onReschedule: () => void;
   onUbahAlat: () => void;
   onCatatPembayaran: () => void;
+  onAddExtraCharge: () => void;
+  onDeleteExtraCharge: (chargeId: string) => void;
   // Ingatkan via WhatsApp (brief 1 Des 2026) -- dua tombol berbeda,
   // gating 'telat' (b.is_overdue) dihitung di sini (sudah ada di data
   // booking), gating 'jadwal_kembali' (hari ini/besok di zona rental)
@@ -1154,12 +1274,16 @@ function BookingCard({
   const otherFines = b.penalties.filter((p) => p.type !== 'keterlambatan');
   const totalFines = b.penalties.reduce((sum, p) => sum + p.amount, 0);
   const activeDeposit = b.deposits.find((d) => d.status === 'ditahan');
+  // Biaya Lain (Bagian A Gelombang 3, migration 087) -- cuma baris AKTIF
+  // (deleted_at null), TERPISAH dari harga sewa (seperti denda).
+  const activeExtraCharges = b.extra_charges.filter((c) => !c.deleted_at);
+  const extraChargesTotal = activeExtraCharges.reduce((sum, c) => sum + c.amount, 0);
   // Pelunasan (brief 17 Nov 2026) -- sisa tagihan SEKARANG termasuk denda
   // (computeRemainingBalance), tidak lagi cuma total_price-dp_paid.
   // SENGAJA tidak di-clamp ke 0 -- "Lebih Bayar" ditampilkan terpisah di
   // bawah kalau negatif (mis. setelah Ubah Alat mengurangi total setelah
   // sudah dibayar), bukan disamakan dengan LUNAS.
-  const remaining = computeRemainingBalance(b.total_price, totalFines, b.dp_paid);
+  const remaining = computeRemainingBalance(b.total_price, totalFines, b.dp_paid, extraChargesTotal);
   const [showHistory, setShowHistory] = useState(false);
   const [showReminderHistory, setShowReminderHistory] = useState(false);
 
@@ -1276,6 +1400,27 @@ function BookingCard({
               + {b.sale_items.reduce((sum, s) => sum + s.quantity, 0)} barang jual
             </p>
           )}
+          {/* Biaya Lain (Bagian A Gelombang 3, migration 087) -- TERPISAH
+              dari harga sewa (seperti denda), kosong = regresi. */}
+          {activeExtraCharges.map((c) => (
+            <div key={c.id} className="flex items-center justify-between text-[11px]">
+              <span className="text-[#6E6853]">{c.name}:</span>
+              <span className="flex items-center gap-1.5">
+                <span className="font-bold text-[#26302B]">{formatIDR(c.amount)}</span>
+                <button
+                  type="button"
+                  onClick={() => onDeleteExtraCharge(c.id)}
+                  className="text-[#A8412E] underline"
+                  aria-label={`Hapus biaya ${c.name}`}
+                >
+                  Hapus
+                </button>
+              </span>
+            </div>
+          ))}
+          <button type="button" onClick={onAddExtraCharge} className="text-[11px] font-bold text-[#2B4739] underline">
+            + Biaya lain
+          </button>
           <div className="flex items-center justify-between pt-1">
             <span className="text-[#6E6853]">Total Sewa:</span>
             <span className="font-extrabold text-[#26302B] text-sm">{formatIDR(b.total_price)}</span>

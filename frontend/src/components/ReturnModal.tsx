@@ -55,6 +55,11 @@ export function ReturnModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [initialisedFor, setInitialisedFor] = useState<string | null>(null);
+  // Biaya Lain (Bagian A Gelombang 3, migration 087) -- baris BARU yang
+  // ditambahkan di sesi Pengembalian ini (belum tersimpan), TERPISAH dari
+  // yang sudah ada di booking.extra_charges (ditambahkan sebelumnya,
+  // sudah tersimpan).
+  const [newExtraCharges, setNewExtraCharges] = useState<{ name: string; amount: string }[]>([]);
 
   // Bug Andi 16 Nov 2026 (pola sama UbahAlatModal.tsx): reset saat ditutup
   // supaya dibuka ulang untuk booking yang sama (mis. batal lalu buka
@@ -80,6 +85,7 @@ export function ReturnModal({
     setFeeWaived(false);
     setWaiveReason('');
     setPreWaivedAmount('0');
+    setNewExtraCharges([]);
     setError(null);
     setInitialisedFor(booking.id);
   }
@@ -97,7 +103,16 @@ export function ReturnModal({
   // BARU diisi di form ini (belum tersimpan ke DB).
   const existingFinesTotal = booking.penalties.reduce((sum, p) => sum + p.amount, 0);
   const newFinesTotal = (Number(lateFee) || 0) + (Number(damageAmount) || 0) + (Number(lossAmount) || 0);
-  const remainingAfterReturn = computeRemainingBalance(booking.total_price, existingFinesTotal + newFinesTotal, booking.dp_paid);
+  // Biaya Lain (Bagian A Gelombang 3, migration 087) -- existing (sudah
+  // tersimpan) + baru (sesi ini, belum tersimpan), TERPISAH dari denda.
+  const existingExtraChargesTotal = booking.extra_charges.filter((c) => !c.deleted_at).reduce((sum, c) => sum + c.amount, 0);
+  const newExtraChargesTotal = newExtraCharges.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+  const remainingAfterReturn = computeRemainingBalance(
+    booking.total_price,
+    existingFinesTotal + newFinesTotal,
+    booking.dp_paid,
+    existingExtraChargesTotal + newExtraChargesTotal,
+  );
 
   async function handleConfirm() {
     if (!booking) return;
@@ -113,6 +128,13 @@ export function ReturnModal({
     if (feeWaived && waiveReason.trim().length === 0) {
       setError('Alasan pembebasan denda wajib diisi');
       return;
+    }
+    const validExtraCharges = newExtraCharges.filter((c) => c.name.trim() || Number(c.amount) > 0);
+    for (const c of validExtraCharges) {
+      if (!c.name.trim() || !(Number(c.amount) > 0)) {
+        setError('Biaya lain: isi nama DAN nominal, atau hapus baris yang tidak dipakai.');
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -145,6 +167,7 @@ export function ReturnModal({
         body: JSON.stringify({
           late_fee_amount: Number(lateFee) || 0,
           extra_penalties: extraPenalties,
+          extra_charges: validExtraCharges.map((c) => ({ name: c.name.trim(), amount: Number(c.amount) })),
           return_deposits: hasDeposit && returnDeposit,
           payment: willPay ? { amount: remainingAfterReturn, method: payMethod } : undefined,
           ...(feeWaived
@@ -184,6 +207,10 @@ export function ReturnModal({
         fines: allFines,
         businessName,
         rentalDayMode: booking.rental_day_mode,
+        extraCharges: [
+          ...booking.extra_charges.filter((c) => !c.deleted_at).map((c) => ({ name: c.name, amount: c.amount })),
+          ...validExtraCharges.map((c) => ({ name: c.name.trim(), amount: Number(c.amount) })),
+        ],
       });
       window.open(getWhatsAppShareUrl(booking.customer.phone, receiptText), '_blank');
     }
@@ -417,6 +444,51 @@ export function ReturnModal({
                 </div>
               )}
             </div>
+          </div>
+
+          {/* Biaya Lain (Bagian A Gelombang 3, migration 087) -- existing
+              (sudah tersimpan sebelumnya) ditampilkan read-only, baris
+              BARU bisa ditambah di sini. TERPISAH dari denda. */}
+          <div className="space-y-3 bg-[#F1EEE2] p-4 rounded-xl border border-[#DBD5C1]">
+            <h3 className="font-bold text-[#26302B]">Biaya Lain</h3>
+            {booking.extra_charges.filter((c) => !c.deleted_at).map((c) => (
+              <div key={c.id} className="flex justify-between text-xs text-[#26302B]">
+                <span>{c.name}</span>
+                <span>{formatIDR(c.amount)}</span>
+              </div>
+            ))}
+            {newExtraCharges.map((c, i) => (
+              <div key={i} className="flex gap-2 items-center">
+                <input
+                  type="text"
+                  value={c.name}
+                  onChange={(e) => setNewExtraCharges((prev) => prev.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+                  placeholder="mis. Ongkir antar"
+                  className="flex-1 px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
+                />
+                <MoneyInput
+                  value={c.amount}
+                  onChange={(v) => setNewExtraCharges((prev) => prev.map((x, j) => (j === i ? { ...x, amount: v } : x)))}
+                  className="w-28 px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setNewExtraCharges((prev) => prev.filter((_, j) => j !== i))}
+                  className="text-xs font-bold text-[#A8412E] underline"
+                >
+                  Hapus
+                </button>
+              </div>
+            ))}
+            {newExtraCharges.length < 5 && (
+              <button
+                type="button"
+                onClick={() => setNewExtraCharges((prev) => [...prev, { name: '', amount: '' }])}
+                className="text-xs font-bold text-[#2B4739] underline"
+              >
+                + Tambah biaya lain
+              </button>
+            )}
           </div>
 
           {hasDeposit && (

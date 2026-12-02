@@ -735,7 +735,14 @@ export type ReceiptData = {
   // kalau diisi -- disepakati TIDAK ditampilkan di struk thermal maupun
   // gambar Bagikan Nota (ruang terbatas, URL panjang).
   mapsUrl?: string | null;
+  // Biaya Lain (Bagian A Gelombang 3, migration 087) -- opsional, default
+  // kosong supaya struk tanpa biaya lain tampil PERSIS seperti sebelum
+  // fitur ini ada (regresi). Baris terpisah per item, HANYA baris aktif
+  // (deleted_at null) yang pernah sampai sini -- caller menyaring.
+  extraCharges?: ReceiptExtraCharge[];
 };
+
+export type ReceiptExtraCharge = { name: string; amount: number };
 
 // Jual Cepat (brief 1 Des 2026, research/brief-jual-cepat-2026-12.md)
 // -- tipe TERPISAH dari ReceiptData (bukan reuse), sesuai rencana yang
@@ -873,8 +880,13 @@ export function formatPickedUpEarlyLine(startDate: string, pickedUpAt: string | 
 // menentukan tampilannya sendiri (lihat remainingLabel di bawah),
 // supaya vendor sadar ada uang yang mesti dikembalikan/dikoreksi,
 // bukan diam-diam disembunyikan jadi "LUNAS".
-export function computeRemainingBalance(totalPrice: number, penaltiesTotal: number, paidTotal: number): number {
-  return totalPrice + penaltiesTotal - paidTotal;
+// extraChargesTotal (Biaya Lain, Bagian A Gelombang 3, migration 087) --
+// default 0 supaya pemanggil lama (kalau ada yang belum diperbarui)
+// tetap identik perilakunya (regresi aman). TERPISAH dari harga sewa
+// (seperti denda) -- Perpanjang/Ubah Jadwal/Ubah Alat/diskon member
+// tidak pernah menyentuhnya.
+export function computeRemainingBalance(totalPrice: number, penaltiesTotal: number, paidTotal: number, extraChargesTotal = 0): number {
+  return totalPrice + penaltiesTotal + extraChargesTotal - paidTotal;
 }
 
 // Pelanggan + Member/Diskon (brief 23 Nov 2026) -- PRATINJAU diskon di
@@ -906,7 +918,7 @@ export function computeDiscountAmount(brutoRental: number, brutoSaleItems: numbe
 // jadi skenario itu TIDAK BISA terjadi di form ini (koreksi koordinator
 // 1 Des 2026, dihapus dari rencana awal supaya tidak jadi kode mati).
 export type TransactionSummaryLine = {
-  kind: 'item' | 'bundle' | 'sale' | 'discount';
+  kind: 'item' | 'bundle' | 'sale' | 'discount' | 'extra_charge';
   label: string;
   // Positif untuk alat/paket/barang jual, NEGATIF untuk diskon --
   // SUM seluruh baris (termasuk diskon) = totalPrice form, dibuktikan
@@ -921,6 +933,13 @@ export function buildTransactionSummaryLines(params: {
   bundles: { name: string; quantity: number; subtotal: number; components: { name: string; quantity: number; subtotal: number }[] }[];
   saleItems: { name: string; quantity: number; subtotal: number }[];
   discount: { label: string; amount: number } | null;
+  // Biaya Lain (Bagian A Gelombang 3, migration 087) -- OPSIONAL, default
+  // [] supaya pemanggil lama (tanpa biaya lain) tetap identik perilakunya
+  // (invariant sumTransactionSummaryLines===totalPrice SEWA+BARANG-DISKON
+  // tetap berlaku tanpa parameter ini). Kalau diisi, jumlah baris menjadi
+  // totalPrice + Σbiaya lain -- caller (NewBookingModal.tsx) yang
+  // membandingkan ke kotak Total yang SUDAH termasuk biaya lain.
+  extraCharges?: { name: string; amount: number }[];
 }): TransactionSummaryLine[] {
   const lines: TransactionSummaryLine[] = [];
   for (const it of params.items) {
@@ -939,6 +958,9 @@ export function buildTransactionSummaryLines(params: {
   }
   if (params.discount && params.discount.amount > 0) {
     lines.push({ kind: 'discount', label: `Diskon ${params.discount.label}`, subtotal: -params.discount.amount });
+  }
+  for (const c of params.extraCharges ?? []) {
+    lines.push({ kind: 'extra_charge', label: `Biaya Lain (${c.name})`, subtotal: c.amount });
   }
   return lines;
 }
@@ -1022,10 +1044,14 @@ export function generateWhatsAppReceipt(data: ReceiptData): string {
     .join('\n');
 
   const totalFines = data.fines.reduce((sum, f) => sum + f.amount, 0);
+  // Biaya Lain (Bagian A Gelombang 3, migration 087) -- TERPISAH dari
+  // harga sewa (seperti denda), kosong = regresi.
+  const extraCharges = data.extraCharges ?? [];
+  const extraChargesTotal = extraCharges.reduce((sum, c) => sum + c.amount, 0);
   // Pelunasan (brief 17 Nov 2026) -- sisa tagihan SEKARANG termasuk
   // denda (lihat computeRemainingBalance), tidak lagi cuma totalPrice-
   // dpPaid seperti sebelumnya.
-  const remaining = computeRemainingBalance(data.totalPrice, totalFines, data.dpPaid);
+  const remaining = computeRemainingBalance(data.totalPrice, totalFines, data.dpPaid, extraChargesTotal);
   // Perbaikan bug tampilan (koordinator 17 Nov 2026, ditemukan dari Nota
   // reprint Pelunasan): "Total Tagihan" SEBELUMNYA cuma data.totalPrice
   // (sewa+barang jual), tidak pernah termasuk denda -- padahal "Sisa
@@ -1035,8 +1061,9 @@ export function generateWhatsAppReceipt(data: ReceiptData): string {
   // SELALU = data.totalPrice + totalFines (data.totalPrice tetap angka
   // akhir sewa+barang jual yang dipercaya -- bisa diedit manual vendor,
   // TIDAK dihitung ulang dari jumlah item di sini, pola yang sama
-  // seperti sebelumnya).
-  const totalTagihan = data.totalPrice + totalFines;
+  // seperti sebelumnya). Biaya Lain (migration 087) ikut ditambahkan,
+  // sama seperti denda.
+  const totalTagihan = data.totalPrice + totalFines + extraChargesTotal;
 
   // Barang Jual (habis pakai), v1 (brief 16 Nov 2026) -- terpisah dari
   // alat sewa, tidak tergantung jumlah hari.
@@ -1104,7 +1131,7 @@ ${
     : ''
 }${saleItemsText ? `Total Barang Jual: *${formatIDR(saleItemsTotal)}*\n` : ''}${
   finesText ? `${finesText}\n` : ''
-}Total Tagihan: *${formatIDR(totalTagihan)}*
+}${extraCharges.length > 0 ? `${extraCharges.map((c) => `Biaya Lain (${c.name}): ${formatIDR(c.amount)}`).join('\n')}\n` : ''}Total Tagihan: *${formatIDR(totalTagihan)}*
 Total Dibayar: ${formatIDR(data.dpPaid)}
 ${data.paymentPlan && remaining > 0 ? `Rencana bayar: ${PAYMENT_PLAN_LABEL[data.paymentPlan]}\n` : ''}${
   paymentsText

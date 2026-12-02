@@ -439,11 +439,25 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           dengan rincian alat penyusunnya di bawahnya — bukan daftar alat lepas tanpa pengelompokan.
         </Note>
 
+        <p className="font-bold text-xs mt-2">Biaya Lain (ongkir, dsb)</p>
+        <p>
+          Tekan <Ui>+ Biaya lain</Ui> di kartu transaksi, atau isi langsung di <Ui>Catat Transaksi</Ui>/dialog{' '}
+          <Ui>Proses Pengembalian</Ui>, untuk menambah biaya di luar harga sewa (mis. <Ui>Ongkir antar</Ui>,{' '}
+          <Ui>Ongkir jemput</Ui>, atau nama bebas lewat <Ui>Lainnya</Ui>) — nominal bebas, maksimal 5 baris per
+          transaksi. Biaya ini TERPISAH dari harga sewa: Ubah Jadwal/Perpanjang/Ubah Alat dan diskon pelanggan tidak
+          pernah menyentuhnya, tapi tetap ikut dijumlahkan ke <Ui>Sisa Tagihan</Ui> dan struk.
+        </p>
+        <Note>
+          Hapus biaya lain boleh dilakukan owner maupun karyawan SELAMA transaksi belum Selesai/Dibatalkan — setelah
+          itu cuma owner yang bisa menghapusnya (pola sama Batalkan transaksi tertutup).
+        </Note>
+
         <p className="font-bold text-xs mt-2">Pelunasan (melunasi DP)</p>
         <p>
-          <Ui>Sisa Tagihan</Ui> di tiap kartu sekarang menghitung sewa + barang jual + denda dikurangi yang sudah
-          dibayar — kalau negatif (lebih bayar, mis. setelah Ubah Alat mengurangi total setelah pelanggan sudah
-          bayar), tampil sebagai <Ui>Lebih Bayar</Ui> (bukan "LUNAS") supaya tidak kelupaan dikembalikan/dikoreksi.
+          <Ui>Sisa Tagihan</Ui> di tiap kartu sekarang menghitung sewa + barang jual + denda + biaya lain dikurangi
+          yang sudah dibayar — kalau negatif (lebih bayar, mis. setelah Ubah Alat mengurangi total setelah pelanggan
+          sudah bayar), tampil sebagai <Ui>Lebih Bayar</Ui> (bukan "LUNAS") supaya tidak kelupaan
+          dikembalikan/dikoreksi.
         </p>
         <Steps
           items={[

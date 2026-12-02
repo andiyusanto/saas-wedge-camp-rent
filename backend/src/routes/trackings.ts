@@ -24,7 +24,7 @@ import type { ExistingBookingItemRow, CatalogItemRow } from '../lib/bookingItems
 import { mergeSaleItemsForUpdate } from '../lib/saleItems.js';
 import type { ExistingBookingSaleItemRow, CatalogSaleItemRow } from '../lib/saleItems.js';
 import { isBusinessWritable, SUBSCRIPTION_LOCKED_MESSAGE } from '../lib/subscription.js';
-import { isValidDateStr, validateOptionalTotalPriceAndReason } from '../lib/validation.js';
+import { isValidDateStr, validateOptionalTotalPriceAndReason, validateExtraCharges } from '../lib/validation.js';
 
 const router = Router();
 
@@ -106,6 +106,15 @@ type PenaltyJoin = {
 };
 type StatusHistoryJoin = { status: string; changed_by_name: string; created_at: string; reason: string | null };
 
+type ExtraChargeJoin = {
+  id: string;
+  name: string;
+  amount: number;
+  created_by_name: string | null;
+  created_at: string;
+  deleted_at: string | null;
+};
+
 type BookingPaymentJoin = {
   id: string;
   amount: number;
@@ -172,7 +181,7 @@ router.get('/trackings', async (req, res) => {
   const { data: bookings, error: bookingsError } = await supabase
     .from('bookings')
     .select(
-      'id, booking_number, start_date, end_date, status, total_price, dp_paid, created_at, picked_up_at, customer_photo_key, rental_day_mode, duration_label_style, min_rental_days, max_rental_days, return_deadline_time, return_deadline_next_day, late_fee_mode, late_fee_per_hour, late_fee_per_hour_cap_enabled, late_fee_custom_tiers, discount_type_name, discount_percent, discount_amount, payment_plan, late_fee_waived_amount, late_fee_waived_reason, late_fee_waived_by_name, late_fee_waived_at, customer_id, customers(name, phone, address), booking_items(item_id, quantity, price_at_booking, subtotal, day2_rate_at_booking, day3_rate_at_booking, day4_rate_at_booking, day5_rate_at_booking, extra_day_rate_at_booking, bundle_id, bundle_instance_id, bundle_name, bundle_quantity, items(name)), booking_sale_items(sale_item_id, name, price_at_booking, quantity, subtotal), deposits(id, type, amount, note, status), penalties(id, type, amount, description, item_id, items(name)), booking_payments(id, amount, method, kind, note, paid_at, created_by_name), booking_status_history(status, changed_by_name, created_at, reason), booking_reschedules(action, old_start_date, old_end_date, new_start_date, new_end_date, reason, past_deadline, changed_by_name, created_at), booking_item_changes(old_items, new_items, old_total_price, new_total_price, reason, changed_by_name, created_at)',
+      'id, booking_number, start_date, end_date, status, total_price, dp_paid, created_at, picked_up_at, customer_photo_key, rental_day_mode, duration_label_style, min_rental_days, max_rental_days, return_deadline_time, return_deadline_next_day, late_fee_mode, late_fee_per_hour, late_fee_per_hour_cap_enabled, late_fee_custom_tiers, discount_type_name, discount_percent, discount_amount, payment_plan, late_fee_waived_amount, late_fee_waived_reason, late_fee_waived_by_name, late_fee_waived_at, customer_id, customers(name, phone, address), booking_items(item_id, quantity, price_at_booking, subtotal, day2_rate_at_booking, day3_rate_at_booking, day4_rate_at_booking, day5_rate_at_booking, extra_day_rate_at_booking, bundle_id, bundle_instance_id, bundle_name, bundle_quantity, items(name)), booking_sale_items(sale_item_id, name, price_at_booking, quantity, subtotal), deposits(id, type, amount, note, status), penalties(id, type, amount, description, item_id, items(name)), booking_payments(id, amount, method, kind, note, paid_at, created_by_name), booking_status_history(status, changed_by_name, created_at, reason), booking_reschedules(action, old_start_date, old_end_date, new_start_date, new_end_date, reason, past_deadline, changed_by_name, created_at), booking_item_changes(old_items, new_items, old_total_price, new_total_price, reason, changed_by_name, created_at), booking_extra_charges(id, name, amount, created_by_name, created_at, deleted_at)',
     )
     .in('status', ['dipesan', 'aktif'])
     .order('end_date');
@@ -401,6 +410,13 @@ router.get('/trackings', async (req, res) => {
         subtotal: bsi.subtotal,
       })),
       deposits: b.deposits ?? [],
+      // Biaya Lain (Bagian A Gelombang 3, migration 087) -- cuma baris
+      // AKTIF (deleted_at null) untuk tampilan kartu/sisa tagihan; baris
+      // terhapus TETAP dikirim (deleted_at terisi) supaya UI bisa
+      // menampilkan jejak hapus kalau perlu, tapi TIDAK ikut dihitung.
+      extra_charges: ((b.booking_extra_charges ?? []) as unknown as ExtraChargeJoin[])
+        .slice()
+        .sort((x, y) => x.created_at.localeCompare(y.created_at)),
       payments: ((b.booking_payments ?? []) as unknown as BookingPaymentJoin[])
         .slice()
         .sort((x, y) => x.paid_at.localeCompare(y.paid_at)),
@@ -518,8 +534,17 @@ router.post('/bookings/:id/return', async (req, res) => {
   }
 
   const { id } = req.params;
-  const { late_fee_amount, extra_penalties, return_deposits, payment, late_fee_waived_amount, late_fee_waived_reason } =
-    req.body ?? {};
+  const {
+    late_fee_amount,
+    extra_penalties,
+    return_deposits,
+    payment,
+    late_fee_waived_amount,
+    late_fee_waived_reason,
+    // Biaya Lain (Bagian A Gelombang 3, migration 087) -- opsional,
+    // array {name, amount}.
+    extra_charges,
+  } = req.body ?? {};
 
   const supabase = createRequestClient(req);
 
@@ -556,6 +581,36 @@ router.post('/bookings/:id/return', async (req, res) => {
     .from('businesses')
     .select('late_tolerance_hours, timezone')
     .maybeSingle();
+
+  // Biaya Lain (migration 087) -- WAJIB ditambahkan SEBELUM status
+  // booking diubah ke selesai/telat di bawah (koreksi koordinator):
+  // add_booking_extra_charge() membolehkan member menambah SELAMA status
+  // masih dipesan/aktif, jadi karyawan yang menambah biaya lain saat
+  // Proses Pengembalian (booking MASIH 'aktif' di titik ini) tidak boleh
+  // kena gerbang owner-only yang baru berlaku setelah status berubah.
+  const { error: extraChargesError, charges: extraChargesList } = validateExtraCharges(extra_charges);
+  if (extraChargesError) {
+    res.status(400).json({ error: extraChargesError });
+    return;
+  }
+  if (extraChargesList.length > 0) {
+    const { data: actorForCharges } = await supabase.auth.getUser();
+    const actorNameForCharges = actorForCharges.user
+      ? await resolveActorName(supabase, booking.business_id, actorForCharges.user.id, actorForCharges.user.email ?? actorForCharges.user.id)
+      : 'Konfirmasi Pengembalian';
+    for (const charge of extraChargesList) {
+      const { error: chargeError } = await supabase.rpc('add_booking_extra_charge', {
+        p_booking_id: id,
+        p_name: charge.name,
+        p_amount: charge.amount,
+        p_created_by_name: actorNameForCharges,
+      });
+      if (chargeError) {
+        res.status(400).json({ error: chargeError.message });
+        return;
+      }
+    }
+  }
 
   const now = new Date();
   const dueAt = computeDueAt(
@@ -892,6 +947,101 @@ router.post('/bookings/:id/payments', async (req, res) => {
 
   const row = Array.isArray(data) ? data[0] : data;
   res.json({ ok: true, paymentId: row?.payment_id ?? null, dpPaid: row?.new_dp_paid ?? null });
+});
+
+// Biaya Lain (Bagian A Gelombang 3, migration 087) -- dipakai kartu
+// Transaksi Aktif ("+ Biaya lain"). Proses Pengembalian memakai jalur
+// lain (dalam body POST /bookings/:id/return, SEBELUM status berubah --
+// lihat komentar di endpoint itu), BUKAN endpoint ini.
+router.post('/bookings/:id/extra-charges', async (req, res) => {
+  if (!req.headers.authorization) {
+    res.status(401).json({ error: 'Belum login' });
+    return;
+  }
+
+  const { id } = req.params;
+  const { name, amount } = req.body ?? {};
+  const supabase = createRequestClient(req);
+
+  const { error: validationError, charges } = validateExtraCharges([{ name, amount }]);
+  if (validationError) {
+    res.status(400).json({ error: validationError });
+    return;
+  }
+
+  const { data: booking, error: bookingError } = await supabase
+    .from('bookings')
+    .select('id, business_id')
+    .eq('id', id)
+    .maybeSingle();
+
+  if (bookingError || !booking) {
+    res.status(404).json({ error: 'Transaksi tidak ditemukan' });
+    return;
+  }
+
+  const { data: actorData } = await supabase.auth.getUser();
+  if (!actorData.user) {
+    res.status(401).json({ error: 'Belum login' });
+    return;
+  }
+  const actorName = await resolveActorName(supabase, booking.business_id, actorData.user.id, actorData.user.email ?? actorData.user.id);
+
+  const { data, error } = await supabase.rpc('add_booking_extra_charge', {
+    p_booking_id: id,
+    p_name: charges[0].name,
+    p_amount: charges[0].amount,
+    p_created_by_name: actorName,
+  });
+
+  if (error) {
+    res.status(400).json({ error: error.message });
+    return;
+  }
+
+  res.json({ ok: true, charge: data });
+});
+
+router.post('/bookings/extra-charges/:chargeId/delete', async (req, res) => {
+  if (!req.headers.authorization) {
+    res.status(401).json({ error: 'Belum login' });
+    return;
+  }
+
+  const { chargeId } = req.params;
+  const supabase = createRequestClient(req);
+
+  const { data: charge, error: chargeError } = await supabase
+    .from('booking_extra_charges')
+    .select('booking_id, bookings!inner(business_id)')
+    .eq('id', chargeId)
+    .maybeSingle();
+
+  if (chargeError || !charge) {
+    res.status(404).json({ error: 'Biaya tidak ditemukan' });
+    return;
+  }
+
+  const businessId = (charge.bookings as unknown as { business_id: string }).business_id;
+
+  const { data: actorData } = await supabase.auth.getUser();
+  if (!actorData.user) {
+    res.status(401).json({ error: 'Belum login' });
+    return;
+  }
+  const actorName = await resolveActorName(supabase, businessId, actorData.user.id, actorData.user.email ?? actorData.user.id);
+
+  const { error } = await supabase.rpc('delete_booking_extra_charge', {
+    p_charge_id: chargeId,
+    p_deleted_by_name: actorName,
+  });
+
+  if (error) {
+    res.status(400).json({ error: error.message });
+    return;
+  }
+
+  res.json({ ok: true });
 });
 
 // Ingatkan via WhatsApp, Bagian C (brief 1 Des 2026, migration 083) --

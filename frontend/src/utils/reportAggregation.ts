@@ -51,6 +51,12 @@ export type MonthlyReportRow = {
   // ada minimal satu transaksi berisi pembebasan (pola sama diskon).
   dendaDibebaskanJumlah: number;
   dendaDibebaskanNilai: number;
+  // Biaya Lain (Bagian A Gelombang 3, migration 087) -- BEDA dari Diskon:
+  // ini adalah PEMASUKAN sungguhan (ongkir dkk dikenakan ke pelanggan),
+  // bukan cuma informasi -- IKUT dijumlah ke totalPemasukan di bawah
+  // (koreksi koordinator). Kolom cuma muncul di LaporanScreen.tsx kalau
+  // ada transaksi berbiaya-lain di periode (pola sama Diskon).
+  biayaLain: number;
   // Jual Cepat (brief 1 Des 2026) -- jumlah penjualan TANPA sewa alat
   // (tabel `sales`, migration 081) di bulan ini, basis sales.created_at
   // (BUKAN bookings.start_date seperti kolom lain di baris ini). Kolom
@@ -135,6 +141,7 @@ export function buildMonthlyReport(
     let diskon = 0;
     let dendaDibebaskanJumlah = 0;
     let dendaDibebaskanNilai = 0;
+    let biayaLain = 0;
 
     for (const b of bookings) {
       // b.total_price adalah gabungan sewa+barang jual sejak Barang Jual
@@ -150,10 +157,12 @@ export function buildMonthlyReport(
       // (computeRemainingBalance), di-clamp 0 PER TRANSAKSI (keputusan
       // koordinator 17 Nov 2026).
       const bookingFinesTotal = b.penalties.reduce((sum, p) => sum + p.amount, 0);
-      piutang += Math.max(0, computeRemainingBalance(b.total_price, bookingFinesTotal, b.dp_paid));
+      const bookingExtraChargesTotal = b.extra_charges.reduce((sum, c) => sum + c.amount, 0);
+      piutang += Math.max(0, computeRemainingBalance(b.total_price, bookingFinesTotal, b.dp_paid, bookingExtraChargesTotal));
       dendaTelat += bookingPenaltyByType(b, 'keterlambatan');
       dendaKerusakan += bookingPenaltyByType(b, 'kerusakan-kehilangan');
       diskon += b.discount_amount ?? 0;
+      biayaLain += bookingExtraChargesTotal;
       if (b.late_fee_waived_amount != null && b.late_fee_waived_amount > 0) {
         dendaDibebaskanJumlah += 1;
         dendaDibebaskanNilai += b.late_fee_waived_amount;
@@ -172,7 +181,9 @@ export function buildMonthlyReport(
     }
     const jumlahPenjualan = sales.length;
 
-    const totalPemasukan = pendapatanSewa + pendapatanBarangJual + dendaTelat + dendaKerusakan;
+    // Biaya Lain (087) -- PEMASUKAN sungguhan, IKUT totalPemasukan
+    // (beda dari Diskon yang murni informasi, sudah net di total_price).
+    const totalPemasukan = pendapatanSewa + pendapatanBarangJual + dendaTelat + dendaKerusakan + biayaLain;
     const jumlahTransaksi = bookings.length;
     const rataRata = jumlahTransaksi > 0 ? totalPemasukan / jumlahTransaksi : null;
 
@@ -194,6 +205,7 @@ export function buildMonthlyReport(
       diskon,
       dendaDibebaskanJumlah,
       dendaDibebaskanNilai,
+      biayaLain,
       jumlahPenjualan,
       jumlahTransaksi,
       rataRata,

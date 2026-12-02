@@ -7,7 +7,7 @@ import { isBusinessWritable, SUBSCRIPTION_LOCKED_MESSAGE } from '../lib/subscrip
 import { getCustomerPhotoSignedUrl } from '../lib/r2.js';
 import { computeBundleComponentRatesSnapshot } from '../lib/pricing.js';
 import { mergeDuplicateSaleItemRequests } from '../lib/saleItems.js';
-import { validateDpPaid } from '../lib/validation.js';
+import { validateDpPaid, validateExtraCharges } from '../lib/validation.js';
 import { sanitizePaymentPlan } from '../lib/paymentPlan.js';
 import { findCustomerIdByPhone } from '../lib/customerPhoneMatch.js';
 import { sanitizeCustomerPhotoKey } from '../lib/customerPhoto.js';
@@ -76,6 +76,12 @@ router.post('/bookings', async (req, res) => {
     // snapshot opsional, diisi dari booking_requests.payment_method
     // saat Konfirmasi (prefill), atau manual untuk walk-in.
     payment_plan,
+    // Biaya Lain (Bagian A Gelombang 3, migration 087) -- opsional,
+    // array {name, amount} bebas (preset "Ongkir antar"/"Ongkir jemput"/
+    // "Lainnya" cuma tombol cepat di UI, bukan enum). Masuk ATOMIK lewat
+    // create_booking_atomic (bukan panggilan terpisah) -- DP dan
+    // kegagalan setengah jalan otomatis konsisten.
+    extra_charges,
   } = req.body ?? {};
 
   const requestedItems = items as BookingItemInput[] | undefined;
@@ -105,7 +111,14 @@ router.post('/bookings', async (req, res) => {
   // di tangan vendor, bisa override manual) -- validateDpPaid() CUMA
   // membandingkan dp_paid terhadap total_price yang SAMA-SAMA dikirim
   // client dalam satu payload ini, bukan menghitung ulang harga apa pun.
-  const dpError = validateDpPaid(dp_paid, total_price);
+  const { error: extraChargesError, charges: extraChargesList } = validateExtraCharges(extra_charges);
+  if (extraChargesError) {
+    res.status(400).json({ error: extraChargesError });
+    return;
+  }
+  const extraChargesTotal = extraChargesList.reduce((sum, c) => sum + c.amount, 0);
+
+  const dpError = validateDpPaid(dp_paid, total_price, extraChargesTotal);
   if (dpError) {
     res.status(400).json({ error: dpError });
     return;
@@ -404,6 +417,7 @@ router.post('/bookings', async (req, res) => {
     p_actor_name: actorData.user?.email ?? actorData.user?.id ?? 'tidak diketahui',
     p_apply_customer_discount: apply_discount !== false,
     p_payment_plan: sanitizePaymentPlan(payment_plan),
+    p_extra_charges: extraChargesList.length > 0 ? extraChargesList : null,
   });
 
   if (rpcError) {

@@ -86,13 +86,18 @@ export function buildThermalReceiptDoc(data: ReceiptData, paperWidth: PaperWidth
   const width = columnsForPaperWidth(paperWidth);
   const days = rentalDays(data.startDate, data.endDate, data.rentalDayMode);
   const totalFines = data.fines.reduce((sum, f) => sum + f.amount, 0);
+  // Biaya Lain (Bagian A Gelombang 3, migration 087) -- TERPISAH dari
+  // harga sewa (seperti denda), kosong = regresi.
+  const extraCharges = data.extraCharges ?? [];
+  const extraChargesTotal = extraCharges.reduce((sum, c) => sum + c.amount, 0);
   // Pelunasan (brief 17 Nov 2026) -- sisa tagihan termasuk denda, lihat
   // computeRemainingBalance() di formatters.ts.
-  const remaining = computeRemainingBalance(data.totalPrice, totalFines, data.dpPaid);
+  const remaining = computeRemainingBalance(data.totalPrice, totalFines, data.dpPaid, extraChargesTotal);
   // Perbaikan bug tampilan (koordinator 17 Nov 2026) -- "Total Tagihan"
   // SEKARANG SELALU termasuk denda (data.totalPrice tetap sewa+barang
-  // jual yang dipercaya apa adanya, tidak dihitung ulang di sini).
-  const totalTagihan = data.totalPrice + totalFines;
+  // jual yang dipercaya apa adanya, tidak dihitung ulang di sini). Biaya
+  // Lain (087) ikut ditambahkan, sama seperti denda.
+  const totalTagihan = data.totalPrice + totalFines + extraChargesTotal;
 
   const lines: ThermalLine[] = [];
   const textLines: string[] = [];
@@ -193,6 +198,9 @@ export function buildThermalReceiptDoc(data: ReceiptData, paperWidth: PaperWidth
   }
   if (data.saleItems.length > 0) {
     addPriceRow('Total Barang Jual', formatIDR(data.saleItems.reduce((sum, s) => sum + s.subtotal, 0)));
+  }
+  for (const c of extraCharges) {
+    addPriceRow(`Biaya Lain (${c.name})`, formatIDR(c.amount));
   }
   addPriceRow('Total Tagihan', formatIDR(totalTagihan));
   // Perbaikan bug tampilan (koordinator 17 Nov 2026): "DP Terbayar" diganti

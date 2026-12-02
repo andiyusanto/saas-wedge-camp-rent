@@ -4,7 +4,7 @@
 // sebelum fitur ini ada (regresi).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateWhatsAppReceipt, detectPackageDaysFromTiers, tierAfterPackageDays } from '../formatters.js';
+import { generateWhatsAppReceipt, detectPackageDaysFromTiers, tierAfterPackageDays, computeRemainingBalance } from '../formatters.js';
 import type { ReceiptData, ReceiptItem, ItemDayRates } from '../formatters.js';
 
 function item(overrides: Partial<ReceiptItem>): ReceiptItem {
@@ -215,4 +215,34 @@ test('tierAfterPackageDays: N>=5 membaca extra_day_rate', () => {
   const t = tiers({ day2_rate: 0, day3_rate: 0, day4_rate: 0, day5_rate: 0, extra_day_rate: 0 });
   assert.equal(tierAfterPackageDays(t, 5), 0);
   assert.equal(tierAfterPackageDays(t, 6), 0);
+});
+
+// Biaya Lain (Bagian A Gelombang 3, migration 087) -- TERPISAH dari
+// harga sewa (seperti denda), kosong = regresi.
+test('computeRemainingBalance: extraChargesTotal default 0 (regresi, pemanggil lama)', () => {
+  assert.equal(computeRemainingBalance(100_000, 0, 50_000), 50_000);
+});
+
+test('computeRemainingBalance: extraChargesTotal ditambahkan ke sisa', () => {
+  assert.equal(computeRemainingBalance(100_000, 0, 50_000, 15_000), 65_000);
+  assert.equal(computeRemainingBalance(100_000, 10_000, 110_000, 15_000), 15_000);
+});
+
+test('generateWhatsAppReceipt: biaya lain kosong -> tidak ada baris Biaya Lain (regresi)', () => {
+  const text = generateWhatsAppReceipt(receipt({}));
+  assert.doesNotMatch(text, /Biaya Lain/);
+});
+
+test('generateWhatsAppReceipt: biaya lain tampil sebagai baris terpisah, masuk Total Tagihan & Sisa Tagihan', () => {
+  const text = generateWhatsAppReceipt(
+    receipt({
+      totalPrice: 100_000,
+      dpPaid: 0,
+      extraCharges: [{ name: 'Ongkir antar', amount: 15_000 }, { name: 'Lainnya', amount: 5_000 }],
+    }),
+  );
+  assert.match(text, /Biaya Lain \(Ongkir antar\): Rp.?15\.000/);
+  assert.match(text, /Biaya Lain \(Lainnya\): Rp.?5\.000/);
+  assert.match(text, /Total Tagihan: \*Rp.?120\.000\*/);
+  assert.match(text, /Sisa Tagihan: Rp.?120\.000/);
 });

@@ -212,6 +212,7 @@ export function HistoryScreen({
       discountAmount: b.discount_amount,
       paymentPlan: b.payment_plan,
       mapsUrl: receiptMapsUrl ?? null,
+      extraCharges: b.extra_charges,
     });
   }
 
@@ -530,13 +531,14 @@ export function HistoryScreen({
             <tbody>
               {filtered.map((b) => {
                 const totalFines = b.penalties.reduce((sum, p) => sum + p.amount, 0);
-                const remaining = computeRemainingBalance(b.total_price, totalFines, b.dp_paid);
+                const extraChargesTotal = b.extra_charges.reduce((sum, c) => sum + c.amount, 0);
+                const remaining = computeRemainingBalance(b.total_price, totalFines, b.dp_paid, extraChargesTotal);
                 // "Total Tagihan" (koordinator 17 Nov 2026) = Total Harga + semua
                 // denda -- sumber SAMA dengan computeRemainingBalance()/Nota
                 // (bukan rumus baru), supaya tidak membingungkan saat ada denda
                 // (sebelumnya kolom "Total" cuma total_price, beda jauh dari
-                // Sisa Tagihan yang sudah termasuk denda).
-                const totalTagihan = b.total_price + totalFines;
+                // Sisa Tagihan yang sudah termasuk denda). Biaya Lain (087) ikut.
+                const totalTagihan = b.total_price + totalFines + extraChargesTotal;
                 return (
                   <tr key={b.id} className="border-b border-[#E6E1D2] last:border-0 align-top">
                     <td className="p-3 font-mono font-bold text-[#2B4739]">{b.booking_number ?? '-'}</td>
@@ -728,6 +730,7 @@ export function HistoryScreen({
                 paymentTarget.total_price,
                 paymentTarget.penalties.reduce((sum, p) => sum + p.amount, 0),
                 paymentTarget.dp_paid,
+                paymentTarget.extra_charges.reduce((sum, c) => sum + c.amount, 0),
               )
             : 0
         }
@@ -737,6 +740,7 @@ export function HistoryScreen({
             paymentTarget.total_price,
             paymentTarget.penalties.reduce((sum, p) => sum + p.amount, 0),
             paymentTarget.dp_paid,
+            paymentTarget.extra_charges.reduce((sum, c) => sum + c.amount, 0),
           ) < 0
             ? 'refund'
             : 'bayar'

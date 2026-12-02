@@ -55,6 +55,10 @@ import {
 // "jumlah alokasi sisa + porsi yang dihapus = total paket awal" persis,
 // tanpa redistribusi), baris yang diubah cuma diskalakan linear dari
 // porsi alokasinya SENDIRI (porsi per unit × quantity efektif baru).
+// Biaya Lain (Bagian A Gelombang 3, migration 087) -- preset nama cepat,
+// pola sama ExtraChargeModal di TrackingScreen.tsx.
+const EXTRA_CHARGE_NAME_PRESETS = ['Ongkir antar', 'Ongkir jemput', 'Lainnya'];
+
 function explodeBundleToComponents(
   bundle: Bundle,
   bundleQty: number,
@@ -361,6 +365,10 @@ export function NewBookingModal({
   // SEKARANG, bukan nanti lewat dialog Ambil) DAN depositType kosong,
   // supaya tidak menambah friksi di kasus umum (sudah pilih jaminan).
   const [noDepositConfirmed, setNoDepositConfirmed] = useState(false);
+  // Biaya Lain (Bagian A Gelombang 3, migration 087) -- TERPISAH dari
+  // harga sewa (seperti denda), maks 5 baris, masuk ATOMIK lewat
+  // create_booking_atomic (bukan panggilan RPC terpisah).
+  const [extraCharges, setExtraCharges] = useState<{ name: string; amount: string }[]>([]);
   const [dpPaid, setDpPaid] = useState('0');
   // Bagian E (brief lanjutan, Tahap 2, 30 Nov 2026) -- true SELAMA DP
   // terakhir diisi lewat tombol "Samakan dengan total" DAN belum diketik
@@ -524,6 +532,7 @@ export function NewBookingModal({
         setDepositNote('');
         setDepositAmount('');
         setNoDepositConfirmed(false);
+        setExtraCharges([]);
         setDpPaid('0');
         setDpMatchedTotal(false);
         setDpMethod('');
@@ -605,6 +614,7 @@ export function NewBookingModal({
         // selalu konsisten, bukan menampilkan "45.000" tapi mengirim 45.
         setDepositAmount(sanitizePastedAmount(d.depositAmount));
         setNoDepositConfirmed(d.noDepositConfirmed);
+        setExtraCharges([]);
         setDpPaid(sanitizePastedAmount(d.dpPaid));
         setDpMatchedTotal(false);
         setDpMethod(d.dpMethod);
@@ -801,6 +811,14 @@ export function NewBookingModal({
       : 0;
 
   const totalPrice = rentalBruto + saleItemsTotal - discountAmount;
+  // Biaya Lain (Bagian A Gelombang 3, migration 087) -- hanya baris
+  // dengan nama DAN nominal terisi yang dihitung (baris kosong di
+  // akhir, belum diisi, diabaikan -- pola sama Denda "Atur sendiri").
+  const validExtraCharges = extraCharges.filter((c) => c.name.trim() && Number(c.amount) > 0);
+  const extraChargesTotal = validExtraCharges.reduce((sum, c) => sum + Number(c.amount), 0);
+  // Dasar validasi DP/tombol "Bayar lunas" -- total sewa+barang-diskon
+  // DITAMBAH biaya lain, supaya DP bisa menutup ongkir sekaligus.
+  const totalPriceWithExtraCharges = totalPrice + extraChargesTotal;
 
   // Rincian di atas "Total Tagihan Sewa" (brief 1 Des 2026) -- MURNI dari
   // angka yang SUDAH dihitung di atas (selectedEntries/explodedBundles/
@@ -836,9 +854,10 @@ export function NewBookingModal({
       discountAmount > 0 && selectedCustomerType
         ? { label: `${selectedCustomerType.name} ${selectedCustomerType.discount_percent}%`, amount: discountAmount }
         : null,
+    extraCharges: validExtraCharges.map((c) => ({ name: c.name.trim(), amount: Number(c.amount) })),
   });
 
-  const remainingPayment = Math.max(0, totalPrice - (Number(dpPaid) || 0));
+  const remainingPayment = Math.max(0, totalPriceWithExtraCharges - (Number(dpPaid) || 0));
 
   // Draf Transaksi / Keranjang (brief 23 Nov 2026) -- disimpan otomatis
   // saat form berubah (debounce) dan saat ditutup TANPA Simpan. TIDAK
@@ -1106,7 +1125,7 @@ export function NewBookingModal({
     // server-side (POST /bookings, validateDpPaid()) supaya jalur lain
     // yang mungkin memanggil endpoint ini langsung tidak bisa melewati
     // validasi ini.
-    if ((Number(dpPaid) || 0) > Math.round(totalPrice)) {
+    if ((Number(dpPaid) || 0) > Math.round(totalPriceWithExtraCharges)) {
       setError('DP tidak boleh melebihi Total Harga.');
       return;
     }
@@ -1138,6 +1157,9 @@ export function NewBookingModal({
             : {}),
           deposit: depositType ? { type: depositType, amount: depositAmount, note: depositNote || null } : null,
           total_price: totalPrice,
+          ...(validExtraCharges.length > 0
+            ? { extra_charges: validExtraCharges.map((c) => ({ name: c.name.trim(), amount: Number(c.amount) })) }
+            : {}),
           dp_paid: Number(dpPaid) || 0,
           dp_method: dpMethod || null,
           payment_plan: paymentPlan || null,
@@ -2113,7 +2135,7 @@ export function NewBookingModal({
                     kena blokir Simpan (koreksi koordinator, poin 4). */}
                 {(() => {
                   const dpNum = Number(dpPaid) || 0;
-                  const roundedTotal = Math.round(totalPrice);
+                  const roundedTotal = Math.round(totalPriceWithExtraCharges);
                   const isLunas = roundedTotal > 0 && dpNum === roundedTotal;
                   if (isLunas) {
                     return <p className="mt-1 text-xs font-bold text-[#2B4739]">✓ Lunas</p>;
@@ -2122,7 +2144,7 @@ export function NewBookingModal({
                   return (
                     <button
                       type="button"
-                      disabled={totalPrice <= 0}
+                      disabled={totalPriceWithExtraCharges <= 0}
                       onClick={() => {
                         setDpPaid(numberToCanonicalDigits(roundedTotal));
                         setDpMatchedTotal(true);
@@ -2135,7 +2157,7 @@ export function NewBookingModal({
                 })()}
                 {(() => {
                   const dpNum = Number(dpPaid) || 0;
-                  const roundedTotal = Math.round(totalPrice);
+                  const roundedTotal = Math.round(totalPriceWithExtraCharges);
                   if (!dpMatchedTotal || dpNum === roundedTotal) return null;
                   return (
                     <p className="mt-1 text-[11px] font-semibold text-[#A65C2A]">
@@ -2179,6 +2201,74 @@ export function NewBookingModal({
                 <div className="px-3 py-2 rounded-lg bg-[#FAF0EE] border border-[#A8412E]/30 text-[#A8412E] font-extrabold text-sm">
                   {formatIDR(remainingPayment)}
                 </div>
+              </div>
+            </div>
+
+            {/* Biaya Lain (Bagian A Gelombang 3, migration 087) -- maks 5
+                baris, TERPISAH dari harga sewa (summaryLines/totalPrice
+                tetap murni sewa+barang-diskon, biaya lain ditambahkan
+                SETELAHNYA ke totalPriceWithExtraCharges). Preset nama
+                cepat mengisi baris KOSONG pertama (atau menambah baris
+                baru kalau sudah penuh semua), bukan menambah baris
+                duplikat tiap ditekan. */}
+            <div className="space-y-2 bg-[#F1EEE2] p-3 rounded-xl border border-[#DBD5C1]">
+              <p className="font-semibold text-[#26302B] text-xs">Biaya Lain (opsional)</p>
+              {extraCharges.length === 0 && (
+                <p className="text-[11px] text-[#6E6853]">Ongkir antar/jemput atau biaya lain di luar harga sewa.</p>
+              )}
+              {extraCharges.map((c, i) => (
+                <div key={i} className="flex gap-2 items-center">
+                  <input
+                    type="text"
+                    value={c.name}
+                    onChange={(e) => setExtraCharges((prev) => prev.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+                    placeholder="mis. Ongkir antar"
+                    className="flex-1 px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
+                  />
+                  <MoneyInput
+                    value={c.amount}
+                    onChange={(v) => setExtraCharges((prev) => prev.map((x, j) => (j === i ? { ...x, amount: v } : x)))}
+                    className="w-28 px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setExtraCharges((prev) => prev.filter((_, j) => j !== i))}
+                    className="text-xs font-bold text-[#A8412E] underline"
+                  >
+                    Hapus
+                  </button>
+                </div>
+              ))}
+              <div className="flex gap-2 flex-wrap items-center">
+                {EXTRA_CHARGE_NAME_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    disabled={extraCharges.length >= 5}
+                    onClick={() => {
+                      setExtraCharges((prev) => {
+                        const emptyIdx = prev.findIndex((c) => !c.name.trim());
+                        if (emptyIdx >= 0) {
+                          return prev.map((c, j) => (j === emptyIdx ? { ...c, name: preset } : c));
+                        }
+                        if (prev.length >= 5) return prev;
+                        return [...prev, { name: preset, amount: '' }];
+                      });
+                    }}
+                    className="text-[11px] font-semibold text-[#2B4739] bg-white border border-[#DBD5C1] rounded-full px-2 py-1 disabled:opacity-50"
+                  >
+                    + {preset}
+                  </button>
+                ))}
+                {extraCharges.length < 5 && (
+                  <button
+                    type="button"
+                    onClick={() => setExtraCharges((prev) => [...prev, { name: '', amount: '' }])}
+                    className="text-[11px] font-bold text-[#2B4739] underline"
+                  >
+                    + Tambah biaya lain
+                  </button>
+                )}
               </div>
             </div>
 

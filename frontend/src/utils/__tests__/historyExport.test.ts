@@ -22,6 +22,7 @@ function booking(overrides: Partial<HistoryBooking>): HistoryBooking {
     penalties: [],
     payments: [],
     rental_day_mode: 'per_hari_kalender',
+    extra_charges: [],
     ...overrides,
   };
 }
@@ -41,4 +42,21 @@ test('computeHistorySummary: tanpa barang jual, pendapatanBarangJual=0 (regresi)
   const summary = computeHistorySummary([b]);
   assert.equal(summary.pendapatanBarangJual, 0);
   assert.equal(summary.omset, 30_000);
+});
+
+// Biaya Lain (Bagian A Gelombang 3, migration 087) -- TERPISAH dari
+// omset (pola denda), ikut piutang via computeRemainingBalance.
+test('computeHistorySummary: totalBiayaLain dijumlah terpisah, TIDAK ikut omset', () => {
+  const b = booking({ total_price: 30_000, dp_paid: 0, extra_charges: [{ name: 'Ongkir antar', amount: 15_000 }] });
+  const summary = computeHistorySummary([b]);
+  assert.equal(summary.omset, 30_000);
+  assert.equal(summary.totalBiayaLain, 15_000);
+  assert.equal(summary.piutang, 45_000);
+});
+
+test('computeHistorySummary: tanpa biaya lain, totalBiayaLain=0 (regresi)', () => {
+  const b = booking({ total_price: 30_000, dp_paid: 30_000 });
+  const summary = computeHistorySummary([b]);
+  assert.equal(summary.totalBiayaLain, 0);
+  assert.equal(summary.piutang, 0);
 });

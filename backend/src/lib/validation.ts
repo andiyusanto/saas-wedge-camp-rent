@@ -36,10 +36,45 @@ export function validateOptionalTotalPriceAndReason(total_price: unknown, reason
 // pernah masuk akal (beda dari "lebih bayar" SETELAH Ubah Alat/Ubah
 // Jadwal mengurangi total setelah sudah dibayar, yang memang dibiarkan
 // terjadi by design -- lihat computeRemainingBalance, TIDAK di-clamp).
-export function validateDpPaid(dp_paid: unknown, total_price: unknown): string | null {
+// extraChargesTotal (Biaya Lain, brief Gelombang 3 Bagian A, migration
+// 087) ditambahkan ke batas atas -- DP boleh menutup ongkir/biaya lain
+// sekaligus (mis. tombol "Bayar lunas" di NewBookingModal.tsx menyamakan
+// ke total+biayaLain), bukan cuma Total Harga sewa+barang.
+export function validateDpPaid(dp_paid: unknown, total_price: unknown, extraChargesTotal = 0): string | null {
   const dpPaid = Number(dp_paid) || 0;
-  const totalPrice = Number(total_price) || 0;
+  const totalPrice = (Number(total_price) || 0) + (Number(extraChargesTotal) || 0);
   if (dpPaid < 0) return 'DP tidak boleh negatif';
   if (dpPaid > totalPrice) return 'DP tidak boleh melebihi Total Harga';
   return null;
+}
+
+// Biaya Lain (Bagian A, migration 087) -- validasi Express SEBELUM
+// memanggil RPC (defense-in-depth, RPC sendiri memvalidasi ulang persis
+// aturan yang sama). Maks 5 baris, nama 1-60 karakter, amount bilangan
+// bulat > 0.
+export type ExtraChargeInput = { name: unknown; amount: unknown };
+
+export function validateExtraCharges(extra_charges: unknown): { error: string | null; charges: { name: string; amount: number }[] } {
+  if (extra_charges === undefined || extra_charges === null) {
+    return { error: null, charges: [] };
+  }
+  if (!Array.isArray(extra_charges)) {
+    return { error: 'Biaya lain tidak valid', charges: [] };
+  }
+  if (extra_charges.length > 5) {
+    return { error: 'Maksimal 5 biaya lain', charges: [] };
+  }
+  const charges: { name: string; amount: number }[] = [];
+  for (const raw of extra_charges as ExtraChargeInput[]) {
+    const name = typeof raw?.name === 'string' ? raw.name.trim() : '';
+    const amount = Number(raw?.amount);
+    if (!name || name.length > 60) {
+      return { error: 'Nama biaya lain wajib diisi, maksimal 60 karakter', charges: [] };
+    }
+    if (!Number.isFinite(amount) || amount <= 0 || amount !== Math.trunc(amount)) {
+      return { error: 'Nominal biaya lain harus bilangan bulat lebih dari 0', charges: [] };
+    }
+    charges.push({ name, amount });
+  }
+  return { error: null, charges };
 }

@@ -63,8 +63,10 @@ export type NotaImageModel = {
 export function buildNotaImageLines(data: ReceiptData): NotaImageModel {
   const days = rentalDays(data.startDate, data.endDate, data.rentalDayMode);
   const totalFines = data.fines.reduce((sum, f) => sum + f.amount, 0);
-  const remaining = computeRemainingBalance(data.totalPrice, totalFines, data.dpPaid);
-  const totalTagihan = data.totalPrice + totalFines;
+  const extraCharges = data.extraCharges ?? [];
+  const extraChargesTotal = extraCharges.reduce((sum, c) => sum + c.amount, 0);
+  const remaining = computeRemainingBalance(data.totalPrice, totalFines, data.dpPaid, extraChargesTotal);
+  const totalTagihan = data.totalPrice + totalFines + extraChargesTotal;
 
   const lines: NotaImageLine[] = [];
 
@@ -168,6 +170,9 @@ export function buildNotaImageLines(data: ReceiptData): NotaImageModel {
       value: formatIDR(data.saleItems.reduce((sum, s) => sum + s.subtotal, 0)),
       bold: false,
     });
+  }
+  for (const c of extraCharges) {
+    lines.push({ kind: 'summary-row', label: `Biaya Lain (${c.name})`, value: formatIDR(c.amount), bold: false });
   }
   lines.push({ kind: 'summary-row', label: 'Total Tagihan', value: formatIDR(totalTagihan), bold: true });
   lines.push({ kind: 'summary-row', label: 'Total Dibayar', value: formatIDR(data.dpPaid), bold: false });

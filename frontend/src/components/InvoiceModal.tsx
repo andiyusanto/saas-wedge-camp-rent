@@ -117,14 +117,19 @@ export function InvoiceModal({
 
   const days = rentalDays(data.startDate, data.endDate, data.rentalDayMode);
   const totalFines = data.fines.reduce((sum, f) => sum + f.amount, 0);
+  // Biaya Lain (Bagian A Gelombang 3, migration 087) -- TERPISAH dari
+  // harga sewa (seperti denda), kosong = regresi.
+  const extraCharges = data.extraCharges ?? [];
+  const extraChargesTotal = extraCharges.reduce((sum, c) => sum + c.amount, 0);
   // Pelunasan (brief 17 Nov 2026) -- sisa tagihan termasuk denda, lihat
   // computeRemainingBalance(); SENGAJA tidak di-clamp ke 0 supaya
   // "Lebih Bayar" (mis. setelah Ubah Alat mengurangi total) ketahuan.
-  const remaining = computeRemainingBalance(data.totalPrice, totalFines, data.dpPaid);
+  const remaining = computeRemainingBalance(data.totalPrice, totalFines, data.dpPaid, extraChargesTotal);
   // Perbaikan bug tampilan (koordinator 17 Nov 2026, ditemukan dari Nota
   // reprint Pelunasan): "Total Tagihan" SEKARANG SELALU termasuk denda
   // (data.totalPrice tetap sewa+barang jual yang dipercaya apa adanya).
-  const totalTagihan = data.totalPrice + totalFines;
+  // Biaya Lain (087) ikut ditambahkan, sama seperti denda.
+  const totalTagihan = data.totalPrice + totalFines + extraChargesTotal;
 
   async function handlePrintThermal() {
     if (!data) return;
@@ -320,6 +325,12 @@ export function InvoiceModal({
             <span>{formatIDR(data.saleItems.reduce((sum, s) => sum + s.subtotal, 0))}</span>
           </div>
         )}
+        {extraCharges.map((c, i) => (
+          <div key={i} className="flex justify-between">
+            <span>Biaya Lain ({c.name})</span>
+            <span>{formatIDR(c.amount)}</span>
+          </div>
+        ))}
         <div className="flex justify-between font-bold">
           <span>Total Tagihan</span>
           <strong>{formatIDR(totalTagihan)}</strong>

@@ -63,7 +63,7 @@ export function useCustomers(businessId: string | undefined) {
           idChunks.map((ids) =>
             supabase!
               .from('bookings')
-              .select('customer_id, start_date, total_price, status')
+              .select('customer_id, start_date, total_price, status, booking_extra_charges(amount, deleted_at)')
               .eq('business_id', businessId)
               .neq('status', 'dibatalkan')
               .in('customer_id', ids)
@@ -84,9 +84,20 @@ export function useCustomers(businessId: string | undefined) {
       ]);
       const byCustomer: Record<string, { rows: { start_date: string; total_price: number }[] }> = {};
       for (const r of bookingResults) {
-        for (const row of (r.data ?? []) as { customer_id: string; start_date: string; total_price: number }[]) {
+        for (const row of (r.data ?? []) as {
+          customer_id: string;
+          start_date: string;
+          total_price: number;
+          booking_extra_charges: { amount: number; deleted_at: string | null }[] | null;
+        }[]) {
           if (!byCustomer[row.customer_id]) byCustomer[row.customer_id] = { rows: [] };
-          byCustomer[row.customer_id].rows.push({ start_date: row.start_date, total_price: row.total_price });
+          // Biaya Lain (Bagian A Gelombang 3, migration 087) -- ikut
+          // dihitung ke total belanja pelanggan (koreksi koordinator),
+          // cuma baris AKTIF (deleted_at null).
+          const extraChargesTotal = (row.booking_extra_charges ?? [])
+            .filter((c) => !c.deleted_at)
+            .reduce((sum, c) => sum + c.amount, 0);
+          byCustomer[row.customer_id].rows.push({ start_date: row.start_date, total_price: row.total_price + extraChargesTotal });
         }
       }
       const saleTotalByCustomer: Record<string, number> = {};

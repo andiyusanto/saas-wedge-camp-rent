@@ -94,6 +94,8 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
   // tahun yang dipilih, supaya rental tanpa barang jual sama sekali
   // tampil PERSIS seperti sebelum fitur ini ada (regresi).
   const hasBarangJualDataMonthly = monthlyRows.some((r) => r.pendapatanBarangJual > 0);
+  // Biaya Lain (Bagian A Gelombang 3, migration 087).
+  const hasBiayaLainDataMonthly = monthlyRows.some((r) => r.biayaLain > 0);
   // Pelanggan + Member/Diskon (brief 23 Nov 2026) -- kolom HANYA tampil
   // kalau ada transaksi berdiskon di tahun ini (pola sama Barang Jual).
   const hasDiscountDataMonthly = monthlyRows.some((r) => r.diskon > 0);
@@ -301,6 +303,12 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
                       <p className="text-sm font-bold text-[#26302B]">{formatIDR(highlightRow.pendapatanBarangJual)}</p>
                     </div>
                   )}
+                  {hasBiayaLainDataMonthly && (
+                    <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                      <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Biaya Lain</p>
+                      <p className="text-sm font-bold text-[#26302B]">{formatIDR(highlightRow.biayaLain)}</p>
+                    </div>
+                  )}
                   <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
                     <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Denda Telat + Rusak/Hilang</p>
                     <p className="text-sm font-bold text-[#26302B]">{formatIDR(highlightRow.dendaTelat + highlightRow.dendaKerusakan)}</p>
@@ -336,6 +344,7 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
                       {hasDiscountDataMonthly && <th className="p-2.5 font-semibold text-right">Diskon</th>}
                       <th className="p-2.5 font-semibold text-right">Denda Telat</th>
                       <th className="p-2.5 font-semibold text-right">Denda Rusak/Hilang</th>
+                      {hasBiayaLainDataMonthly && <th className="p-2.5 font-semibold text-right">Biaya Lain</th>}
                       {hasWaivedFeeDataMonthly && <th className="p-2.5 font-semibold text-right">Denda Dibebaskan</th>}
                       <th className="p-2.5 font-semibold text-right">Total Pemasukan</th>
                       <th className="p-2.5 font-semibold text-right">Sudah Diterima</th>
@@ -355,6 +364,7 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
                         {hasDiscountDataMonthly && <td className="p-2.5 text-right text-[#A65C2A]">{formatIDR(row.diskon)}</td>}
                         <td className="p-2.5 text-right">{formatIDR(row.dendaTelat)}</td>
                         <td className="p-2.5 text-right">{formatIDR(row.dendaKerusakan)}</td>
+                        {hasBiayaLainDataMonthly && <td className="p-2.5 text-right">{formatIDR(row.biayaLain)}</td>}
                         {hasWaivedFeeDataMonthly && (
                           <td className="p-2.5 text-right text-[#A65C2A]">
                             {row.dendaDibebaskanJumlah > 0

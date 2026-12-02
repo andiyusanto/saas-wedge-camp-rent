@@ -99,7 +99,11 @@ export function PickupConfirmModal({
     setInitialisedFor(booking.id);
   }
 
-  const remaining = computeRemainingBalance(booking.total_price, 0, booking.dp_paid);
+  // Biaya Lain (Bagian A Gelombang 3, migration 087) -- booking bisa sudah
+  // punya biaya lain dari Catat Transaksi, ikut dihitung di "Lunasi
+  // sekarang" saat Ambil.
+  const extraChargesTotal = booking.extra_charges.filter((c) => !c.deleted_at).reduce((sum, c) => sum + c.amount, 0);
+  const remaining = computeRemainingBalance(booking.total_price, 0, booking.dp_paid, extraChargesTotal);
 
   // Pola sama NewBookingModal.tsx -- "berhasil" di sini cuma berarti key
   // R2 didapat, BUKAN klaim "tersimpan ke booking" (koreksi koordinator

@@ -72,6 +72,10 @@ export type TrackingBooking = {
   // generateWhatsAppReceipt untuk kenapa tidak reuse tipe `items`).
   sale_items: { sale_item_id: string; name: string; quantity: number; price_at_booking: number; subtotal: number }[];
   deposits: { id: string; type: string; amount: number | null; note: string | null; status: string }[];
+  // Biaya Lain (Bagian A Gelombang 3, migration 087) -- cuma baris AKTIF
+  // (deleted_at null) yang relevan untuk sisa tagihan; baris terhapus
+  // tetap dikirim (deleted_at terisi) sebagai jejak, TIDAK dijumlah.
+  extra_charges: { id: string; name: string; amount: number; created_by_name: string | null; created_at: string; deleted_at: string | null }[];
   penalties: {
     id: string;
     type: string;
@@ -214,6 +218,7 @@ export function buildReceiptData(
     discountAmount: b.discount_amount,
     paymentPlan: b.payment_plan,
     mapsUrl: mapsUrl ?? null,
+    extraCharges: b.extra_charges.filter((c) => !c.deleted_at).map((c) => ({ name: c.name, amount: c.amount })),
   };
 }
 
@@ -284,6 +289,33 @@ export function useTrackings(session: Session | null) {
     if (!session) return { error: 'Belum login' };
     try {
       await apiFetch(session, `/api/bookings/${bookingId}/payments`, { method: 'POST', body: JSON.stringify(body) });
+      await refresh();
+      return { error: null };
+    } catch (err) {
+      return { error: (err as Error).message };
+    }
+  }
+
+  // Biaya Lain (Bagian A Gelombang 3, migration 087) -- tombol "+ Biaya
+  // lain" di kartu Transaksi Aktif. Proses Pengembalian (ReturnModal)
+  // SEBALIKNYA mengirim extra_charges di body POST /return (lihat
+  // handler return di App.tsx/TrackingScreen.tsx), BUKAN lewat fungsi
+  // ini -- supaya ditambahkan SEBELUM status berubah (pola Express).
+  async function addExtraCharge(bookingId: string, body: { name: string; amount: number }) {
+    if (!session) return { error: 'Belum login' };
+    try {
+      await apiFetch(session, `/api/bookings/${bookingId}/extra-charges`, { method: 'POST', body: JSON.stringify(body) });
+      await refresh();
+      return { error: null };
+    } catch (err) {
+      return { error: (err as Error).message };
+    }
+  }
+
+  async function deleteExtraCharge(chargeId: string) {
+    if (!session) return { error: 'Belum login' };
+    try {
+      await apiFetch(session, `/api/bookings/extra-charges/${chargeId}/delete`, { method: 'POST' });
       await refresh();
       return { error: null };
     } catch (err) {
@@ -395,6 +427,8 @@ export function useTrackings(session: Session | null) {
     cancelBooking,
     pickupBooking,
     addPayment,
+    addExtraCharge,
+    deleteExtraCharge,
     logReminder,
     rescheduleBooking,
     extendBooking,

@@ -20,6 +20,9 @@ export type HistorySummary = {
   // (b.total_price sudah SELALU gabungan sewa+barang jual sejak fitur
   // ini, jadi tidak perlu dijumlahkan dobel ke omset).
   pendapatanBarangJual: number;
+  // Biaya Lain (Bagian A Gelombang 3, migration 087) -- TERPISAH dari
+  // omset (seperti denda, bukan ikut disewa/barang jual).
+  totalBiayaLain: number;
 };
 
 // Diekspor (bukan lokal lagi) supaya reportAggregation.ts (Laporan,
@@ -42,21 +45,25 @@ export function computeHistorySummary(bookingsExcludingCancelled: HistoryBooking
   let totalDendaTelat = 0;
   let totalDendaKerusakan = 0;
   let pendapatanBarangJual = 0;
+  let totalBiayaLain = 0;
 
   for (const b of bookingsExcludingCancelled) {
     omset += b.total_price;
     sudahDiterima += b.dp_paid;
     const bookingFines = b.penalties.reduce((sum, p) => sum + p.amount, 0);
+    const bookingExtraCharges = b.extra_charges.reduce((sum, c) => sum + c.amount, 0);
     // Pelunasan (brief 17 Nov 2026) -- piutang SEKARANG termasuk denda
     // (computeRemainingBalance), di-clamp 0 PER TRANSAKSI (keputusan
     // koordinator 17 Nov 2026) -- "lebih bayar" di satu transaksi tidak
-    // boleh mengurangi piutang transaksi lain yang masih nunggak.
-    piutang += Math.max(0, computeRemainingBalance(b.total_price, bookingFines, b.dp_paid));
+    // boleh mengurangi piutang transaksi lain yang masih nunggak. Biaya
+    // Lain (migration 087) ikut, sama seperti denda.
+    piutang += Math.max(0, computeRemainingBalance(b.total_price, bookingFines, b.dp_paid, bookingExtraCharges));
     for (const p of b.penalties) {
       if (p.type === 'keterlambatan') totalDendaTelat += p.amount;
       else if (KERUSAKAN_TYPES.has(p.type)) totalDendaKerusakan += p.amount;
     }
     for (const s of b.saleItems) pendapatanBarangJual += s.subtotal;
+    totalBiayaLain += bookingExtraCharges;
   }
 
   return {
@@ -67,6 +74,7 @@ export function computeHistorySummary(bookingsExcludingCancelled: HistoryBooking
     totalDendaTelat,
     totalDendaKerusakan,
     pendapatanBarangJual,
+    totalBiayaLain,
   };
 }
 
@@ -353,6 +361,7 @@ export async function downloadHistoryExcel(
     { header: 'Sisa Tagihan (Rp)', key: 'remaining', width: 16 },
     { header: 'Denda Telat (Rp)', key: 'denda_telat', width: 16 },
     { header: 'Denda Kerusakan/Hilang (Rp)', key: 'denda_kerusakan', width: 20 },
+    { header: 'Biaya Lain (Rp)', key: 'biaya_lain', width: 16 },
     { header: 'Status', key: 'status', width: 14 },
   ];
   transaksiSheet.getRow(1).font = { bold: true };
@@ -371,15 +380,25 @@ export async function downloadHistoryExcel(
       // "Total Tagihan" = Total Harga + semua denda -- sumber sama dengan
       // computeRemainingBalance()/Nota, kolom baru DI SAMPING kolom lama
       // (koordinator 17 Nov 2026), bukan menggantikannya.
-      total_tagihan: b.total_price + b.penalties.reduce((sum, p) => sum + p.amount, 0),
+      total_tagihan:
+        b.total_price +
+        b.penalties.reduce((sum, p) => sum + p.amount, 0) +
+        b.extra_charges.reduce((sum, c) => sum + c.amount, 0),
       dp_paid: b.dp_paid,
-      // Pelunasan (brief 17 Nov 2026) -- sisa tagihan termasuk denda.
+      // Pelunasan (brief 17 Nov 2026) -- sisa tagihan termasuk denda +
+      // Biaya Lain (migration 087).
       remaining: Math.max(
         0,
-        computeRemainingBalance(b.total_price, b.penalties.reduce((sum, p) => sum + p.amount, 0), b.dp_paid),
+        computeRemainingBalance(
+          b.total_price,
+          b.penalties.reduce((sum, p) => sum + p.amount, 0),
+          b.dp_paid,
+          b.extra_charges.reduce((sum, c) => sum + c.amount, 0),
+        ),
       ),
       denda_telat: bookingPenaltyByType(b, 'keterlambatan'),
       denda_kerusakan: bookingPenaltyByType(b, 'kerusakan-kehilangan'),
+      biaya_lain: b.extra_charges.reduce((sum, c) => sum + c.amount, 0),
       status: bookingStatusLabel(b.status),
     });
     // Format tampilan sel diseragamkan dd-mm-yyyy (keputusan Andi 10 Nov
@@ -387,7 +406,7 @@ export async function downloadHistoryExcel(
     // difilter), cuma numFmt-nya yang berubah dari dd/mm/yyyy.
     row.getCell('start_date').numFmt = 'dd-mm-yyyy';
     row.getCell('end_date').numFmt = 'dd-mm-yyyy';
-    for (const key of ['discount_amount', 'total_price', 'total_tagihan', 'dp_paid', 'remaining', 'denda_telat', 'denda_kerusakan']) {
+    for (const key of ['discount_amount', 'total_price', 'total_tagihan', 'dp_paid', 'remaining', 'denda_telat', 'denda_kerusakan', 'biaya_lain']) {
       row.getCell(key).numFmt = '#,##0';
     }
   }
@@ -422,6 +441,9 @@ export async function downloadHistoryExcel(
   addLabelRow('Total Denda Keterlambatan (Rp)', summary.totalDendaTelat, '#,##0');
   addLabelRow('Total Denda Kerusakan/Hilang (Rp)', summary.totalDendaKerusakan, '#,##0');
   addLabelRow('Penjualan Barang Jual (Rp)', summary.pendapatanBarangJual, '#,##0');
+  if (summary.totalBiayaLain > 0) {
+    addLabelRow('Biaya Lain (Rp)', summary.totalBiayaLain, '#,##0');
+  }
 
   // --- Sheet "Per Alat" — nonCancelledFiltered juga, dikelompokkan per
   // item_id (pola sama seperti "Peralatan Terlaris" di HistoryScreen.tsx).
