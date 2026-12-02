@@ -879,6 +879,74 @@ router.post('/bookings/:id/cancel', async (req, res) => {
   res.json({ ok: true });
 });
 
+// DP hangus saat batal -- Bagian B brief Gelombang 3 (migration 088).
+// Dipanggil SETELAH booking sudah berstatus 'dibatalkan' (langkah
+// terpisah dari /cancel di atas, pola sama VoidModal lama yang memanggil
+// /payments sebagai langkah kedua) -- satu-satunya validasi/penegakan
+// (status, sekali-jalan, owner-only refund) ada DI DALAM RPC
+// settle_cancelled_booking(), Express cuma meneruskan + resolve nama
+// aktor. p_amount dikirim null untuk refund_full/forfeit (RPC
+// mengabaikannya untuk forfeit, dan refund_full selalu pakai dp_paid
+// penuh dari dalam RPC).
+router.post('/bookings/:id/cancel-settlement', async (req, res) => {
+  if (!req.headers.authorization) {
+    res.status(401).json({ error: 'Belum login' });
+    return;
+  }
+
+  const { id } = req.params;
+  const choice = typeof req.body?.choice === 'string' ? req.body.choice : null;
+  const amountInput = req.body?.amount;
+  const amount = amountInput === undefined || amountInput === null ? null : Number(amountInput);
+  const reasonInput = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+  const reason = reasonInput.length > 0 ? reasonInput : null;
+
+  if (choice !== 'refund_full' && choice !== 'refund_partial' && choice !== 'forfeit') {
+    res.status(400).json({ error: 'Pilihan penyelesaian tidak dikenal' });
+    return;
+  }
+  if (choice === 'refund_partial' && (amount === null || !Number.isFinite(amount) || amount <= 0)) {
+    res.status(400).json({ error: 'Nominal pengembalian harus lebih dari 0' });
+    return;
+  }
+
+  const supabase = createRequestClient(req);
+
+  const { data: booking, error: bookingError } = await supabase
+    .from('bookings')
+    .select('id, business_id')
+    .eq('id', id)
+    .maybeSingle();
+
+  if (bookingError || !booking) {
+    res.status(404).json({ error: 'Transaksi tidak ditemukan' });
+    return;
+  }
+
+  const { data: actorData } = await supabase.auth.getUser();
+  if (!actorData.user) {
+    res.status(401).json({ error: 'Belum login' });
+    return;
+  }
+  const actorName = await resolveActorName(supabase, booking.business_id, actorData.user.id, actorData.user.email ?? actorData.user.id);
+
+  const { data, error } = await supabase.rpc('settle_cancelled_booking', {
+    p_booking_id: id,
+    p_choice: choice,
+    p_amount: choice === 'refund_partial' ? amount : null,
+    p_reason: reason,
+    p_actor_name: actorName,
+  });
+
+  if (error) {
+    res.status(400).json({ error: error.message });
+    return;
+  }
+
+  const row = Array.isArray(data) ? data[0] : data;
+  res.json({ ok: true, settlement: row });
+});
+
 // Pelunasan/pembayaran susulan/koreksi (brief 17 Nov 2026, migration 067)
 // -- DP AWAL tidak lewat sini (dicatat atomik oleh trigger
 // log_initial_dp_payment() saat booking dibuat, lihat POST /bookings) --

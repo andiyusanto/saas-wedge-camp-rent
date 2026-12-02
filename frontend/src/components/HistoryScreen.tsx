@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { History, Receipt, Wallet, AlertCircle, CalendarClock, Download, Search, Package, ChevronDown, ChevronUp, X, MoreVertical } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
 import { useHistory } from '../hooks/useHistory';
 import { StatCard } from './StatCard';
-import { formatDateIndo, formatIDR, bookingStatusLabel, computeRemainingBalance } from '../utils/formatters';
+import { formatDateIndo, formatIDR, bookingStatusLabel, computeRemainingBalance, buildCancellationMessage, getWhatsAppShareUrl } from '../utils/formatters';
+import { MoneyInput } from './MoneyInput';
 import type { ReceiptData } from '../utils/formatters';
 import { computeHistorySummary, downloadHistoryExcel } from '../utils/historyExport';
 import { LaporanScreen } from './LaporanScreen';
@@ -573,6 +574,20 @@ export function HistoryScreen({
                       <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold border ${STATUS_BADGE[b.status] ?? ''}`}>
                         {bookingStatusLabel(b.status)}
                       </span>
+                      {/* DP hangus saat batal (Bagian B Gelombang 3, migration
+                          088) -- belum diselesaikan (dp_paid>0, cancel_settled_at
+                          null) vs sudah hangus/sebagian. */}
+                      {b.status === 'dibatalkan' && b.dp_paid > 0 && !b.cancel_settled_at && (
+                        <p className="text-[10px] text-[#A65C2A] font-bold mt-0.5">Belum diselesaikan: {formatIDR(b.dp_paid)}</p>
+                      )}
+                      {b.status === 'dibatalkan' && b.cancel_forfeit_amount > 0 && (
+                        <p className="text-[10px] text-[#6E6853] italic mt-0.5">
+                          DP hangus: {formatIDR(b.cancel_forfeit_amount)}
+                          {b.cancel_forfeit_reason ? ` -- ${b.cancel_forfeit_reason}` : ''}
+                          {b.cancel_forfeit_by_name ? ` -- oleh ${b.cancel_forfeit_by_name}` : ''}
+                          {b.cancel_forfeit_at ? ` -- ${formatDateIndo(b.cancel_forfeit_at.slice(0, 10))}` : ''}
+                        </p>
+                      )}
                     </td>
                     <td className="p-3 whitespace-nowrap">
                       <div className="flex items-center gap-2">
@@ -605,6 +620,18 @@ export function HistoryScreen({
                             className="text-[11px] font-bold text-[#A65C2A] underline"
                           >
                             Pengembalian
+                          </button>
+                        )}
+                        {/* DP hangus saat batal (Bagian B Gelombang 3,
+                            migration 088) -- "Lewati" saat batal tetap bisa
+                            diselesaikan belakangan dari sini. */}
+                        {b.status === 'dibatalkan' && b.dp_paid > 0 && !b.cancel_settled_at && (
+                          <button
+                            type="button"
+                            onClick={() => setVoidTarget(b)}
+                            className="text-[11px] font-bold text-[#A65C2A] underline"
+                          >
+                            Selesaikan
                           </button>
                         )}
                         {/* "Batalkan" dipindah ke menu "⋯" (koordinator 17 Nov
@@ -777,6 +804,7 @@ export function HistoryScreen({
       <VoidModal
         booking={voidTarget}
         session={session}
+        businessName={businessName}
         onClose={() => setVoidTarget(null)}
         onDone={() => {
           setVoidTarget(null);
@@ -882,26 +910,50 @@ function VoidSaleModal({
 // "Catat pengembalian dana" (kind='koreksi', boleh pada booking
 // dibatalkan sejak revisi migration 067) sebagai langkah terpisah
 // SETELAH cancel sukses -- supaya "Uang diterima" di Laporan tetap jujur.
+// DP hangus saat batal (Bagian B Gelombang 3, migration 088) -- dua alur
+// masuk ke modal yang SAMA: (a) booking BELUM dibatalkan -> step 'confirm'
+// (alasan, pola lama) -> cancel -> step 'settle' kalau ada pembayaran; (b)
+// booking SUDAH dibatalkan tapi belum diselesaikan (tombol "Selesaikan"
+// di baris Riwayat) -> langsung step 'settle'. Tab ini owner-only secara
+// struktural (seluruh HistoryScreen digerbang role==='owner' di App.tsx),
+// jadi opsi kembalikan semua/sebagian TIDAK perlu disembunyikan di sini.
 function VoidModal({
   booking,
   session,
+  businessName,
   onClose,
   onDone,
 }: {
   booking: HistoryBooking | null;
   session: Session;
+  businessName: string;
   onClose: () => void;
   onDone: () => void;
 }) {
   const [reason, setReason] = useState('');
-  const [refund, setRefund] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [cancelled, setCancelled] = useState(false);
+  const [step, setStep] = useState<'confirm' | 'settle' | 'done'>('confirm');
+  const [choice, setChoice] = useState<'refund_full' | 'refund_partial' | 'forfeit' | null>(null);
+  const [partialAmount, setPartialAmount] = useState('');
+  const [settleReason, setSettleReason] = useState('');
+  const [finalForfeitAmount, setFinalForfeitAmount] = useState(0);
+
+  useEffect(() => {
+    if (booking) {
+      setReason('');
+      setError(null);
+      setChoice(null);
+      setPartialAmount('');
+      setSettleReason('');
+      setFinalForfeitAmount(0);
+      setStep(booking.status === 'dibatalkan' ? 'settle' : 'confirm');
+    }
+  }, [booking]);
 
   if (!booking) return null;
   const reasonRequired = booking.status === 'selesai' || booking.status === 'telat';
-  const hasPayments = booking.dp_paid > 0;
+  const dpPaid = booking.dp_paid;
 
   async function handleCancel() {
     if (reasonRequired && !reason.trim()) {
@@ -915,26 +967,40 @@ function VoidModal({
         method: 'POST',
         body: JSON.stringify({ reason: reason.trim() || undefined }),
       });
-      setCancelled(true);
+      setStep(dpPaid > 0 ? 'settle' : 'done');
     } catch (err) {
       setError((err as Error).message);
     }
     setSaving(false);
   }
 
-  async function handleRefund() {
+  async function handleSettle() {
+    if (!choice) {
+      setError('Pilih salah satu penyelesaian, atau tutup lewat tombol X (bisa diselesaikan belakangan).');
+      return;
+    }
+    if (choice === 'refund_partial' && (!Number(partialAmount) || Number(partialAmount) <= 0)) {
+      setError('Nominal pengembalian harus lebih dari 0.');
+      return;
+    }
+    const remainder = choice === 'refund_partial' ? Math.max(0, dpPaid - Number(partialAmount)) : choice === 'forfeit' ? dpPaid : 0;
+    if ((choice === 'forfeit' || (choice === 'refund_partial' && remainder > 0)) && !settleReason.trim()) {
+      setError('Alasan wajib diisi untuk bagian yang hangus.');
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
-      await apiFetch(session, `/api/bookings/${booking!.id}/payments`, {
+      await apiFetch(session, `/api/bookings/${booking!.id}/cancel-settlement`, {
         method: 'POST',
         body: JSON.stringify({
-          amount: -booking!.dp_paid,
-          kind: 'koreksi',
-          note: `Refund pembatalan${reason.trim() ? `: ${reason.trim()}` : ''}`,
+          choice,
+          ...(choice === 'refund_partial' ? { amount: Number(partialAmount) } : {}),
+          ...(settleReason.trim() ? { reason: settleReason.trim() } : {}),
         }),
       });
-      handleClose();
+      setFinalForfeitAmount(remainder);
+      setStep('done');
     } catch (err) {
       setError((err as Error).message);
     }
@@ -942,35 +1008,31 @@ function VoidModal({
   }
 
   function handleClose() {
-    setReason('');
-    setRefund(true);
-    setCancelled(false);
-    setError(null);
     onDone();
   }
+
+  const waText = buildCancellationMessage({
+    customerName: booking.customer?.name ?? 'Pelanggan',
+    businessName,
+    cancelForfeitAmount: finalForfeitAmount,
+  });
 
   return (
     <ModalBackdrop>
       <ModalPanel className="bg-white w-full max-w-sm rounded-2xl border border-[#DBD5C1] shadow-xl overflow-hidden">
         <div className="bg-[#A8412E] px-5 py-4 text-white flex items-center justify-between">
-          <h2 className="text-lg font-bold">Batalkan Transaksi</h2>
+          <h2 className="text-lg font-bold">{step === 'confirm' ? 'Batalkan Transaksi' : 'Selesaikan Pembatalan'}</h2>
           <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-white/10 text-white transition">
             <X className="w-5 h-5" />
           </button>
         </div>
         <div className="p-5 space-y-3 text-sm">
-          {!cancelled ? (
+          {step === 'confirm' && (
             <>
               <p className="text-[#26302B]">
                 Transaksi <strong>{booking.booking_number ?? booking.customer?.name}</strong> (status{' '}
                 <strong>{bookingStatusLabel(booking.status)}</strong>) akan dibatalkan. Tidak bisa dibatalkan ulang/dihapus permanen.
               </p>
-              {hasPayments && (
-                <p className="text-[#A65C2A] text-xs font-bold">
-                  Ada pembayaran {formatIDR(booking.dp_paid)} tercatat — pastikan sudah dikembalikan ke pelanggan. Pembayaran TIDAK
-                  dihapus otomatis.
-                </p>
-              )}
               <div>
                 <label className="block text-xs font-bold text-[#6E6853] mb-1">
                   Alasan {reasonRequired ? '(wajib)' : '(opsional)'}
@@ -992,31 +1054,78 @@ function VoidModal({
                 {saving ? 'Membatalkan...' : 'Batalkan Transaksi'}
               </button>
             </>
-          ) : (
+          )}
+
+          {step === 'settle' && (
             <>
               <p className="text-[#2B4739] font-bold">Transaksi sudah dibatalkan.</p>
-              {hasPayments && (
-                <>
-                  <label className="flex items-center gap-1.5 text-xs text-[#6E6853]">
-                    <input type="checkbox" checked={refund} onChange={(e) => setRefund(e.target.checked)} />
-                    Catat pengembalian dana {formatIDR(booking.dp_paid)} ke pelanggan sekarang
-                  </label>
-                  {error && <p className="text-xs text-[#A8412E] font-bold">{error}</p>}
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={refund ? handleRefund : handleClose}
-                    className="w-full py-2.5 rounded-xl bg-[#2B4739] text-white font-bold text-sm disabled:opacity-50"
-                  >
-                    {saving ? 'Menyimpan...' : refund ? 'Catat Pengembalian & Selesai' : 'Selesai'}
-                  </button>
-                </>
+              <p className="text-[#26302B]">
+                Uang yang sudah dibayar <strong>{formatIDR(dpPaid)}</strong> -- apa yang terjadi dengan pembayaran ini?
+              </p>
+              {error && <p className="text-xs text-[#A8412E] font-bold">{error}</p>}
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-[#26302B]">
+                  <input type="radio" checked={choice === 'refund_full'} onChange={() => setChoice('refund_full')} />
+                  Kembalikan semua ({formatIDR(dpPaid)})
+                </label>
+                <label className="flex items-center gap-2 text-[#26302B]">
+                  <input type="radio" checked={choice === 'refund_partial'} onChange={() => setChoice('refund_partial')} />
+                  Kembalikan sebagian
+                </label>
+                {choice === 'refund_partial' && (
+                  <div className="pl-6">
+                    <MoneyInput
+                      value={partialAmount}
+                      onChange={setPartialAmount}
+                      className="w-full px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
+                    />
+                    <p className="text-[11px] text-[#6E6853] mt-1">Sisanya otomatis dianggap hangus.</p>
+                  </div>
+                )}
+                <label className="flex items-center gap-2 text-[#26302B]">
+                  <input type="radio" checked={choice === 'forfeit'} onChange={() => setChoice('forfeit')} />
+                  DP hangus (tidak dikembalikan)
+                </label>
+                {(choice === 'forfeit' || (choice === 'refund_partial' && Number(partialAmount) > 0 && Number(partialAmount) < dpPaid)) && (
+                  <div className="pl-6">
+                    <textarea
+                      value={settleReason}
+                      onChange={(e) => setSettleReason(e.target.value)}
+                      rows={2}
+                      placeholder="Alasan (wajib)"
+                      className="w-full px-3 py-2 text-sm rounded-xl border border-[#DBD5C1]"
+                    />
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleSettle}
+                className="w-full py-2.5 rounded-xl bg-[#2B4739] text-white font-bold text-sm disabled:opacity-50"
+              >
+                {saving ? 'Menyimpan...' : 'Simpan'}
+              </button>
+              <p className="text-[11px] text-[#6E6853] text-center">Belum siap memutuskan? Tutup lewat tombol X -- bisa diselesaikan belakangan dari baris ini.</p>
+            </>
+          )}
+
+          {step === 'done' && (
+            <>
+              <p className="text-[#2B4739] font-bold">Selesai.</p>
+              {booking.customer?.phone && (
+                <a
+                  href={getWhatsAppShareUrl(booking.customer.phone, waText)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block w-full text-center py-2.5 rounded-xl border border-[#2B4739] text-[#2B4739] font-bold text-sm"
+                >
+                  Kirim info pembatalan via WA
+                </a>
               )}
-              {!hasPayments && (
-                <button type="button" onClick={handleClose} className="w-full py-2.5 rounded-xl bg-[#2B4739] text-white font-bold text-sm">
-                  Selesai
-                </button>
-              )}
+              <button type="button" onClick={handleClose} className="w-full py-2.5 rounded-xl bg-[#2B4739] text-white font-bold text-sm">
+                Selesai
+              </button>
             </>
           )}
         </div>

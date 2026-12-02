@@ -362,6 +362,7 @@ export async function downloadHistoryExcel(
     { header: 'Denda Telat (Rp)', key: 'denda_telat', width: 16 },
     { header: 'Denda Kerusakan/Hilang (Rp)', key: 'denda_kerusakan', width: 20 },
     { header: 'Biaya Lain (Rp)', key: 'biaya_lain', width: 16 },
+    { header: 'DP Hangus (Rp)', key: 'dp_hangus', width: 16 },
     { header: 'Status', key: 'status', width: 14 },
   ];
   transaksiSheet.getRow(1).font = { bold: true };
@@ -399,6 +400,11 @@ export async function downloadHistoryExcel(
       denda_telat: bookingPenaltyByType(b, 'keterlambatan'),
       denda_kerusakan: bookingPenaltyByType(b, 'kerusakan-kehilangan'),
       biaya_lain: b.extra_charges.reduce((sum, c) => sum + c.amount, 0),
+      // DP hangus saat batal (Bagian B Gelombang 3, migration 088) --
+      // cuma relevan untuk baris dibatalkan (else selalu 0, snapshot
+      // cancel_forfeit_amount default 0 untuk transaksi yang tidak pernah
+      // dibatalkan sama sekali).
+      dp_hangus: b.cancel_forfeit_amount,
       status: bookingStatusLabel(b.status),
     });
     // Format tampilan sel diseragamkan dd-mm-yyyy (keputusan Andi 10 Nov
@@ -406,7 +412,7 @@ export async function downloadHistoryExcel(
     // difilter), cuma numFmt-nya yang berubah dari dd/mm/yyyy.
     row.getCell('start_date').numFmt = 'dd-mm-yyyy';
     row.getCell('end_date').numFmt = 'dd-mm-yyyy';
-    for (const key of ['discount_amount', 'total_price', 'total_tagihan', 'dp_paid', 'remaining', 'denda_telat', 'denda_kerusakan', 'biaya_lain']) {
+    for (const key of ['discount_amount', 'total_price', 'total_tagihan', 'dp_paid', 'remaining', 'denda_telat', 'denda_kerusakan', 'biaya_lain', 'dp_hangus']) {
       row.getCell(key).numFmt = '#,##0';
     }
   }

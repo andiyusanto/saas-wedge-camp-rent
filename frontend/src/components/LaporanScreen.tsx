@@ -1,10 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BarChart3, Download, Package, TrendingDown, TrendingUp } from 'lucide-react';
-import { fetchHistoryBookings, fetchPaymentsInYear, fetchHistorySales } from '../hooks/useHistory';
+import { fetchHistoryBookings, fetchPaymentsInYear, fetchHistorySales, fetchCancelForfeitsInYear } from '../hooks/useHistory';
 import type { HistoryBooking, HistorySale } from '../hooks/useHistory';
 import { useItems } from '../hooks/useItems';
 import { formatIDR } from '../utils/formatters';
-import { buildMonthlyReport, buildCashReceivedByMonth, buildPerAlatReport, buildBarangJualReport, formatKeterpakaianPersen } from '../utils/reportAggregation';
+import {
+  buildMonthlyReport,
+  buildCashReceivedByMonth,
+  buildCancelForfeitByMonth,
+  buildPerAlatReport,
+  buildBarangJualReport,
+  formatKeterpakaianPersen,
+} from '../utils/reportAggregation';
 import type { MonthlyReportRow, PerAlatReportResult } from '../utils/reportAggregation';
 import { downloadLaporanExcel } from '../utils/historyExport';
 
@@ -40,6 +47,10 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
   // (tanggal penjualan) dalam tahun yang dipilih, pola sama
   // fetchHistoryBookings di atas (bukan ikut start_date booking apa pun).
   const [salesInYear, setSalesInYear] = useState<HistorySale[]>([]);
+  // DP hangus saat batal (Bagian B Gelombang 3, migration 088) -- fetch
+  // TERPISAH, basis cancel_forfeit_at (bukan start_date booking yang
+  // dibatalkan), pola sama paymentsInYear.
+  const [cancelForfeitsInYear, setCancelForfeitsInYear] = useState<{ amount: number; cancel_forfeit_at: string }[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,11 +59,13 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
       fetchHistoryBookings(businessId, `${year}-01-01`, `${year}-12-31`, 'start_date'),
       fetchPaymentsInYear(businessId, year),
       fetchHistorySales(businessId, `${year}-01-01`, `${year}-12-31`),
-    ]).then(([bookingsRes, paymentsRes, salesRes]) => {
+      fetchCancelForfeitsInYear(businessId, year),
+    ]).then(([bookingsRes, paymentsRes, salesRes, cancelForfeitsRes]) => {
       if (cancelled) return;
       setMonthlyBookings(bookingsRes.error ? [] : bookingsRes.rows);
       setPaymentsInYear(paymentsRes.error ? [] : paymentsRes.rows);
       setSalesInYear(salesRes.error ? [] : salesRes.rows);
+      setCancelForfeitsInYear(cancelForfeitsRes.error ? [] : cancelForfeitsRes.rows);
       setMonthlyLoading(false);
     });
     return () => {
@@ -84,11 +97,20 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
     return buildCashReceivedByMonth([...paymentsInYear, ...salesAsPayments]);
   }, [paymentsInYear, salesInYearSelesai]);
 
+  const cancelForfeitByMonth = useMemo(() => buildCancelForfeitByMonth(cancelForfeitsInYear), [cancelForfeitsInYear]);
+
   const monthlyRows = useMemo(
-    () => buildMonthlyReport(monthlyBookings.filter((b) => b.status !== 'dibatalkan'), cashReceivedByMonth, salesInYearSelesai),
-    [monthlyBookings, cashReceivedByMonth, salesInYearSelesai],
+    () =>
+      buildMonthlyReport(
+        monthlyBookings.filter((b) => b.status !== 'dibatalkan'),
+        cashReceivedByMonth,
+        salesInYearSelesai,
+        cancelForfeitByMonth,
+      ),
+    [monthlyBookings, cashReceivedByMonth, salesInYearSelesai, cancelForfeitByMonth],
   );
   const hasPenjualanDataMonthly = monthlyRows.some((r) => r.jumlahPenjualan > 0);
+  const hasPembatalanHangusDataMonthly = monthlyRows.some((r) => r.pembatalanHangus > 0);
   // Barang Jual (habis pakai), v1 (brief 16 Nov 2026) -- kolom/kartu baru
   // HANYA tampil kalau business ini memang pernah menjual sesuatu di
   // tahun yang dipilih, supaya rental tanpa barang jual sama sekali
@@ -309,6 +331,12 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
                       <p className="text-sm font-bold text-[#26302B]">{formatIDR(highlightRow.biayaLain)}</p>
                     </div>
                   )}
+                  {hasPembatalanHangusDataMonthly && (
+                    <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                      <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Pendapatan dari Pembatalan</p>
+                      <p className="text-sm font-bold text-[#26302B]">{formatIDR(highlightRow.pembatalanHangus)}</p>
+                    </div>
+                  )}
                   <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
                     <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Denda Telat + Rusak/Hilang</p>
                     <p className="text-sm font-bold text-[#26302B]">{formatIDR(highlightRow.dendaTelat + highlightRow.dendaKerusakan)}</p>
@@ -331,7 +359,8 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
                 dua angka ini TIDAK HARUS SAMA per bulan — satu booking boleh membayar DP di bulan berbeda dari
                 bulan ia mulai disewa. Transaksi berstatus Dibatalkan tidak dihitung di "Sudah Diterima"/"Belum
                 Lunas"/nilai transaksi, tapi pembayarannya tetap muncul di "Uang Diterima" kecuali sudah dicatat
-                pengembalian dananya (koreksi/refund) lewat dialog Batalkan.
+                pengembalian dananya (koreksi/refund) lewat dialog Batalkan. "Pendapatan dari Pembatalan" (DP hangus)
+                dikelompokkan per bulan KEPUTUSAN hangus diambil, bukan bulan transaksi yang dibatalkan.
               </p>
 
               <div className="bg-[#FBFAF4] rounded-2xl border border-[#DBD5C1] overflow-x-auto">
@@ -345,6 +374,7 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
                       <th className="p-2.5 font-semibold text-right">Denda Telat</th>
                       <th className="p-2.5 font-semibold text-right">Denda Rusak/Hilang</th>
                       {hasBiayaLainDataMonthly && <th className="p-2.5 font-semibold text-right">Biaya Lain</th>}
+                      {hasPembatalanHangusDataMonthly && <th className="p-2.5 font-semibold text-right">Pendapatan dari Pembatalan</th>}
                       {hasWaivedFeeDataMonthly && <th className="p-2.5 font-semibold text-right">Denda Dibebaskan</th>}
                       <th className="p-2.5 font-semibold text-right">Total Pemasukan</th>
                       <th className="p-2.5 font-semibold text-right">Sudah Diterima</th>
@@ -365,6 +395,7 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
                         <td className="p-2.5 text-right">{formatIDR(row.dendaTelat)}</td>
                         <td className="p-2.5 text-right">{formatIDR(row.dendaKerusakan)}</td>
                         {hasBiayaLainDataMonthly && <td className="p-2.5 text-right">{formatIDR(row.biayaLain)}</td>}
+                        {hasPembatalanHangusDataMonthly && <td className="p-2.5 text-right">{formatIDR(row.pembatalanHangus)}</td>}
                         {hasWaivedFeeDataMonthly && (
                           <td className="p-2.5 text-right text-[#A65C2A]">
                             {row.dendaDibebaskanJumlah > 0

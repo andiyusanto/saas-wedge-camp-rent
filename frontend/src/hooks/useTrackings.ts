@@ -312,6 +312,21 @@ export function useTrackings(session: Session | null) {
     }
   }
 
+  // DP hangus saat batal (Bagian B Gelombang 3, migration 088) -- dipanggil
+  // SETELAH cancelBooking() sukses (langkah kedua, pola sama VoidModal
+  // lama) dari dialog Batalkan di Transaksi Aktif/Riwayat. Validasi
+  // status/sekali-jalan/owner-only ada di dalam RPC, bukan di sini.
+  async function settleCancellation(bookingId: string, body: { choice: 'refund_full' | 'refund_partial' | 'forfeit'; amount?: number; reason?: string }) {
+    if (!session) return { error: 'Belum login' };
+    try {
+      await apiFetch(session, `/api/bookings/${bookingId}/cancel-settlement`, { method: 'POST', body: JSON.stringify(body) });
+      await refresh();
+      return { error: null };
+    } catch (err) {
+      return { error: (err as Error).message };
+    }
+  }
+
   async function deleteExtraCharge(chargeId: string) {
     if (!session) return { error: 'Belum login' };
     try {
@@ -425,6 +440,7 @@ export function useTrackings(session: Session | null) {
     error,
     refresh,
     cancelBooking,
+    settleCancellation,
     pickupBooking,
     addPayment,
     addExtraCharge,

@@ -486,9 +486,12 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           <Ui>Selesai</Ui>/<Ui>Terlambat</Ui> (lewat <Ui>Riwayat Transaksi</Ui>, <SectionLink id="g-riwayat">bagian 6</SectionLink>) untuk kasus salah input — alasan WAJIB diisi untuk ini.
         </p>
         <Note>
-          Membatalkan transaksi yang sudah ada pembayarannya TIDAK menghapus pembayaran itu — muncul peringatan
-          "Ada pembayaran Rp X, pastikan sudah dikembalikan" dan tombol opsional "Catat pengembalian dana" supaya
-          laporan kas tetap jujur. Kalau tidak dicatat, uang itu tetap terhitung diterima di Laporan.
+          Membatalkan transaksi yang sudah ada pembayarannya TIDAK menghapus pembayaran itu — setelah dibatalkan,
+          dialog menawarkan 3 pilihan: <Ui>Kembalikan semua</Ui> (owner), <Ui>Kembalikan sebagian</Ui> (owner,
+          sisanya otomatis hangus), atau <Ui>DP hangus</Ui> (owner MAUPUN karyawan, alasan wajib). Boleh juga ditutup
+          tanpa memutuskan ("Lewati") — bisa diselesaikan belakangan dari <Ui>Riwayat Transaksi</Ui>, tombol{' '}
+          <Ui>Selesaikan</Ui>. Kalau belum diselesaikan sama sekali, uang itu tetap terhitung diterima di Laporan
+          (tidak dianggap hangus diam-diam).
         </Note>
 
         <p className="font-bold text-xs mt-2">Ingatkan via WhatsApp</p>
@@ -1012,6 +1015,16 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           artinya transaksinya tidak pernah benar-benar terjadi. Daftar tabel di bawah SEKARANG default
           menyembunyikan baris Dibatalkan juga (centang <Ui>Tampilkan dibatalkan</Ui> untuk melihatnya lagi) —
           dropdown Status tetap bisa memilih "Dibatalkan" secara eksplisit kapan saja.
+        </Note>
+        <Note>
+          Membatalkan transaksi yang SUDAH ADA pembayaran menawarkan 3 pilihan: <Ui>Kembalikan semua</Ui>,{' '}
+          <Ui>Kembalikan sebagian</Ui> (sisanya otomatis dianggap hangus), atau <Ui>DP hangus</Ui> (tidak
+          dikembalikan sama sekali, alasan wajib diisi). Belum siap memutuskan? Tutup dialognya saja — baris itu
+          tetap tampil "Belum diselesaikan: Rp X" di tabel Riwayat, dengan tombol <Ui>Selesaikan</Ui> untuk
+          memutuskan belakangan, kapan saja. Setelah diputuskan (atau "DP hangus" dipilih), baris itu menampilkan
+          "DP hangus: Rp X — alasan — oleh — tanggal". Uang yang hangus dicatat terpisah sebagai pemasukan di
+          Laporan ("Pendapatan dari Pembatalan"), BUKAN sebagai nilai transaksi — booking yang dibatalkan tetap
+          tidak dihitung sebagai transaksi sungguhan.
         </Note>
         <Note>
           Tombol <Ui>Nota</Ui> di tiap baris membuka nota yang sama seperti di Transaksi Aktif, ditandai{' '}

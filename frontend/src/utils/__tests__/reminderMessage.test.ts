@@ -3,7 +3,7 @@
 // regresi di bawah).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReminderMessage, formatDateTimeInTz, formatPickedUpEarlyLine } from '../formatters.js';
+import { buildReminderMessage, buildCancellationMessage, formatDateTimeInTz, formatPickedUpEarlyLine } from '../formatters.js';
 import type { ReceiptItem } from '../formatters.js';
 
 function item(overrides: Partial<ReceiptItem>): ReceiptItem {
@@ -132,4 +132,18 @@ test('REGRESI: formatPickedUpEarlyLine tetap identik setelah refactor ke formatD
   assert.match(line ?? '', /^Diambil: .*22:30$/);
   // pickedUpAt null -> null (tanpa timezone pun).
   assert.equal(formatPickedUpEarlyLine('2026-11-20', null, 'Asia/Jakarta'), null);
+});
+
+// DP hangus saat batal (Bagian B Gelombang 3, migration 088) --
+// buildCancellationMessage(): kalimat DP cuma muncul kalau
+// cancelForfeitAmount > 0.
+test('buildCancellationMessage: tanpa forfeit -> tanpa kalimat DP', () => {
+  const msg = buildCancellationMessage({ customerName: 'Budi', businessName: 'Sewalog Demo', cancelForfeitAmount: 0 });
+  assert.match(msg, /Halo Kak Budi, pesanan Anda di Sewalog Demo telah dibatalkan\./);
+  assert.doesNotMatch(msg, /DP/);
+});
+
+test('buildCancellationMessage: dengan forfeit -> kalimat DP tampil dengan nominal', () => {
+  const msg = buildCancellationMessage({ customerName: 'Budi', businessName: 'Sewalog Demo', cancelForfeitAmount: 50_000 });
+  assert.match(msg, /DP Rp.?50\.000 tidak dapat dikembalikan/);
 });

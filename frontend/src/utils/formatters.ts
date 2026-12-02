@@ -1225,6 +1225,27 @@ ${itemsText}
 Terima kasih sudah sewa di ${data.businessName}.`;
 }
 
+// DP hangus saat batal (Bagian B Gelombang 3, migration 088) -- tombol
+// opsional "Kirim info pembatalan via WA". Kalimat DP hangus HANYA
+// muncul kalau cancelForfeitAmount > 0 -- murni teks, TIDAK ada riwayat/
+// audit terpisah untuk klik tombol ini (beda dari booking_reminders 083)
+// -- alasan pembatalan & siapa/kapan hangus sudah tercatat lewat
+// booking_status_history/kolom snapshot cancel_forfeit_* sendiri.
+export function buildCancellationMessage(data: {
+  customerName: string;
+  businessName: string;
+  cancelForfeitAmount: number;
+}): string {
+  const greeting = `Halo Kak ${data.customerName}, pesanan Anda di ${data.businessName} telah dibatalkan.`;
+  const forfeitText =
+    data.cancelForfeitAmount > 0
+      ? `\n\nSesuai ketentuan kami, DP ${formatIDR(data.cancelForfeitAmount)} tidak dapat dikembalikan.`
+      : '';
+  return `${greeting}${forfeitText}
+
+Terima kasih.`;
+}
+
 export function getWhatsAppShareUrl(phone: string, text: string): string {
   let cleanPhone = phone.replace(/\D/g, '');
   if (cleanPhone.startsWith('0')) {

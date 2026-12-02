@@ -69,6 +69,17 @@ export type HistoryBooking = {
   // Biaya Lain (Bagian A Gelombang 3, migration 087) -- cuma baris AKTIF
   // (deleted_at null), TERPISAH dari harga sewa (seperti denda).
   extra_charges: { name: string; amount: number }[];
+  // DP hangus saat batal (Bagian B Gelombang 3, migration 088) --
+  // cancel_settled_at null = belum diselesaikan sama sekali (booking
+  // 'dibatalkan' yang pengambilan keputusannya "Lewati" saat itu, bisa
+  // diselesaikan belakangan dari Riwayat). cancel_forfeit_amount cuma
+  // relevan kalau sudah diselesaikan (refund_partial/forfeit).
+  cancel_settled_at: string | null;
+  cancel_settled_choice: 'refund_full' | 'refund_partial' | 'forfeit' | null;
+  cancel_forfeit_amount: number;
+  cancel_forfeit_reason: string | null;
+  cancel_forfeit_by_name: string | null;
+  cancel_forfeit_at: string | null;
 };
 
 // subtotal/price_at_booking (migration 034), penalties.item_id (migration
@@ -78,7 +89,7 @@ export type HistoryBooking = {
 // persis InvoiceModal.tsx (baris lama sebelum migration 034, tidak
 // di-backfill).
 const SELECT_FIELDS =
-  'id, booking_number, status, start_date, end_date, total_price, dp_paid, rental_day_mode, discount_type_name, discount_percent, discount_amount, payment_plan, late_fee_waived_amount, late_fee_waived_reason, customers(name, phone), booking_items(quantity, subtotal, price_at_booking, bundle_id, bundle_instance_id, bundle_name, items(id, name, category, variant, size, color, total_units)), booking_sale_items(sale_item_id, name, quantity, price_at_booking, subtotal), penalties(type, amount, item_id), booking_payments(amount, paid_at, kind), booking_extra_charges(name, amount, deleted_at)';
+  'id, booking_number, status, start_date, end_date, total_price, dp_paid, rental_day_mode, discount_type_name, discount_percent, discount_amount, payment_plan, late_fee_waived_amount, late_fee_waived_reason, cancel_settled_at, cancel_settled_choice, cancel_forfeit_amount, cancel_forfeit_reason, cancel_forfeit_by_name, cancel_forfeit_at, customers(name, phone), booking_items(quantity, subtotal, price_at_booking, bundle_id, bundle_instance_id, bundle_name, items(id, name, category, variant, size, color, total_units)), booking_sale_items(sale_item_id, name, quantity, price_at_booking, subtotal), penalties(type, amount, item_id), booking_payments(amount, paid_at, kind), booking_extra_charges(name, amount, deleted_at)';
 
 type RawBooking = {
   id: string;
@@ -95,6 +106,12 @@ type RawBooking = {
   payment_plan: 'transfer' | 'qris' | 'cash' | null;
   late_fee_waived_amount: number | null;
   late_fee_waived_reason: string | null;
+  cancel_settled_at: string | null;
+  cancel_settled_choice: 'refund_full' | 'refund_partial' | 'forfeit' | null;
+  cancel_forfeit_amount: number;
+  cancel_forfeit_reason: string | null;
+  cancel_forfeit_by_name: string | null;
+  cancel_forfeit_at: string | null;
   customers: { name: string; phone: string | null } | null;
   booking_items:
     | {
@@ -137,6 +154,12 @@ function mapBooking(row: RawBooking): HistoryBooking {
     payment_plan: row.payment_plan,
     late_fee_waived_amount: row.late_fee_waived_amount,
     late_fee_waived_reason: row.late_fee_waived_reason,
+    cancel_settled_at: row.cancel_settled_at,
+    cancel_settled_choice: row.cancel_settled_choice,
+    cancel_forfeit_amount: row.cancel_forfeit_amount,
+    cancel_forfeit_reason: row.cancel_forfeit_reason,
+    cancel_forfeit_by_name: row.cancel_forfeit_by_name,
+    cancel_forfeit_at: row.cancel_forfeit_at,
     customer: row.customers,
     items: (row.booking_items ?? []).map((bi) => ({
       item_id: bi.items?.id ?? null,
@@ -275,6 +298,56 @@ export async function fetchPaymentsInYear(
   if (firstError) return { rows: [], error: firstError.message };
 
   const rows = pageResults.flatMap((r) => (r.data ?? []) as { amount: number; paid_at: string }[]);
+  return { rows, error: null };
+}
+
+// DP hangus saat batal (Bagian B Gelombang 3, migration 088) -- basis
+// cancel_forfeit_at (KAPAN keputusan hangus diambil), BUKAN start_date/
+// cancelled_at -- pola persis fetchPaymentsInYear di atas, booking yang
+// forfeit-nya diputuskan beda bulan/tahun dari start_date-nya tetap
+// terhitung di bulan keputusan.
+export async function fetchCancelForfeitsInYear(
+  businessId: string,
+  year: number,
+): Promise<{ rows: { amount: number; cancel_forfeit_at: string }[]; error: string | null }> {
+  if (!supabase) return { rows: [], error: null };
+
+  const PAGE_SIZE = 1000;
+  const from = `${year}-01-01T00:00:00`;
+  const to = `${year}-12-31T23:59:59.999`;
+
+  const { count, error: countError } = await supabase
+    .from('bookings')
+    .select('id', { count: 'exact', head: true })
+    .eq('business_id', businessId)
+    .gt('cancel_forfeit_amount', 0)
+    .gte('cancel_forfeit_at', from)
+    .lte('cancel_forfeit_at', to);
+  if (countError) return { rows: [], error: countError.message };
+
+  const totalPages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE));
+  const pageResults = await Promise.all(
+    Array.from({ length: totalPages }, (_, pageIndex) => {
+      const offset = pageIndex * PAGE_SIZE;
+      return supabase!
+        .from('bookings')
+        .select('id, cancel_forfeit_amount, cancel_forfeit_at')
+        .eq('business_id', businessId)
+        .gt('cancel_forfeit_amount', 0)
+        .gte('cancel_forfeit_at', from)
+        .lte('cancel_forfeit_at', to)
+        .order('cancel_forfeit_at', { ascending: true })
+        .order('id', { ascending: true })
+        .range(offset, offset + PAGE_SIZE - 1);
+    }),
+  );
+
+  const firstError = pageResults.find((r) => r.error)?.error;
+  if (firstError) return { rows: [], error: firstError.message };
+
+  const rows = pageResults.flatMap(
+    (r) => (r.data ?? []) as { cancel_forfeit_amount: number; cancel_forfeit_at: string }[],
+  ).map((row) => ({ amount: row.cancel_forfeit_amount, cancel_forfeit_at: row.cancel_forfeit_at }));
   return { rows, error: null };
 }
 

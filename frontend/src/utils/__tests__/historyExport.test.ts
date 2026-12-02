@@ -23,6 +23,12 @@ function booking(overrides: Partial<HistoryBooking>): HistoryBooking {
     payments: [],
     rental_day_mode: 'per_hari_kalender',
     extra_charges: [],
+    cancel_settled_at: null,
+    cancel_settled_choice: null,
+    cancel_forfeit_amount: 0,
+    cancel_forfeit_reason: null,
+    cancel_forfeit_by_name: null,
+    cancel_forfeit_at: null,
     ...overrides,
   };
 }

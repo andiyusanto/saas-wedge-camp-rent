@@ -749,6 +749,7 @@ function App() {
           <TrackingScreen
             key={`trk-${refreshSignal}`}
             session={session}
+            role={role}
             business={business}
             businessName={business.name}
             businessAddress={business.address}

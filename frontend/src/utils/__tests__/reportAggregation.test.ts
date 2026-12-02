@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {
   buildMonthlyReport,
   buildCashReceivedByMonth,
+  buildCancelForfeitByMonth,
   buildPerAlatReport,
   buildBarangJualReport,
   clipOccupiedDaysToPeriod,
@@ -48,6 +49,12 @@ function booking(overrides: Partial<HistoryBooking>): HistoryBooking {
     payments: [],
     rental_day_mode: 'per_hari_kalender',
     extra_charges: [],
+    cancel_settled_at: null,
+    cancel_settled_choice: null,
+    cancel_forfeit_amount: 0,
+    cancel_forfeit_reason: null,
+    cancel_forfeit_by_name: null,
+    cancel_forfeit_at: null,
     ...overrides,
   };
 }
@@ -460,5 +467,43 @@ test('buildMonthlyReport: tanpa biaya lain, biayaLain=0 (regresi)', () => {
   const rows = buildMonthlyReport(bookings, new Map());
   const may = rows.find((r) => r.month === 5)!;
   assert.equal(may.biayaLain, 0);
+  assert.equal(may.totalPemasukan, 100_000);
+});
+
+// DP hangus saat batal (Bagian B Gelombang 3, migration 088) --
+// buildCancelForfeitByMonth() mengelompokkan per bulan cancel_forfeit_at
+// (BUKAN start_date booking yang dibatalkan).
+test('buildCancelForfeitByMonth: dikelompokkan per bulan cancel_forfeit_at', () => {
+  const map = buildCancelForfeitByMonth([
+    { amount: 30_000, cancel_forfeit_at: '2026-03-15T10:00:00Z' },
+    { amount: 20_000, cancel_forfeit_at: '2026-03-20T10:00:00Z' },
+    { amount: 50_000, cancel_forfeit_at: '2026-07-01T10:00:00Z' },
+  ]);
+  assert.equal(map.get(3), 50_000);
+  assert.equal(map.get(7), 50_000);
+  assert.equal(map.get(1), undefined);
+});
+
+// pembatalanHangus IKUT totalPemasukan (uang sungguhan, beda dari
+// Diskon) -- basis bulan cancel_forfeit_at, BUKAN bulan start_date
+// booking yang dibatalkan (bisa beda bulan/tahun, sengaja dites dengan
+// forfeit di bulan BERBEDA dari booking manapun di dataset).
+test('buildMonthlyReport: pembatalanHangus ikut totalPemasukan, basis bulan forfeit', () => {
+  const bookings = [booking({ id: 'b1', start_date: '2026-05-05', total_price: 100_000, dp_paid: 100_000 })];
+  const cancelForfeitByMonth = buildCancelForfeitByMonth([{ amount: 40_000, cancel_forfeit_at: '2026-09-10T10:00:00Z' }]);
+  const rows = buildMonthlyReport(bookings, new Map(), [], cancelForfeitByMonth);
+  const may = rows.find((r) => r.month === 5)!;
+  const sep = rows.find((r) => r.month === 9)!;
+  assert.equal(may.pembatalanHangus, 0);
+  assert.equal(may.totalPemasukan, 100_000);
+  assert.equal(sep.pembatalanHangus, 40_000);
+  assert.equal(sep.totalPemasukan, 40_000);
+});
+
+test('buildMonthlyReport: tanpa DP hangus, pembatalanHangus=0 (regresi)', () => {
+  const bookings = [booking({ id: 'b1', start_date: '2026-05-05', total_price: 100_000, dp_paid: 100_000 })];
+  const rows = buildMonthlyReport(bookings, new Map());
+  const may = rows.find((r) => r.month === 5)!;
+  assert.equal(may.pembatalanHangus, 0);
   assert.equal(may.totalPemasukan, 100_000);
 });

@@ -64,6 +64,14 @@ export type MonthlyReportRow = {
   // tahun ini (pola sama Barang Jual/Diskon) -- rental tanpa Jual Cepat
   // sama sekali: selalu 0, tidak mengubah tampilan.
   jumlahPenjualan: number;
+  // DP hangus saat batal (Bagian B Gelombang 3, migration 088) -- uang
+  // sungguhan yang TETAP milik vendor (IKUT totalPemasukan, beda dari
+  // Diskon) -- basis bulan `cancel_forfeit_at` (kapan keputusan hangus
+  // diambil), BUKAN start_date booking yang dibatalkan. Booking yang
+  // dibatalkan TETAP Rp0 di pendapatanSewa (tidak dihitung sebagai nilai
+  // transaksi) -- kolom ini murni tambahan terpisah. Kolom cuma muncul
+  // di LaporanScreen.tsx kalau ada forfeit di tahun itu (pola Biaya Lain).
+  pembatalanHangus: number;
   // "Transaksi Sewa" / rata-rata per transaksi TIDAK berubah (tetap
   // jumlahTransaksi booking saja) -- jumlahPenjualan dihitung TERPISAH,
   // bukan ditambahkan ke jumlahTransaksi.
@@ -96,6 +104,18 @@ export function buildCashReceivedByMonth(paymentsInYear: { amount: number; paid_
   return byMonth;
 }
 
+// DP hangus saat batal (Bagian B Gelombang 3, migration 088) -- pola
+// PERSIS buildCashReceivedByMonth di atas, basis cancel_forfeit_at (dari
+// fetchCancelForfeitsInYear(), useHistory.ts) BUKAN start_date.
+export function buildCancelForfeitByMonth(cancelForfeitsInYear: { amount: number; cancel_forfeit_at: string }[]): Map<number, number> {
+  const byMonth = new Map<number, number>();
+  for (const c of cancelForfeitsInYear) {
+    const month = Number(c.cancel_forfeit_at.slice(5, 7));
+    byMonth.set(month, (byMonth.get(month) ?? 0) + c.amount);
+  }
+  return byMonth;
+}
+
 // bookings SUDAH difilter oleh caller ke tahun yang dipilih (start_date
 // diawali `${year}-`) DAN dikecualikan 'dibatalkan' -- fungsi ini cuma
 // mengelompokkan per bulan dari `start_date`, konsisten Riwayat.
@@ -110,6 +130,10 @@ export function buildMonthlyReport(
   // pemanggil, basis bulan dari `created_at` (BUKAN start_date -- sales
   // tidak punya konsep itu).
   salesInYearExcludingCancelled: HistorySale[] = [],
+  // DP hangus saat batal (Bagian B Gelombang 3, migration 088) --
+  // opsional, default Map kosong (regresi aman untuk pemanggil lama/
+  // rental tanpa forfeit sama sekali). Dari buildCancelForfeitByMonth().
+  cancelForfeitByMonth: Map<number, number> = new Map(),
 ): MonthlyReportRow[] {
   const byMonth = new Map<number, HistoryBooking[]>();
   for (const b of bookingsInYearExcludingCancelled) {
@@ -181,9 +205,16 @@ export function buildMonthlyReport(
     }
     const jumlahPenjualan = sales.length;
 
-    // Biaya Lain (087) -- PEMASUKAN sungguhan, IKUT totalPemasukan
-    // (beda dari Diskon yang murni informasi, sudah net di total_price).
-    const totalPemasukan = pendapatanSewa + pendapatanBarangJual + dendaTelat + dendaKerusakan + biayaLain;
+    // DP hangus (088) -- basis BULAN FORFEIT (cancel_forfeit_at), bukan
+    // bulan `month` loop ini (yang basisnya start_date) -- dibaca
+    // LANGSUNG dari map per bulan, bukan dari `bookings` di atas (yang
+    // sudah dikecualikan status dibatalkan oleh caller).
+    const pembatalanHangus = cancelForfeitByMonth.get(month) ?? 0;
+
+    // Biaya Lain (087) + DP hangus (088) -- PEMASUKAN sungguhan, IKUT
+    // totalPemasukan (beda dari Diskon yang murni informasi, sudah net
+    // di total_price).
+    const totalPemasukan = pendapatanSewa + pendapatanBarangJual + dendaTelat + dendaKerusakan + biayaLain + pembatalanHangus;
     const jumlahTransaksi = bookings.length;
     const rataRata = jumlahTransaksi > 0 ? totalPemasukan / jumlahTransaksi : null;
 
@@ -206,6 +237,7 @@ export function buildMonthlyReport(
       dendaDibebaskanJumlah,
       dendaDibebaskanNilai,
       biayaLain,
+      pembatalanHangus,
       jumlahPenjualan,
       jumlahTransaksi,
       rataRata,
