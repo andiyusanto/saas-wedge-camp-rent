@@ -605,7 +605,7 @@ export function TrackingScreen({
                     {o.workStatus === 'siap_diambil' && (
                       <button
                         onClick={() => {
-                          if (o.remaining > 0) setPickupPaymentTarget(o);
+                          if (o.remaining !== 0) setPickupPaymentTarget(o);
                           else runAction(() => advanceServiceOrder(o.serviceOrderId, 'diambil', null));
                         }}
                         className="px-3 py-1.5 rounded-lg bg-[#2B4739] text-white font-bold text-xs"
@@ -1739,8 +1739,14 @@ function ServiceOrderPickupPaymentModal({
     <ModalBackdrop>
       <ModalPanel className="bg-[#FBFAF4] w-full max-w-sm rounded-2xl border border-[#DBD5C1] shadow-xl overflow-hidden">
         <div className="p-5 space-y-3">
-          <h3 className="font-bold text-[#26302B]">Lunasi sisa {formatIDR(order.remaining)}</h3>
-          <p className="text-xs text-[#6E6853]">Order ini belum lunas — pilih cara bayar sebelum ditandai Sudah Diambil.</p>
+          <h3 className="font-bold text-[#26302B]">
+            {order.remaining > 0 ? `Lunasi sisa ${formatIDR(order.remaining)}` : `Kembalikan lebih bayar ${formatIDR(-order.remaining)}`}
+          </h3>
+          <p className="text-xs text-[#6E6853]">
+            {order.remaining > 0
+              ? 'Order ini belum lunas — pilih cara bayar sebelum ditandai Sudah Diambil.'
+              : 'Harga sudah diturunkan setelah order ini lunas — pilih cara bayar untuk mengembalikan kelebihannya sebelum ditandai Sudah Diambil.'}
+          </p>
           {error && <p className="text-xs font-semibold text-[#A8412E] bg-[#A8412E]/10 p-2 rounded-lg">{error}</p>}
           <div className="flex gap-2">
             {(['tunai', 'transfer', 'qris'] as const).map((m) => (
@@ -1765,7 +1771,7 @@ function ServiceOrderPickupPaymentModal({
               disabled={saving}
               className="flex-1 px-4 py-2 rounded-xl bg-[#2B4739] text-white font-bold text-sm disabled:opacity-60"
             >
-              {saving ? 'Menyimpan...' : 'Lunasi & Tandai Diambil'}
+              {saving ? 'Menyimpan...' : order.remaining > 0 ? 'Lunasi & Tandai Diambil' : 'Kembalikan & Tandai Diambil'}
             </button>
           </div>
         </div>
