@@ -45,6 +45,7 @@ type RawRow = {
     customer_name: string | null;
     customers: { name: string; phone: string | null } | { name: string; phone: string | null }[] | null;
     total_price: number;
+    status: 'selesai' | 'dibatalkan';
     created_at: string;
     sale_lines: { id: string; sale_item_id: string | null; name: string; quantity: number; price_at_sale: number; subtotal: number; sale_items: { is_service: boolean } | null }[] | null;
     sale_payments: { amount: number }[] | null;
@@ -53,7 +54,14 @@ type RawRow = {
 
 function mapRow(row: RawRow): ServiceOrderRow | null {
   const sale = row.sales;
-  if (!sale) return null;
+  // cancel_service_order (085) mengubah sales.status='dibatalkan' TANPA
+  // menyentuh service_orders.work_status (order yang dibatalkan sebelum
+  // 'diambil' tidak masuk akal diberi status kerja apa pun) -- daftar
+  // "Order Jasa" aktif di Transaksi Aktif WAJIB menyaring ini sendiri,
+  // supaya order yang sudah dibatalkan tidak terus nongol seolah masih
+  // berjalan (ditemukan lewat Playwright: tanpa filter ini, order
+  // dibatalkan tetap tampil karena work_status masih 'dikerjakan').
+  if (!sale || sale.status === 'dibatalkan') return null;
   const linkedCustomer = Array.isArray(sale.customers) ? sale.customers[0] : sale.customers;
   const paid = (sale.sale_payments ?? []).reduce((sum, p) => sum + p.amount, 0);
   return {
@@ -82,7 +90,7 @@ function mapRow(row: RawRow): ServiceOrderRow | null {
 }
 
 const SELECT_FIELDS =
-  'id, work_status, due_date, due_time, item_note, sales(id, sale_number, customer_name, customers(name, phone), total_price, created_at, ' +
+  'id, work_status, due_date, due_time, item_note, sales(id, sale_number, customer_name, customers(name, phone), total_price, status, created_at, ' +
   'sale_lines(id, sale_item_id, name, quantity, price_at_sale, subtotal, sale_items(is_service)), sale_payments(amount))';
 
 export function useServiceOrders(session: Session, businessId: string) {

@@ -139,6 +139,19 @@ export function HistoryScreen({
       createdAt: s.created_at,
       isReprint: true,
       reprintedAt: todayStrLocal(),
+      // Order Jasa (migration 085) -- tanpa ini, Nota cetak ulang dari
+      // Riwayat selalu jatuh ke fallback "-" untuk cara bayar null
+      // (ditemukan lewat Playwright: judul "Tanda Terima Jasa" dan
+      // "Bayar saat ambil" tidak pernah muncul di Nota ulang sebelum ini).
+      serviceOrder: s.serviceOrder
+        ? {
+            dueDate: s.serviceOrder.due_date,
+            dueTime: s.serviceOrder.due_time,
+            itemNote: s.serviceOrder.item_note,
+            workStatus: s.serviceOrder.work_status,
+            isPaid: s.payments.reduce((sum, p) => sum + p.amount, 0) >= s.total_price,
+          }
+        : null,
     });
   }
 

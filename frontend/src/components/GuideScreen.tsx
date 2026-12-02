@@ -898,6 +898,35 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           Laporan (Jumlah Penjualan, Penjualan Barang, Total Pemasukan, Uang Diterima) dan ke total belanja
           pelanggan kalau penjualannya ditautkan ke pelanggan tertentu.
         </Note>
+
+        <h4 className="text-sm font-bold text-[#26302B] pt-2">Order Jasa (laundry &amp; reparasi)</h4>
+        <p>
+          Kalau ada jasa (mis. <Ui>Cuci Tenda</Ui>, <Ui>Jahit Tenda</Ui>) di keranjang <Ui>Jual Barang</Ui> dan
+          pelanggan menitipkan barangnya (bukan langsung bawa pulang hasil jadi), centang <Ui>Barang pelanggan
+          dititipkan (order jasa)</Ui>. Isi janji selesai (tanggal wajib, jam opsional) dan catatan barang/keluhan
+          (opsional), lalu pilih <Ui>Lunas sekarang</Ui> atau <Ui>Bayar saat ambil</Ui> — nota berjudul{' '}
+          <Ui>TANDA TERIMA JASA</Ui> ikut mencantumkan janji selesai dan catatannya.
+        </p>
+        <Steps
+          items={[
+            <>Order masuk ke bagian <Ui>Order Jasa</Ui> di <Ui>Transaksi Aktif</Ui> (status <Ui>Sedang
+              dikerjakan</Ui>, urut janji selesai terdekat — yang sudah lewat tanggal ditandai merah). Harga
+              barisan jasa (bukan barang biasa) bisa diubah di sini SELAMA order belum ditandai Selesai — misalnya
+              setelah dicek ternyata reparasinya lebih rumah dari perkiraan awal.</>,
+            <>Tekan <Ui>Kabari via WA</Ui> kapan saja untuk mengirim perkiraan biaya atau kabar sudah selesai —
+              Sewalog TIDAK PERNAH mengirim WA sendiri, tombol ini cuma membuka WhatsApp dengan pesan siap kirim.</>,
+            <>Tekan <Ui>Tandai Selesai</Ui> saat jasanya rampung (pindah ke <Ui>Siap diambil</Ui>, harga tidak
+              bisa diubah lagi), lalu <Ui>Sudah Diambil</Ui> saat pelanggan mengambil barangnya. Kalau order
+              "Bayar saat ambil" atau harganya naik setelah lunas, <Ui>Sudah Diambil</Ui> akan meminta cara bayar
+              dulu untuk melunasi sisanya dalam satu langkah.</>,
+          ]}
+        />
+        <Note>
+          Kalau harga TURUN setelah order sudah lunas (mis. reparasinya ternyata lebih murah), Sewalog otomatis
+          mencatat kembalian saat <Ui>Sudah Diambil</Ui> ditekan — staf tetap wajib memilih cara bayar untuk
+          kembaliannya. Membatalkan order jasa (sebelum diambil) HANYA bisa owner, alasan wajib diisi — stok barang
+          non-jasa yang ikut dibeli dikembalikan otomatis.
+        </Note>
         <Note>
           Membatalkan penjualan (tombol <Ui>Batalkan</Ui> di Riwayat) HANYA bisa dilakukan owner, dan alasan WAJIB
           diisi. Stok barang (bukan jasa) yang terjual di penjualan itu dikembalikan otomatis — tidak bisa

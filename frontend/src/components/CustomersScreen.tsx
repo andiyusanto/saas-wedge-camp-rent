@@ -41,19 +41,35 @@ type SaleHistoryRow = {
   status: 'selesai' | 'dibatalkan';
   payment_method: 'tunai' | 'transfer' | 'qris' | null;
   lines: { name: string; quantity: number; price_at_sale: number; subtotal: number }[];
+  // Order Jasa (migration 085) -- tanpa ini, Nota cetak ulang dari sini
+  // selalu jatuh ke fallback "-" untuk cara bayar null (pola sama
+  // HistoryScreen.tsx).
+  serviceOrder: { due_date: string; due_time: string | null; item_note: string | null; work_status: 'dikerjakan' | 'siap_diambil' | 'diambil' } | null;
+  payments: { amount: number }[];
 };
 
 async function fetchCustomerSales(customerId: string): Promise<SaleHistoryRow[]> {
   if (!supabase) return [];
   const { data } = await supabase
     .from('sales')
-    .select('id, sale_number, created_at, total_price, status, payment_method, sale_lines(name, quantity, price_at_sale, subtotal)')
+    .select(
+      'id, sale_number, created_at, total_price, status, payment_method, sale_lines(name, quantity, price_at_sale, subtotal), ' +
+        'service_orders(due_date, due_time, item_note, work_status), sale_payments(amount)',
+    )
     .eq('customer_id', customerId)
     .order('created_at', { ascending: false })
     .order('id');
-  return ((data ?? []) as unknown as (Omit<SaleHistoryRow, 'lines'> & { sale_lines: SaleHistoryRow['lines'] | null })[]).map((s) => ({
+  return (
+    (data ?? []) as unknown as (Omit<SaleHistoryRow, 'lines' | 'serviceOrder' | 'payments'> & {
+      sale_lines: SaleHistoryRow['lines'] | null;
+      service_orders: SaleHistoryRow['serviceOrder'] | SaleHistoryRow['serviceOrder'][] | null;
+      sale_payments: SaleHistoryRow['payments'] | null;
+    })[]
+  ).map((s) => ({
     ...s,
     lines: s.sale_lines ?? [],
+    serviceOrder: (Array.isArray(s.service_orders) ? s.service_orders[0] : s.service_orders) ?? null,
+    payments: s.sale_payments ?? [],
   }));
 }
 
@@ -149,6 +165,15 @@ function CustomerDetailModal({
       businessAddress,
       businessLogoUrl,
       createdAt: s.created_at,
+      serviceOrder: s.serviceOrder
+        ? {
+            dueDate: s.serviceOrder.due_date,
+            dueTime: s.serviceOrder.due_time,
+            itemNote: s.serviceOrder.item_note,
+            workStatus: s.serviceOrder.work_status,
+            isPaid: s.payments.reduce((sum, p) => sum + p.amount, 0) >= s.total_price,
+          }
+        : null,
       isReprint: true,
       reprintedAt: formatDateIndo(new Date().toISOString().slice(0, 10), false),
     });
