@@ -1432,9 +1432,13 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           <Ui>🛒 Barang Jual</Ui> tersendiri di pill filter (paling akhir), dan kartunya muncul paling bawah di
           filter <Ui>Semua</Ui> — harganya tampil "Rp X" saja (tanpa "/hari", karena bukan alat sewa), jasa diberi
           label <Ui>Jasa</Ui>, dan stoknya menampilkan <Ui>Tersedia (N)</Ui> / <Ui>Habis</Ui> (kartunya jadi pudar)
-          / <Ui>Tersedia</Ui> saja tanpa angka untuk jasa. Beda dari alat sewa, kartu ini TIDAK punya tombol
-          Pilih/keranjang sama sekali — pengunjung diarahkan tombol "Tanya via WhatsApp" (kalau nomor WA publikmu
-          terisi) atau cukup teks "Beli di toko".
+          / <Ui>Tersedia</Ui> saja tanpa angka untuk jasa. Jasa TETAP tidak bisa masuk keranjang sama sekali
+          (pengunjung diarahkan tombol "Tanya via WhatsApp" atau teks "Beli di toko") — tapi barang NON-jasa
+          sekarang dapat tombol <Ui>Tambah</Ui>+stepper (maks 10 unit gabungan per pesanan), yang BARU muncul
+          setelah pengunjung memilih minimal satu alat/paket sewa ke keranjang. Alat/paket terakhir dihapus dari
+          keranjang → barang jual ikut dikosongkan otomatis + pesan singkat, karena pesanan Pesanan Online tidak
+          boleh berisi barang jual tanpa alat sewa sama sekali. Stoknya TIDAK ditahan saat pesanan masuk — baru
+          berkurang betulan setelah kamu tekan <Ui>Simpan</Ui> di <Ui>Konfirmasi</Ui> (pola sama alat sewa).
         </Note>
         <Note>Sama seperti Kelola Usaha, tab ini cuma terlihat dan bisa diakses oleh pemilik.</Note>
       </Section>
@@ -1522,6 +1526,14 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           Kalau paketnya SUDAH DIUBAH atau dinonaktifkan sejak pesanan itu masuk (mis. kamu edit resepnya di
           Katalog), form Konfirmasi tetap otomatis mengisi alat-alatnya satu per satu (dari data pesanan asli) +
           peringatan kecil supaya kamu cek ulang jumlah &amp; harganya — bukan dibiarkan kosong begitu saja.
+        </Note>
+        <Note>
+          Pelanggan juga bisa menambahkan Barang Jual non-jasa ke pesanannya (setelah memilih minimal satu alat
+          sewa, lihat <SectionLink id="g-etalase">bagian 8</SectionLink>) — daftar "Pesanan masuk" menampilkannya
+          sebagai baris 🛒 terpisah dari alat, dan form Konfirmasi otomatis mengisinya juga dengan harga dari
+          katalog SAAT kamu Konfirmasi (bukan harga saat pesanan masuk). Barang yang sejak itu sudah kamu
+          nonaktifkan atau ubah jadi Jasa akan dihapus otomatis dari isian + peringatan singkat; stok yang kurang
+          tetap diisikan + peringatan, supaya kamu yang memutuskan (tambah stok dulu, atau kurangi jumlahnya).
         </Note>
         <p>
           Kalau dibiarkan sampai lewat <Ui>Batas konfirmasi</Ui>, pesanan otomatis berubah status jadi kedaluwarsa

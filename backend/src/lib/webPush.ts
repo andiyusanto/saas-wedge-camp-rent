@@ -48,17 +48,24 @@ export function shouldRemoveSubscription(statusCode: number | undefined): boolea
 // Diisi -> "{N} paket + {M} alat", bagian yang nol dihilangkan (mis. cuma
 // "2 paket" kalau tidak ada alat lepas). Tetap tanpa harga/alamat, sama
 // seperti sebelumnya.
+// Barang Jual di Pesanan Online (brief 3 Des 2026) -- saleItemCount
+// opsional (default 0, pola lama tidak berubah kalau tidak diisi).
+// Diisi -> tambah "{K} barang jual" ke rangkaian, bagian nol tetap
+// dihilangkan. Tetap tanpa harga/alamat.
 export function buildNewOrderPayload(params: {
   customerName: string;
   itemCount: number;
   bundleCount?: number;
+  saleItemCount?: number;
   startDate: string;
   endDate: string;
 }): NewOrderPushPayload {
   const bundleCount = params.bundleCount ?? 0;
+  const saleItemCount = params.saleItemCount ?? 0;
   const parts: string[] = [];
   if (bundleCount > 0) parts.push(`${bundleCount} paket`);
   if (params.itemCount > 0) parts.push(`${params.itemCount} alat`);
+  if (saleItemCount > 0) parts.push(`${saleItemCount} barang jual`);
   const countText = parts.length > 0 ? parts.join(' + ') : `${params.itemCount} alat`;
   return {
     type: 'new_booking_request',

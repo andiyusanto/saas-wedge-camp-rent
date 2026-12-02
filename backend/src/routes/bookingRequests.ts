@@ -14,6 +14,7 @@ import {
   explodeBundleRow,
 } from '../lib/bundleBookingRequest.js';
 import type { PublicPageBundle, ExplodedRow } from '../lib/bundleBookingRequest.js';
+import { validateSaleItemRows, mergeDuplicateSaleItems } from '../lib/saleItemBookingRequest.js';
 
 const router = Router();
 
@@ -97,6 +98,13 @@ type PublicPageItem = {
 // yang sudah mereka lihat, bukan sumber kedua yang bisa berbeda.
 type PublicAvailabilityItem = { id: string; total_units: number; remaining: number };
 
+// Bentuk sale_items[] dari get_public_page (migration 082) — sudah
+// difilter aktif saja (deactivated_at is null) di dalam RPC, pola sama
+// PublicPageItem di atas. Jasa (is_service=true) TIDAK BOLEH masuk
+// keranjang Pesanan Online (brief 3 Des 2026) — difilter di sini,
+// bukan dipercaya dari katalog apa adanya.
+type PublicPageSaleItem = { id: string; name: string; price: number; is_service: boolean };
+
 router.post('/public/booking-requests/:slug', perIpLimiter, async (req, res) => {
   const { slug } = req.params;
 
@@ -112,6 +120,7 @@ router.post('/public/booking-requests/:slug', perIpLimiter, async (req, res) => 
     start_date,
     end_date,
     items,
+    sale_items, // Barang Jual di Pesanan Online (migration 089) — opsional, null/undefined = tidak pesan barang jual
     payment_method,
     terms_version_id, // Syarat & Ketentuan (migration 047) — null kalau toko tidak punya syarat
     website, // honeypot — field tersembunyi di form, manusia tidak akan mengisinya
@@ -125,6 +134,7 @@ router.post('/public/booking-requests/:slug', perIpLimiter, async (req, res) => 
   }
 
   const validatedRows = validateSubmitRows(items);
+  const validatedSaleItemRows = validateSaleItemRows(sale_items);
 
   if (
     typeof customer_name !== 'string' || customer_name.trim().length < 1 || customer_name.length > 100 ||
@@ -132,9 +142,17 @@ router.post('/public/booking-requests/:slug', perIpLimiter, async (req, res) => 
     typeof start_date !== 'string' || !DATE_RE.test(start_date) ||
     typeof end_date !== 'string' || !DATE_RE.test(end_date) ||
     !validatedRows ||
+    !validatedSaleItemRows ||
     typeof payment_method !== 'string'
   ) {
     res.status(400).json({ error: 'Data pesanan tidak lengkap.' });
+    return;
+  }
+
+  const requestedSaleItems = mergeDuplicateSaleItems(validatedSaleItemRows);
+  const totalSaleQty = requestedSaleItems.reduce((sum, s) => sum + s.quantity, 0);
+  if (totalSaleQty > 10) {
+    res.status(400).json({ error: 'Jumlah barang jual di luar batas (maks 10 unit per pesanan).' });
     return;
   }
 
@@ -251,6 +269,7 @@ router.post('/public/booking-requests/:slug', perIpLimiter, async (req, res) => 
   }
   const catalogItems = (fullPageData as { items: PublicPageItem[]; bundles?: PublicPageBundle[] }).items;
   const catalogBundles = (fullPageData as { items: PublicPageItem[]; bundles?: PublicPageBundle[] }).bundles ?? [];
+  const catalogSaleItems = (fullPageData as { sale_items?: PublicPageSaleItem[] }).sale_items ?? [];
   const catalogRatesByItemId = new Map(
     (catalogItems ?? []).map((i) => [
       i.id,
@@ -374,6 +393,29 @@ router.post('/public/booking-requests/:slug', perIpLimiter, async (req, res) => 
     return;
   }
 
+  // Barang Jual di Pesanan Online (migration 089, brief 3 Des 2026) --
+  // HANYA kalau keranjang sudah punya minimal 1 alat sewa (totalQty di
+  // atas sudah >=1 di titik ini, jadi ini defense in depth, sama seperti
+  // guard di dalam RPC -- tidak pernah sungguhan false lewat jalur
+  // normal). Snapshot nama+harga diambil dari KATALOG get_public_page
+  // yang SUDAH di-fetch di atas, BUKAN query tambahan -- harga/nama TIDAK
+  // PERNAH dipercaya dari payload klien.
+  let saleItemsSubtotal = 0;
+  if (requestedSaleItems.length > 0) {
+    if (totalQty < 1) {
+      res.status(400).json({ error: 'Barang jual tidak bisa dipesan tanpa alat sewa.' });
+      return;
+    }
+    for (const requested of requestedSaleItems) {
+      const catalogSaleItem = catalogSaleItems.find((s) => s.id === requested.sale_item_id);
+      if (!catalogSaleItem || catalogSaleItem.is_service) {
+        res.status(400).json({ error: 'Salah satu barang jual tidak ditemukan, sudah tidak aktif, atau merupakan jasa.' });
+        return;
+      }
+      saleItemsSubtotal += catalogSaleItem.price * requested.quantity;
+    }
+  }
+
   // Batas kedaluwarsa (rencana 2.6 revisi, tahap 5): mana yang lebih dulu
   // — N jam dari sekarang (N = confirmation_deadline_hours per-business,
   // migration 046, default 24 kalau vendor belum pernah mengatur) ATAU
@@ -415,6 +457,14 @@ router.post('/public/booking-requests/:slug', perIpLimiter, async (req, res) => 
   // percaya mentah-mentah ke nilai dari klien).
   const termsVersionId = typeof terms_version_id === 'string' && terms_version_id.length > 0 ? terms_version_id : null;
 
+  // estimated_price IKUT menjumlahkan barang jual (koreksi koordinator 3
+  // Des 2026) -- "Sewa alat Rp X + Barang dibeli Rp Y" direkonstruksi di
+  // tampilan (keranjang Etalase/halaman status) dari estimated_price -
+  // Σsale_items.subtotal, BUKAN kolom baru -- booking_request_sale_items
+  // sudah menyimpan subtotal per baris sebagai satu-satunya yang
+  // dibutuhkan untuk itu.
+  const totalEstimatedPrice = estimatedPrice + saleItemsSubtotal;
+
   const { data: newId, error: createError } = await supabase.rpc('create_booking_request', {
     p_secret: secret,
     p_business_id: page.business_id,
@@ -423,12 +473,13 @@ router.post('/public/booking-requests/:slug', perIpLimiter, async (req, res) => 
     p_note: typeof note === 'string' && note.trim() ? note.trim() : null,
     p_start_date: start_date,
     p_end_date: end_date,
-    p_estimated_price: estimatedPrice,
+    p_estimated_price: totalEstimatedPrice,
     p_payment_method: payment_method,
     p_dp_amount: null,
     p_expires_at: expiresAt.toISOString(),
     p_items: allRows,
     p_terms_version_id: termsVersionId,
+    p_sale_items: requestedSaleItems.length > 0 ? requestedSaleItems : null,
   });
 
   if (createError?.message?.includes('syarat telah diperbarui')) {
@@ -471,6 +522,7 @@ router.post('/public/booking-requests/:slug', perIpLimiter, async (req, res) => 
       customerName: customer_name.trim(),
       itemCount: requestedItems.reduce((sum, i) => sum + i.quantity, 0),
       bundleCount: requestedBundles.reduce((sum, b) => sum + b.quantity, 0),
+      saleItemCount: totalSaleQty,
       startDate: start_date,
       endDate: end_date,
     }),

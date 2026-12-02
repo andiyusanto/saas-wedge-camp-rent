@@ -479,6 +479,14 @@ export function TrackingScreen({
                         )
                         .join(', ')}
                     </p>
+                    {/* Barang Jual di Pesanan Online (migration 089) --
+                        baris terpisah, TIDAK dirender sama sekali kalau
+                        tidak ada barang jual di pesanan ini (regresi). */}
+                    {r.sale_items.length > 0 && (
+                      <p className="text-xs text-[#6E6853] truncate">
+                        🛒 {r.sale_items.map((s) => `${s.name} ×${s.quantity}`).join(', ')}
+                      </p>
+                    )}
                     <p className="text-xs text-[#6E6853]">
                       {formatDateIndo(r.start_date)} s/d {formatDateIndo(r.end_date)} · {formatIDR(r.estimated_price)}
                     </p>
@@ -905,6 +913,9 @@ export function TrackingScreen({
             })),
             estimatedPrice: confirmPrefillTarget.estimated_price,
             paymentPlan: confirmPrefillTarget.payment_method,
+            saleItems: confirmPrefillTarget.sale_items
+              .filter((s) => s.sale_item_id)
+              .map((s) => ({ saleItemId: s.sale_item_id as string, quantity: s.quantity })),
           }}
           onSaved={handleBookingSavedForRequest}
           writable={writable}

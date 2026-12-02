@@ -425,6 +425,10 @@ type BookingRequestStatus = {
   // Penanda paket (migration 065) — null untuk baris alat lepas, pola
   // sama booking_items Tahap 1.
   items: { name: string; quantity: number; bundle_name: string | null; bundle_instance_id: string | null; bundle_quantity: number | null }[];
+  // Barang Jual di Pesanan Online (migration 089, brief 3 Des 2026) --
+  // snapshot nama/harga/qty/subtotal per baris, TERPISAH dari `items`
+  // (alat sewa). Array kosong = tidak ada barang jual di pesanan ini.
+  sale_items: { name: string; price: number; quantity: number; subtotal: number }[];
   // Batas jam kembali TETAP (migration 062) — kebijakan LIVE business ini
   // (booking_requests belum jadi transaksi, belum ada snapshot).
   return_deadline_time?: string | null;
@@ -582,6 +586,9 @@ function formatDeadline(expiresAtIso: string, timezone: string | null | undefine
 // {token} kalau entah kenapa data.slug null (defensif, seharusnya tidak
 // pernah terjadi untuk pesanan normal).
 function renderStatusPage(data: BookingRequestStatus, req: import('express').Request, token: string): string {
+  // Defensif (migration 089): array kosong kalau entah kenapa field ini
+  // absen (jeda deploy/cache PostgREST), bukan crash.
+  data.sale_items = data.sale_items ?? [];
   // reuse resolvePageUrl() (dipakai juga di renderPage Etalase) supaya
   // link "Lihat katalog" ini benar di kedua domain (toko.sewalog.com vs
   // /toko/{slug} fallback) — bukan hardcode "/toko/" di sini.
@@ -627,6 +634,12 @@ function renderStatusPage(data: BookingRequestStatus, req: import('express').Req
       return `${header}${rows}</ul></li>`;
     })
     .join('');
+
+  // Barang Jual di Pesanan Online (migration 089) -- "Barang dibeli"
+  // terpisah dari daftar alat di atas. Array kosong = tidak dirender
+  // sama sekali (regresi aman untuk pesanan tanpa barang jual).
+  const saleItemsTotal = data.sale_items.reduce((sum, s) => sum + s.subtotal, 0);
+  const saleItemsListHtml = data.sale_items.map((s) => `<li>${escapeHtml(s.name)} × ${s.quantity} — ${formatIDR(s.subtotal)}</li>`).join('');
 
   // Review -c1 (tahap 3 putaran 2, poin 3): teks tombol WA berubah sesuai
   // status — sebelum konfirmasi cuma "kirim pesanan" (belum ada yang
@@ -868,6 +881,12 @@ ${data.slug ? `<meta property="og:image" content="${escapeHtml(shareImageUrl(req
     }
     <p style="margin:10px 0 0;font-size:0.8rem;color:#6E6853;">Alat</p>
     <ul style="margin:4px 0 0;padding-left:18px;">${itemsListHtml}</ul>
+    ${
+      data.sale_items.length > 0
+        ? `<p style="margin:10px 0 0;font-size:0.8rem;color:#6E6853;">Barang dibeli</p>
+    <ul style="margin:4px 0 0;padding-left:18px;">${saleItemsListHtml}</ul>`
+        : ''
+    }
     ${(() => {
       const label = returnDeadlineLabel(data.return_deadline_time, data.return_deadline_next_day, data.timezone);
       return label ? `<p style="margin:10px 0 0;font-size:0.8rem;color:#6E6853;">⏰ ${escapeHtml(label)}</p>` : '';
@@ -883,7 +902,11 @@ ${data.slug ? `<meta property="og:image" content="${escapeHtml(shareImageUrl(req
       // dipakai di kedua tempat, keputusan Andi 3 Nov 2026.
       data.status === 'dikonfirmasi'
         ? ''
-        : `<p style="margin:10px 0 0;font-size:0.8rem;color:#6E6853;">Total sewa</p>
+        : saleItemsTotal > 0
+          ? `<p style="margin:10px 0 0;font-size:0.8rem;color:#6E6853;">Total sewa</p>
+    <p style="margin:2px 0 0;font-weight:700;">Sewa alat ${formatIDR(data.estimated_price - saleItemsTotal)} + Barang dibeli ${formatIDR(saleItemsTotal)} = Perkiraan ${formatIDR(data.estimated_price)}</p>
+    <p style="margin:2px 0 0;font-size:0.75rem;color:#6E6853;">Harga sesuai katalog. Total final tertera setelah rental mengonfirmasi pesanan.</p>`
+          : `<p style="margin:10px 0 0;font-size:0.8rem;color:#6E6853;">Total sewa</p>
     <p style="margin:2px 0 0;font-weight:700;">${formatIDR(data.estimated_price)}</p>
     <p style="margin:2px 0 0;font-size:0.75rem;color:#6E6853;">Harga sesuai katalog. Total final tertera setelah rental mengonfirmasi pesanan.</p>`
     }
@@ -1325,6 +1348,28 @@ export function renderPage(
           ? `<a href="${escapeHtml(waSaleUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;width:100%;text-align:center;box-sizing:border-box;padding:7px 10px;border-radius:10px;background:#2B4739;color:#fff;font-weight:700;font-size:0.75rem;text-decoration:none;">Tanya via WhatsApp</a>`
           : ''
       }
+      ${
+        // Barang Jual di Pesanan Online (migration 089, brief 3 Des
+        // 2026) -- HANYA barang non-jasa dapat kontrol Tambah+stepper,
+        // disembunyikan secara default (display:none) sampai keranjang
+        // alat/paket berisi minimal 1 -- ditoggle murni lewat JS
+        // (updateSaleItemCardsVisibility()), TIDAK lewat alur
+        // checkAvailability() seperti alat/paket (stok barang jual
+        // statis, tidak terikat tanggal).
+        !saleItem.is_service
+          ? `<div data-sale-action="${escapeHtml(saleItem.id)}" style="display:none;margin-top:8px;">
+        <button type="button" class="pesan-btn-sale" data-sale-item-id="${escapeHtml(saleItem.id)}" data-sale-name="${escapeHtml(saleItem.name)}"
+          data-sale-price="${saleItem.price}" data-sale-stock="${saleItem.stock ?? 0}"
+          ${saleItem.in_stock ? '' : 'disabled'}
+          style="width:100%;min-height:36px;padding:8px 10px;border-radius:10px;border:none;background:#2B4739;color:#fff;font-weight:700;font-size:0.75rem;cursor:pointer;">Tambah</button>
+        <div class="qty-stepper-card" data-sale-stepper="${escapeHtml(saleItem.id)}" style="display:none;align-items:center;justify-content:space-between;gap:6px;border:1px solid #DBD5C1;border-radius:10px;padding:4px;background:#F1EEE2;">
+          <button type="button" class="step-dec-sale" data-sale-item-id="${escapeHtml(saleItem.id)}" style="width:30px;height:30px;border-radius:8px;border:1px solid #DBD5C1;background:#fff;font-weight:700;cursor:pointer;">&minus;</button>
+          <span class="step-qty" data-sale-qty="${escapeHtml(saleItem.id)}" style="font-weight:700;color:#26302B;">0</span>
+          <button type="button" class="step-inc-sale" data-sale-item-id="${escapeHtml(saleItem.id)}" style="width:30px;height:30px;border-radius:8px;border:1px solid #DBD5C1;background:#fff;font-weight:700;cursor:pointer;">+</button>
+        </div>
+      </div>`
+          : ''
+      }
     </div>
   </div>
 </div>`;
@@ -1618,6 +1663,8 @@ export function renderPage(
     Etalase online ini dibuat pakai <a href="https://sewalog.com" style="color:#2B4739;font-weight:600;">Sewalog</a>.
   </footer>
 </div>
+
+<div id="sale-cart-cleared-notice" style="display:none;position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:60;background:#26302B;color:#fff;font-size:0.8rem;font-weight:600;padding:8px 16px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,0.2);"></div>
 
 <div id="lightbox" onclick="closeZoom(event)">
   <button type="button" id="lightbox-close" onclick="closeZoom(event)" aria-label="Tutup">&times;</button>
@@ -2020,6 +2067,12 @@ function loadMapsEmbed() {
   var minRentalDays = null;
   var maxRentalDays = null;
   var cart = []; // [{item_id, name, quantity, remaining, rates: {...}}]
+  // Barang Jual di Pesanan Online (migration 089, brief 3 Des 2026) --
+  // keranjang TERPISAH dari cart di atas (alat/paket), HANYA boleh
+  // berisi sesuatu kalau cart sudah punya minimal 1 entri. Harga TIDAK
+  // dikalikan hari sewa (barang jual harga satuan flat, bukan per hari).
+  var saleCart = []; // [{sale_item_id, name, price, quantity, stock}]
+  var MAX_SALE_QTY_TOTAL = 10;
   var orderDates = { start: null, end: null };
   // Syarat & Ketentuan (migration 047/048) — diisi ulang tiap fetch
   // ordering-config (sekali saat load halaman, dan sekali lagi kalau
@@ -2276,9 +2329,37 @@ function loadMapsEmbed() {
   var orderModal = document.getElementById('order-modal');
   var MOBILE_BREAKPOINT = 768; // sama dengan breakpoint md di CSS #cart-bar-panel di atas.
 
+  function saleCartTotalPrice() {
+    return saleCart.reduce(function (sum, s) { return sum + s.price * s.quantity; }, 0);
+  }
+
   function cartTotalPrice() {
     var days = orderDates.start && orderDates.end ? rentalDaysCount(orderDates.start, orderDates.end) : 1;
-    return cart.reduce(function (sum, c) { return sum + computeItemRentalPrice(c.rates, days) * c.quantity; }, 0);
+    return cart.reduce(function (sum, c) { return sum + computeItemRentalPrice(c.rates, days) * c.quantity; }, 0) + saleCartTotalPrice();
+  }
+
+  // Toggle kontrol Tambah+stepper tiap kartu barang jual non-jasa --
+  // HANYA kalau keranjang alat/paket sudah berisi minimal 1 (brief 3 Des
+  // 2026). Dipanggil tiap kali cart berubah (renderCart()). Alat
+  // terakhir dihapus -> keranjang barang jual ikut dikosongkan + pesan
+  // singkat, supaya tidak ada barang jual "menggantung" tanpa alat sewa.
+  function updateSaleItemCardsVisibility() {
+    var hasAlat = cart.length > 0;
+    document.querySelectorAll('[data-sale-action]').forEach(function (el) {
+      el.style.display = hasAlat ? 'block' : 'none';
+    });
+    if (!hasAlat && saleCart.length > 0) {
+      saleCart = [];
+      document.querySelectorAll('[data-sale-stepper]').forEach(function (el) { el.style.display = 'none'; });
+      document.querySelectorAll('.pesan-btn-sale').forEach(function (el) { el.style.display = ''; });
+      document.querySelectorAll('[data-sale-qty]').forEach(function (el) { el.textContent = '0'; });
+      var noticeEl = document.getElementById('sale-cart-cleared-notice');
+      if (noticeEl) {
+        noticeEl.textContent = 'Barang jual dihapus karena belum ada alat sewa.';
+        noticeEl.style.display = 'block';
+        setTimeout(function () { noticeEl.style.display = 'none'; }, 4000);
+      }
+    }
   }
 
   // Tinggi bar (+panel kalau terbuka) berubah-ubah — padding bawah
@@ -2341,6 +2422,7 @@ function loadMapsEmbed() {
   }
 
   function renderCart() {
+    updateSaleItemCardsVisibility();
     var totalQty = cart.reduce(function (sum, c) { return sum + c.quantity; }, 0);
     if (totalQty > 0) {
       cartBar.style.display = 'flex';
@@ -2484,7 +2566,100 @@ function loadMapsEmbed() {
       listEl.appendChild(row);
     });
 
+    // Barang Jual di Pesanan Online (migration 089) -- bagian "Barang
+    // dibeli" TERPISAH dari daftar alat di atas, cuma dirender kalau
+    // saleCart berisi sesuatu (regresi aman untuk pesanan tanpa barang
+    // jual -- tidak ada elemen tambahan sama sekali).
+    if (saleCart.length > 0) {
+      var saleHeader = document.createElement('div');
+      saleHeader.className = 'cart-row-info';
+      saleHeader.style.fontWeight = '700';
+      saleHeader.style.marginTop = '8px';
+      saleHeader.textContent = 'Barang dibeli';
+      listEl.appendChild(saleHeader);
+
+      saleCart.forEach(function (s, sIdx) {
+        var subtotal = s.price * s.quantity;
+        totalPrice += subtotal;
+
+        var saleRow = document.createElement('div');
+        saleRow.className = 'cart-row';
+
+        var saleInfo = document.createElement('div');
+        saleInfo.className = 'cart-row-info';
+        var saleNameSpan = document.createElement('span');
+        saleNameSpan.className = 'cart-row-name';
+        saleNameSpan.textContent = s.name;
+        saleInfo.appendChild(saleNameSpan);
+        saleRow.appendChild(saleInfo);
+
+        var saleRight = document.createElement('div');
+        saleRight.className = 'cart-row-right';
+
+        var saleStepper = document.createElement('div');
+        saleStepper.className = 'qty-stepper';
+
+        var saleDecBtn = document.createElement('button');
+        saleDecBtn.type = 'button';
+        saleDecBtn.textContent = '−';
+        saleDecBtn.addEventListener('click', function () {
+          var entry = saleCart[sIdx];
+          entry.quantity--;
+          if (entry.quantity <= 0) saleCart.splice(sIdx, 1);
+          renderCart();
+          updateSaleItemCardAction(entry.sale_item_id);
+        });
+        saleStepper.appendChild(saleDecBtn);
+
+        var saleQtySpan = document.createElement('span');
+        saleQtySpan.textContent = String(s.quantity);
+        saleStepper.appendChild(saleQtySpan);
+
+        var saleIncBtn = document.createElement('button');
+        saleIncBtn.type = 'button';
+        saleIncBtn.textContent = '+';
+        saleIncBtn.addEventListener('click', function () {
+          var entry = saleCart[sIdx];
+          var totalOtherQty = saleCart.reduce(function (sum, x) { return x === entry ? sum : sum + x.quantity; }, 0);
+          if (entry.quantity < entry.stock && totalOtherQty + entry.quantity < MAX_SALE_QTY_TOTAL) entry.quantity++;
+          renderCart();
+          updateSaleItemCardAction(entry.sale_item_id);
+        });
+        saleStepper.appendChild(saleIncBtn);
+        saleRight.appendChild(saleStepper);
+
+        var saleSubtotalSpan = document.createElement('span');
+        saleSubtotalSpan.className = 'cart-row-subtotal';
+        saleSubtotalSpan.textContent = formatIDRClient(subtotal);
+        saleRight.appendChild(saleSubtotalSpan);
+
+        saleRow.appendChild(saleRight);
+        listEl.appendChild(saleRow);
+      });
+    }
+
     document.getElementById('cart-total-price').textContent = formatIDRClient(totalPrice);
+  }
+
+  // Sinkronkan tampilan tombol "Tambah"/stepper pada KARTU barang jual
+  // (bukan di dalam modal keranjang) dengan isi saleCart -- dipanggil
+  // tiap kali saleCart berubah dari dalam modal (stepper +/- di atas)
+  // supaya kartu di katalog tetap konsisten kalau pelanggan menutup
+  // modal lalu membukanya lagi.
+  function updateSaleItemCardAction(saleItemId) {
+    var entry = saleCart.find(function (s) { return s.sale_item_id === saleItemId; });
+    var qty = entry ? entry.quantity : 0;
+    var btn = document.querySelector('.pesan-btn-sale[data-sale-item-id="' + saleItemId + '"]');
+    var stepperEl = document.querySelector('[data-sale-stepper="' + saleItemId + '"]');
+    var qtyEl = document.querySelector('[data-sale-qty="' + saleItemId + '"]');
+    if (qtyEl) qtyEl.textContent = String(qty);
+    if (qty > 0) {
+      if (btn) btn.style.display = 'none';
+      if (stepperEl) stepperEl.style.display = 'flex';
+    } else {
+      if (btn) btn.style.display = '';
+      if (stepperEl) stepperEl.style.display = 'none';
+    }
   }
 
   document.querySelectorAll('.pesan-btn').forEach(function (btn) {
@@ -2568,6 +2743,51 @@ function loadMapsEmbed() {
       if (cart[idx].quantity <= 0) cart.splice(idx, 1);
       renderCart();
       updateBundleCardAction(bundleId);
+    });
+  });
+
+  // Barang Jual di Pesanan Online (migration 089) -- pola sama tiga
+  // listener alat/paket di atas, tapi stok STATIS (tidak terikat
+  // checkAvailability()/data-action.remaining) dan dibatasi JUGA oleh
+  // total 10 unit GABUNGAN semua barang jual (bukan per-baris).
+  document.querySelectorAll('.pesan-btn-sale').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (btn.disabled) return;
+      var saleItemId = btn.dataset.saleItemId;
+      var stock = Number(btn.dataset.saleStock) || 0;
+      var price = Number(btn.dataset.salePrice) || 0;
+      var totalQty = saleCart.reduce(function (sum, s) { return sum + s.quantity; }, 0);
+      if (totalQty >= MAX_SALE_QTY_TOTAL) return;
+      var existing = saleCart.find(function (s) { return s.sale_item_id === saleItemId; });
+      if (existing) {
+        if (existing.quantity < stock) existing.quantity++;
+      } else {
+        saleCart.push({ sale_item_id: saleItemId, name: btn.dataset.saleName, price: price, quantity: 1, stock: stock });
+      }
+      renderCart();
+      updateSaleItemCardAction(saleItemId);
+    });
+  });
+  document.querySelectorAll('.step-inc-sale').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var saleItemId = btn.dataset.saleItemId;
+      var entry = saleCart.find(function (s) { return s.sale_item_id === saleItemId; });
+      if (!entry) return;
+      var totalOtherQty = saleCart.reduce(function (sum, s) { return s === entry ? sum : sum + s.quantity; }, 0);
+      if (entry.quantity < entry.stock && totalOtherQty + entry.quantity < MAX_SALE_QTY_TOTAL) entry.quantity++;
+      renderCart();
+      updateSaleItemCardAction(saleItemId);
+    });
+  });
+  document.querySelectorAll('.step-dec-sale').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var saleItemId = btn.dataset.saleItemId;
+      var idx = saleCart.findIndex(function (s) { return s.sale_item_id === saleItemId; });
+      if (idx === -1) return;
+      saleCart[idx].quantity--;
+      if (saleCart[idx].quantity <= 0) saleCart.splice(idx, 1);
+      renderCart();
+      updateSaleItemCardAction(saleItemId);
     });
   });
 
@@ -2682,6 +2902,9 @@ function loadMapsEmbed() {
         end_date: orderDates.end,
         items: cart.map(function (c) {
           return c.bundle_id ? { bundle_id: c.bundle_id, quantity: c.quantity } : { item_id: c.item_id, quantity: c.quantity };
+        }),
+        sale_items: saleCart.map(function (s) {
+          return { sale_item_id: s.sale_item_id, quantity: s.quantity };
         }),
         payment_method: paymentMethodInput.value,
         terms_version_id: termsContent ? termsVersionId : null,

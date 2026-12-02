@@ -30,6 +30,29 @@ test('buildNewOrderPayload: tanggal tahun baru tetap dd-mm (bukan ikut tahun)', 
   assert.equal(payload.body, 'Siti · 1 alat · 31-12 → 02-01');
 });
 
+// Barang Jual di Pesanan Online (brief 3 Des 2026).
+test('buildNewOrderPayload: saleItemCount tampil sebagai "K barang jual"', () => {
+  const payload = buildNewOrderPayload({
+    customerName: 'Rudi',
+    itemCount: 2,
+    bundleCount: 1,
+    saleItemCount: 3,
+    startDate: '2026-12-10',
+    endDate: '2026-12-12',
+  });
+  assert.equal(payload.body, 'Rudi · 1 paket + 2 alat + 3 barang jual · 10-12 → 12-12');
+});
+
+test('buildNewOrderPayload: saleItemCount=0/tidak diisi tidak mengubah format lama (regresi)', () => {
+  const payload = buildNewOrderPayload({
+    customerName: 'Budi Santoso',
+    itemCount: 3,
+    startDate: '2026-11-15',
+    endDate: '2026-11-18',
+  });
+  assert.equal(payload.body, 'Budi Santoso · 3 alat · 15-11 → 18-11');
+});
+
 test('shouldRemoveSubscription: hapus hanya untuk 404/410', () => {
   assert.equal(shouldRemoveSubscription(404), true);
   assert.equal(shouldRemoveSubscription(410), true);

@@ -242,6 +242,10 @@ export type BookingRequestPrefill = {
   // dari booking_requests.payment_method, cuma PRAFILL untuk field
   // Rencana Bayar di bawah -- staf tetap bisa mengubahnya sebelum Simpan.
   paymentPlan: 'transfer' | 'qris' | 'cash' | null;
+  // Barang Jual di Pesanan Online (migration 089, brief 3 Des 2026) --
+  // harga TIDAK ikut diprefill (selalu dihitung ulang dari katalog SAAT
+  // Konfirmasi, pola sama alat/paket) -- cuma id+quantity.
+  saleItems: { saleItemId: string; quantity: number }[];
 };
 
 export function NewBookingModal({
@@ -389,6 +393,8 @@ export function NewBookingModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [bundlePrefillWarning, setBundlePrefillWarning] = useState<string | null>(null);
+  // Barang Jual di Pesanan Online (migration 089, brief 3 Des 2026).
+  const [saleItemPrefillWarning, setSaleItemPrefillWarning] = useState<string | null>(null);
   // Draf Transaksi / Keranjang (brief 23 Nov 2026) -- activeDraftIdRef
   // melacak draf yang SEDANG ditulis autosave (null = belum ada draf
   // untuk sesi form ini, diisi draf pertama kali tersimpan). Ref, bukan
@@ -475,7 +481,38 @@ export function NewBookingModal({
       setBundleQuantities(nextBundleQuantities);
       setBundleInstanceIds(nextBundleInstanceIds);
       setBundleComponentOverrides({});
-      setSaleQuantities({});
+      // Barang Jual di Pesanan Online (migration 089) -- harga TIDAK
+      // diprefill (selalu dari katalog SAAT Konfirmasi, lewat
+      // saleQuantities+saleItems live yang sudah ada). Barang yang sejak
+      // pesanan masuk sudah nonaktif ATAU berubah jadi jasa dibuang
+      // dengan peringatan non-blocking (bukan diam-diam hilang) --
+      // deteksi "nonaktif" lewat tidak-ditemukan di `saleItems` (hook
+      // sudah memfilter deactivated_at, lihat useSaleItems.ts).
+      const nextSaleQuantities: Record<string, number> = {};
+      const droppedSaleItemNames: string[] = [];
+      const lowStockSaleItemNames: string[] = [];
+      for (const s of requestPrefill.saleItems) {
+        const liveSaleItem = saleItems.find((si) => si.id === s.saleItemId);
+        if (!liveSaleItem || liveSaleItem.is_service) {
+          droppedSaleItemNames.push(liveSaleItem?.name ?? 'barang jual');
+          continue;
+        }
+        if (liveSaleItem.stock < s.quantity) {
+          lowStockSaleItemNames.push(`${liveSaleItem.name} (stok ${liveSaleItem.stock})`);
+        }
+        nextSaleQuantities[s.saleItemId] = s.quantity;
+      }
+      setSaleQuantities(nextSaleQuantities);
+      setSaleItemPrefillWarning(
+        [
+          droppedSaleItemNames.length > 0
+            ? `${droppedSaleItemNames.join(', ')} dari pesanan ini sudah tidak aktif/berubah jadi jasa sejak pesanan masuk — dihapus dari daftar, mohon tambahkan manual kalau masih relevan.`
+            : null,
+          lowStockSaleItemNames.length > 0 ? `Stok tidak cukup untuk ${lowStockSaleItemNames.join(', ')} — mohon sesuaikan jumlahnya.` : null,
+        ]
+          .filter(Boolean)
+          .join(' ') || null,
+      );
       setBundlePrefillWarning(
         fallbackBundleNames.size > 0
           ? `Paket ${Array.from(fallbackBundleNames).join(', ')} sudah diubah/dinonaktifkan sejak pesanan masuk — alat tetap terisi otomatis, mohon periksa jumlah & harga.`
@@ -521,6 +558,7 @@ export function NewBookingModal({
         setBundleComponentOverrides({});
         setSaleQuantities({});
         setBundlePrefillWarning(null);
+        setSaleItemPrefillWarning(null);
         setCustomerName('');
         setCustomerPhone('');
         setPickedUpNow(false);
@@ -591,6 +629,7 @@ export function NewBookingModal({
         setBundleComponentOverrides(nextBundleOverrides);
         setSaleQuantities(nextSaleQuantities);
         setBundlePrefillWarning(null);
+        setSaleItemPrefillWarning(null);
         setCustomerName(d.customerName);
         setCustomerPhone(d.customerPhone);
         setCustomerAddress(d.customerAddress);
@@ -1383,6 +1422,11 @@ export function NewBookingModal({
           {bundlePrefillWarning && (
             <p className="text-[11px] text-[#A65C2A] font-semibold bg-[#FAF0EE] border border-[#A65C2A]/30 rounded-lg p-2.5">
               {bundlePrefillWarning}
+            </p>
+          )}
+          {saleItemPrefillWarning && (
+            <p className="text-[11px] text-[#A65C2A] font-semibold bg-[#FAF0EE] border border-[#A65C2A]/30 rounded-lg p-2.5">
+              {saleItemPrefillWarning}
             </p>
           )}
           {draftResumeWarning && (

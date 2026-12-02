@@ -13,6 +13,11 @@ export type BookingRequestItem = {
   bundle_quantity: number | null;
 };
 
+// Barang Jual di Pesanan Online (migration 089, brief 3 Des 2026) --
+// snapshot nama/harga/qty/subtotal, TERPISAH dari BookingRequestItem
+// (alat sewa).
+export type BookingRequestSaleItem = { sale_item_id: string | null; name: string; price: number; quantity: number; subtotal: number };
+
 export type BookingRequest = {
   id: string;
   status: 'menunggu' | 'dikonfirmasi' | 'ditolak' | 'kedaluwarsa';
@@ -26,6 +31,7 @@ export type BookingRequest = {
   created_at: string;
   confirmation_token: string;
   items: BookingRequestItem[];
+  sale_items: BookingRequestSaleItem[];
   // Rencana bayar (brief rencana-bayar-bebaskan-denda 24 Nov 2026) --
   // SELALU terisi (payment_method wajib saat pesan, lihat
   // bookingRequests.ts), bukan opsional -- tapi tetap diketik nullable
@@ -55,10 +61,11 @@ type RawRow = {
     bundle_name: string | null;
     bundle_quantity: number | null;
   }[];
+  booking_request_sale_items: { sale_item_id: string | null; name: string; price: number; quantity: number; subtotal: number }[];
 };
 
 const SELECT_FIELDS =
-  'id, status, customer_name, customer_phone, note, start_date, end_date, estimated_price, expires_at, created_at, confirmation_token, payment_method, booking_request_items(item_id, quantity, items(name), bundle_id, bundle_instance_id, bundle_name, bundle_quantity)';
+  'id, status, customer_name, customer_phone, note, start_date, end_date, estimated_price, expires_at, created_at, confirmation_token, payment_method, booking_request_items(item_id, quantity, items(name), bundle_id, bundle_instance_id, bundle_name, bundle_quantity), booking_request_sale_items(sale_item_id, name, price, quantity, subtotal)';
 
 function mapRow(row: RawRow): BookingRequest {
   return {
@@ -82,6 +89,13 @@ function mapRow(row: RawRow): BookingRequest {
       bundle_instance_id: bri.bundle_instance_id,
       bundle_name: bri.bundle_name,
       bundle_quantity: bri.bundle_quantity,
+    })),
+    sale_items: (row.booking_request_sale_items ?? []).map((s) => ({
+      sale_item_id: s.sale_item_id,
+      name: s.name,
+      price: s.price,
+      quantity: s.quantity,
+      subtotal: s.subtotal,
     })),
   };
 }
