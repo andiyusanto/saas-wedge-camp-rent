@@ -650,11 +650,27 @@ export async function resetDemoData(): Promise<DemoResetResult> {
   // (tidak relevan untuk jasa, RPC tidak pernah membacanya untuk baris
   // ini), supaya pengunjung demo langsung lihat pola Jasa di Katalog +
   // bisa dicoba lewat tombol "Jual Barang" di Navbar.
+  // Order Jasa (laundry & reparasi, brief Gelombang 3, migration 085) --
+  // dua contoh jasa TAMBAHAN (Cuci Carrier 60L/laundry, Jahit Tenda/
+  // reparasi), supaya pengunjung demo langsung lihat lebih dari satu
+  // jasa saat mencoba "Barang pelanggan dititipkan (order jasa)" di
+  // Jual Barang. CATATAN: contoh TRANSAKSI order jasa "Sedang
+  // dikerjakan" BELUM diseed di sini -- reset_demo_bookings() (migration
+  // 036) belum menghapus tabel sales/service_orders sama sekali, jadi
+  // menyeed sample transaksi di sini akan MENUMPUK tiap reset (pola
+  // masalah yang sama yang migration 036 perbaiki untuk bookings) --
+  // perlu migration terpisah (perluas reset_demo_bookings menghapus
+  // `sales` dulu, cascade otomatis membersihkan sale_lines/
+  // service_orders/sale_payments/riwayatnya) SEBELUM transaksi contoh
+  // bisa diseed dengan aman. Dicatat sebagai follow-up, bukan dilewati
+  // diam-diam.
   const SALE_ITEM_DEFS: { name: string; price: number; stock: number; low_stock_threshold: number | null; is_service?: boolean }[] = [
     { name: 'Baterai AA', price: 10000, stock: 40, low_stock_threshold: 10 },
     { name: 'Jas Hujan Plastik', price: 15000, stock: 25, low_stock_threshold: 5 },
     { name: 'Hand Warmer', price: 12000, stock: 30, low_stock_threshold: 5 },
     { name: 'Jasa Cuci Tenda', price: 25000, stock: 0, low_stock_threshold: null, is_service: true },
+    { name: 'Cuci Carrier 60L', price: 35000, stock: 0, low_stock_threshold: null, is_service: true },
+    { name: 'Jahit Tenda', price: 20000, stock: 0, low_stock_threshold: null, is_service: true },
   ];
 
   for (const def of SALE_ITEM_DEFS) {

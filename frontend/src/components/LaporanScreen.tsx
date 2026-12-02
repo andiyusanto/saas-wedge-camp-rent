@@ -69,7 +69,18 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
   // SENDIRI TIDAK diubah sama sekali (tidak ada risiko dobel hitung,
   // penjualan tidak pernah punya baris booking_payments).
   const cashReceivedByMonth = useMemo(() => {
-    const salesAsPayments = salesInYearSelesai.map((s) => ({ amount: s.total_price, paid_at: s.created_at }));
+    // Order Jasa (migration 085) -- SATU sale bisa punya beberapa
+    // sale_payments (lunas_sekarang/saat_ambil/kurang_bayar/kembalian/
+    // koreksi) dengan paid_at MASING-MASING, bukan satu angka di
+    // created_at seperti Jual Cepat biasa -- dipetakan dari
+    // s.payments, bukan {total_price, created_at}, supaya "bayar saat
+    // ambil" baru masuk hitungan saat BENAR-BENAR dilunasi, tidak
+    // dobel dengan basis created_at (koreksi koordinator Gelombang 3).
+    const salesAsPayments = salesInYearSelesai.flatMap((s) =>
+      s.serviceOrder
+        ? s.payments.map((p) => ({ amount: p.amount, paid_at: p.paid_at }))
+        : [{ amount: s.total_price, paid_at: s.created_at }],
+    );
     return buildCashReceivedByMonth([...paymentsInYear, ...salesAsPayments]);
   }, [paymentsInYear, salesInYearSelesai]);
 

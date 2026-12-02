@@ -745,12 +745,29 @@ export type ReceiptData = {
 // (regresi di builder struk sewa yang tebal dengan logika sewa)
 // daripada manfaat berbagi tipe. `lines` DIREUSE dari ReceiptSaleItem
 // (barang jual tetap flat, tidak ada tarif per-hari di sini juga).
+// Order Jasa (laundry & reparasi, brief Gelombang 3, migration 085) --
+// dibangun DI ATAS Jual Cepat/sales. serviceOrder null/undefined =
+// penjualan BIASA, tampilan sama persis seperti sebelum fitur ini ada
+// (regresi dijamin by construction -- tidak ada field ini yang dibaca
+// tanpa cek null dulu).
+export type SaleServiceOrderData = {
+  dueDate: string;
+  dueTime: string | null;
+  itemNote: string | null;
+  workStatus: 'dikerjakan' | 'siap_diambil' | 'diambil';
+  isPaid: boolean;
+};
+
 export type SaleReceiptData = {
   saleNumber: string;
   customerName: string;
   customerPhone: string | null;
   lines: ReceiptSaleItem[];
-  paymentMethod: 'tunai' | 'transfer' | 'qris';
+  // Nullable sejak migration 085: order jasa "Bayar saat ambil" belum
+  // punya cara bayar saat diterima (koreksi koordinator -- memaksa
+  // staf memilih cara bayar yang belum terjadi akan menampilkan info
+  // palsu di struk/Riwayat).
+  paymentMethod: 'tunai' | 'transfer' | 'qris' | null;
   totalPrice: number;
   status: 'selesai' | 'dibatalkan';
   businessName: string;
@@ -759,6 +776,7 @@ export type SaleReceiptData = {
   createdAt: string;
   isReprint?: boolean;
   reprintedAt?: string | null;
+  serviceOrder?: SaleServiceOrderData | null;
 };
 
 const SALE_PAYMENT_METHOD_LABEL: Record<string, string> = {
@@ -767,15 +785,31 @@ const SALE_PAYMENT_METHOD_LABEL: Record<string, string> = {
   qris: 'QRIS',
 };
 
+// Satu tempat untuk menerjemahkan payment_method NULLABLE (migration
+// 085) -- dipakai struk WA/Nota A4/thermal/gambar Nota supaya ketiganya
+// selalu sepakat, bukan masing-masing menebak sendiri.
+export function saleReceiptPaymentLabel(data: SaleReceiptData): string {
+  if (data.paymentMethod) return SALE_PAYMENT_METHOD_LABEL[data.paymentMethod] ?? data.paymentMethod;
+  if (data.serviceOrder && !data.serviceOrder.isPaid) return 'Bayar saat ambil';
+  return '-';
+}
+
+function serviceOrderDueLine(so: SaleServiceOrderData): string {
+  return `Janji selesai: ${formatDateIndo(so.dueDate)}${so.dueTime ? ` ${so.dueTime}` : ''}`;
+}
+
 // Pola PERSIS generateWhatsAppReceipt -- cuma lebih sederhana karena
 // tidak ada tanggal sewa/jaminan/status telat/denda sama sekali (brief
-// eksplisit: "tanpa tanggal sewa, jaminan, maupun status sewa").
+// eksplisit: "tanpa tanggal sewa, jaminan, maupun status sewa"). Judul
+// jadi "TANDA TERIMA JASA" kalau order jasa (migration 085).
 export function generateSaleWhatsAppReceipt(data: SaleReceiptData): string {
   const linesText = data.lines
     .map((l) => `• ${l.name} (${l.quantity}x) @${formatIDR(l.unitPrice)} = ${formatIDR(l.subtotal)}`)
     .join('\n');
+  const so = data.serviceOrder;
+  const title = so ? 'TANDA TERIMA JASA' : 'NOTA PENJUALAN';
 
-  return `${data.isReprint ? `*SALINAN -- dicetak ulang ${formatDateIndo(data.reprintedAt ?? '')}*\n` : ''}*NOTA PENJUALAN - ${data.businessName.toUpperCase()}*
+  return `${data.isReprint ? `*SALINAN -- dicetak ulang ${formatDateIndo(data.reprintedAt ?? '')}*\n` : ''}*${title} - ${data.businessName.toUpperCase()}*
 No. Penjualan: *${data.saleNumber}*
 ---------------------------------------
 Pembeli: *${data.customerName || 'Pembeli umum'}*${data.customerPhone ? `\nWhatsApp: ${data.customerPhone}` : ''}
@@ -783,8 +817,8 @@ Tanggal: ${formatDateIndo(data.createdAt.slice(0, 10))}
 ---------------------------------------
 *BARANG/JASA:*
 ${linesText}
----------------------------------------
-Cara Bayar: ${SALE_PAYMENT_METHOD_LABEL[data.paymentMethod] ?? data.paymentMethod}
+---------------------------------------${so ? `\n${serviceOrderDueLine(so)}${so.itemNote ? `\nCatatan: ${so.itemNote}` : ''}\n---------------------------------------` : ''}
+Cara Bayar: ${saleReceiptPaymentLabel(data)}
 *TOTAL: ${formatIDR(data.totalPrice)}*${data.status === 'dibatalkan' ? '\n\n*PENJUALAN INI SUDAH DIBATALKAN*' : ''}
 ---------------------------------------
 ${data.businessName}${data.businessAddress ? `\n${data.businessAddress}` : ''}`;

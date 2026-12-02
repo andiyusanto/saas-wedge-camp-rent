@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Printer, Send, Settings2, Share2, X } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
 import type { SaleReceiptData } from '../utils/formatters';
-import { formatIDR, formatDateIndo, PAYMENT_METHOD_LABEL, generateSaleWhatsAppReceipt, getWhatsAppShareUrl } from '../utils/formatters';
+import { formatIDR, formatDateIndo, saleReceiptPaymentLabel, generateSaleWhatsAppReceipt, getWhatsAppShareUrl } from '../utils/formatters';
 import { usePrinterSettings } from '../hooks/usePrinterSettings';
 import { buildThermalSaleReceiptDoc } from '../utils/thermalReceipt';
 import { printThermalReceipt, isIosStandalone } from '../utils/thermalPrint';
@@ -97,7 +97,7 @@ export function SaleInvoiceModal({
       )}
       <div className="text-center mb-4">
         <h3 className="font-bold text-lg">{data.businessName}</h3>
-        <p className="text-xs text-[#6E6853]">Nota Penjualan</p>
+        <p className="text-xs text-[#6E6853]">{data.serviceOrder ? 'Tanda Terima Jasa' : 'Nota Penjualan'}</p>
         {data.businessAddress && <p className="text-xs text-[#6E6853]">{data.businessAddress}</p>}
       </div>
       <div className="flex justify-between text-xs mb-3 pb-3 border-b border-[#DBD5C1]">
@@ -120,10 +120,27 @@ export function SaleInvoiceModal({
           </div>
         ))}
       </div>
+      {data.serviceOrder && (
+        <div className="space-y-1 text-xs mb-3 pb-3 border-b border-[#DBD5C1]">
+          <div className="flex justify-between">
+            <span className="text-[#6E6853]">Janji selesai</span>
+            <span className="font-semibold">
+              {formatDateIndo(data.serviceOrder.dueDate)}
+              {data.serviceOrder.dueTime ? ` ${data.serviceOrder.dueTime}` : ''}
+            </span>
+          </div>
+          {data.serviceOrder.itemNote && (
+            <div className="flex justify-between gap-2">
+              <span className="text-[#6E6853] shrink-0">Catatan</span>
+              <span className="text-right">{data.serviceOrder.itemNote}</span>
+            </div>
+          )}
+        </div>
+      )}
       <div className="space-y-1 text-sm">
         <div className="flex justify-between text-xs text-[#6E6853]">
           <span>Cara Bayar</span>
-          <span>{PAYMENT_METHOD_LABEL[data.paymentMethod] ?? data.paymentMethod}</span>
+          <span>{saleReceiptPaymentLabel(data)}</span>
         </div>
         <div className="flex justify-between font-bold text-[#2B4739]">
           <span>TOTAL</span>

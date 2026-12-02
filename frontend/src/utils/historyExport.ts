@@ -516,7 +516,7 @@ export async function downloadHistoryExcel(
         customer_name: s.customer_name || 'Pembeli umum',
         created_at: excelDate(s.created_at.slice(0, 10)),
         lines: s.lines.map((l) => `${l.name} (${l.quantity}x)`).join('; '),
-        payment_method: PAYMENT_METHOD_LABEL[s.payment_method] ?? s.payment_method,
+        payment_method: s.payment_method ? (PAYMENT_METHOD_LABEL[s.payment_method] ?? s.payment_method) : s.serviceOrder && s.serviceOrder.work_status !== 'diambil' ? 'Bayar saat ambil' : '-',
         total_price: s.total_price,
         status: s.status === 'dibatalkan' ? 'Dibatalkan' : 'Selesai',
       });

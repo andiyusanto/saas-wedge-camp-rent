@@ -39,7 +39,7 @@ type SaleHistoryRow = {
   created_at: string;
   total_price: number;
   status: 'selesai' | 'dibatalkan';
-  payment_method: 'tunai' | 'transfer' | 'qris';
+  payment_method: 'tunai' | 'transfer' | 'qris' | null;
   lines: { name: string; quantity: number; price_at_sale: number; subtotal: number }[];
 };
 

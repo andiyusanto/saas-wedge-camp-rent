@@ -62,6 +62,8 @@ import {
   PAYMENT_PLAN_LABEL,
 } from '../utils/formatters';
 import { ReminderModal } from './ReminderModal';
+import { useServiceOrders } from '../hooks/useServiceOrders';
+import type { ServiceOrderLine, ServiceOrderRow } from '../hooks/useServiceOrders';
 
 export type StatusFilter = 'all' | 'overdue' | 'active' | 'pending_pickup';
 
@@ -207,6 +209,12 @@ export function TrackingScreen({
   // Ingatkan via WhatsApp (brief 1 Des 2026) -- target + jenis sekaligus,
   // satu ReminderModal dipakai untuk kedua jenis (prop `kind`).
   const [reminderTarget, setReminderTarget] = useState<{ booking: TrackingBooking; kind: 'telat' | 'jadwal_kembali' } | null>(null);
+  // Order Jasa (laundry & reparasi, brief Gelombang 3, migration 085).
+  const { orders: serviceOrders, loading: serviceOrdersLoading, updateLinePrice, advance: advanceServiceOrder, cancelOrder } =
+    useServiceOrders(session, business.id);
+  const [priceEditTarget, setPriceEditTarget] = useState<ServiceOrderLine | null>(null);
+  const [pickupPaymentTarget, setPickupPaymentTarget] = useState<ServiceOrderRow | null>(null);
+  const [voidServiceOrderTarget, setVoidServiceOrderTarget] = useState<ServiceOrderRow | null>(null);
 
   if (loading) return <p className="text-sm text-[#6E6853]">Memuat...</p>;
   if (error) return <p className="text-sm text-[#A8412E]">Gagal memuat: {error}</p>;
@@ -519,6 +527,106 @@ export function TrackingScreen({
         </div>
       )}
 
+      {/* Order Jasa (laundry & reparasi, brief Gelombang 3, migration
+          085) -- bagian ini CUMA muncul kalau ada order aktif, rental
+          tanpa order jasa sama sekali tampil persis seperti sebelumnya. */}
+      {!serviceOrdersLoading && serviceOrders.length > 0 && (
+        <div className="bg-[#FBFAF4] rounded-2xl border border-[#DBD5C1] shadow-xs overflow-hidden">
+          <div className="px-4 py-3 border-b border-[#DBD5C1]">
+            <h3 className="font-bold text-[#26302B] text-sm">Order Jasa ({serviceOrders.length})</h3>
+          </div>
+          <div className="divide-y divide-[#DBD5C1]">
+            {serviceOrders.map((o) => {
+              const isOverdue = o.workStatus === 'dikerjakan' && o.dueDate < formatDateTimeInTz(new Date().toISOString(), timezone).dateStr;
+              const waNumber = o.customerPhone;
+              const kabariText =
+                o.workStatus === 'dikerjakan'
+                  ? `Halo ${o.customerName || ''}, update untuk ${o.saleNumber}: ${o.lines
+                      .map((l) => `${l.name} (${l.quantity}x)`)
+                      .join(', ')} — perkiraan biaya ${formatIDR(o.totalPrice)}. Lanjut dikerjakan?`
+                  : `Halo ${o.customerName || ''}, ${o.saleNumber} sudah selesai, silakan diambil.`;
+              return (
+                <div key={o.serviceOrderId} className="p-4 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-[#26302B] text-sm truncate">
+                        {o.customerName || 'Pembeli umum'} · {o.saleNumber}
+                      </p>
+                      <p className="text-xs text-[#6E6853]">
+                        {o.lines.map((l) => `${l.name} (${l.quantity}x)`).join(', ')}
+                      </p>
+                      {o.workStatus === 'dikerjakan' ? (
+                        <p className={`text-xs font-semibold ${isOverdue ? 'text-[#A8412E]' : 'text-[#6E6853]'}`}>
+                          Janji selesai: {formatDateIndo(o.dueDate)}
+                          {o.dueTime ? ` ${o.dueTime}` : ''}
+                        </p>
+                      ) : (
+                        <p className="text-xs font-semibold text-[#2B4739]">Siap diambil</p>
+                      )}
+                      {o.itemNote && <p className="text-xs text-[#6E6853] italic">"{o.itemNote}"</p>}
+                      <p className="text-xs text-[#6E6853]">
+                        Total {formatIDR(o.totalPrice)} · {o.remaining > 0 ? `Sisa ${formatIDR(o.remaining)}` : o.remaining < 0 ? `Lebih Bayar ${formatIDR(-o.remaining)}` : 'Lunas'}
+                      </p>
+                    </div>
+                  </div>
+                  {o.workStatus === 'dikerjakan' && (
+                    <div className="space-y-1">
+                      {o.lines
+                        .filter((l) => l.isService)
+                        .map((l) => (
+                          <button
+                            key={l.lineId}
+                            type="button"
+                            onClick={() => setPriceEditTarget(l)}
+                            className="text-[11px] text-[#2B4739] underline"
+                          >
+                            Ubah harga {l.name} ({formatIDR(l.priceAtSale)})
+                          </button>
+                        ))}
+                    </div>
+                  )}
+                  <div className="flex gap-2 flex-wrap">
+                    {waNumber && (
+                      <button
+                        onClick={() => window.open(getWhatsAppShareUrl(waNumber, kabariText), '_blank')}
+                        className="px-3 py-1.5 rounded-lg border border-[#2B4739] text-[#2B4739] font-bold text-xs"
+                      >
+                        Kabari via WA
+                      </button>
+                    )}
+                    {o.workStatus === 'dikerjakan' && (
+                      <button
+                        onClick={() => runAction(() => advanceServiceOrder(o.serviceOrderId, 'siap_diambil', null))}
+                        className="px-3 py-1.5 rounded-lg bg-[#2B4739] text-white font-bold text-xs"
+                      >
+                        Tandai Selesai
+                      </button>
+                    )}
+                    {o.workStatus === 'siap_diambil' && (
+                      <button
+                        onClick={() => {
+                          if (o.remaining > 0) setPickupPaymentTarget(o);
+                          else runAction(() => advanceServiceOrder(o.serviceOrderId, 'diambil', null));
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-[#2B4739] text-white font-bold text-xs"
+                      >
+                        Sudah Diambil
+                      </button>
+                    )}
+                    <button
+                      onClick={() => setVoidServiceOrderTarget(o)}
+                      className="px-3 py-1.5 rounded-lg border border-[#A8412E] text-[#A8412E] font-bold text-xs"
+                    >
+                      Batalkan
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Cara hitung denda telat (migration 063) -- label stat & filter
           ikut setting LIVE business (lateFeeMode dari atas), BUKAN
           campuran snapshot tiap transaksi (satu angka agregat tidak
@@ -690,6 +798,33 @@ export function TrackingScreen({
         suggestedLateFee={reminderTarget?.booking.suggested_late_fee ?? 0}
         onSent={(includeFee) => {
           if (reminderTarget) handleReminderSent(reminderTarget.booking.id, reminderTarget.kind, includeFee);
+        }}
+      />
+
+      <ServiceOrderPriceEditModal
+        line={priceEditTarget}
+        onClose={() => setPriceEditTarget(null)}
+        onSave={async (newPrice, reason) => {
+          const { error: err } = await updateLinePrice(priceEditTarget!.lineId, newPrice, reason);
+          if (err) throw new Error(err);
+        }}
+      />
+
+      <ServiceOrderPickupPaymentModal
+        order={pickupPaymentTarget}
+        onClose={() => setPickupPaymentTarget(null)}
+        onConfirm={async (method) => {
+          const { error: err } = await advanceServiceOrder(pickupPaymentTarget!.serviceOrderId, 'diambil', method);
+          if (err) throw new Error(err);
+        }}
+      />
+
+      <ServiceOrderCancelModal
+        order={voidServiceOrderTarget}
+        onClose={() => setVoidServiceOrderTarget(null)}
+        onConfirm={async (reason, refundKind, refundAmount) => {
+          const { error: err } = await cancelOrder(voidServiceOrderTarget!.saleId, reason, refundKind, refundAmount);
+          if (err) throw new Error(err);
         }}
       />
 
@@ -1479,5 +1614,271 @@ function BookingCard({
         </div>
       </div>
     </div>
+  );
+}
+
+// ---- Order Jasa (laundry & reparasi, brief Gelombang 3, migration 085) ----
+
+function ServiceOrderPriceEditModal({
+  line,
+  onClose,
+  onSave,
+}: {
+  line: ServiceOrderLine | null;
+  onClose: () => void;
+  onSave: (newPrice: number, reason: string | null) => Promise<void>;
+}) {
+  const [price, setPrice] = useState('');
+  const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPrice(line ? String(line.priceAtSale) : '');
+    setReason('');
+    setError(null);
+  }, [line]);
+
+  if (!line) return null;
+
+  async function handleSave() {
+    const newPrice = Number(price);
+    if (!Number.isFinite(newPrice) || newPrice < 0) {
+      setError('Harga tidak valid.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave(newPrice, reason.trim() || null);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengubah harga.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <ModalBackdrop>
+      <ModalPanel className="bg-[#FBFAF4] w-full max-w-sm rounded-2xl border border-[#DBD5C1] shadow-xl overflow-hidden">
+        <div className="p-5 space-y-3">
+          <h3 className="font-bold text-[#26302B]">Ubah harga: {line.name}</h3>
+          {error && <p className="text-xs font-semibold text-[#A8412E] bg-[#A8412E]/10 p-2 rounded-lg">{error}</p>}
+          <div>
+            <label className="block text-xs text-[#6E6853] mb-1">Harga baru</label>
+            <input
+              type="number"
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+              className="w-full px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-[#6E6853] mb-1">Alasan (opsional)</label>
+            <input
+              type="text"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="mis. zipper diganti baru"
+              className="w-full px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
+            />
+          </div>
+          <div className="flex gap-2 pt-1">
+            <button onClick={onClose} className="flex-1 px-4 py-2 rounded-xl border border-[#DBD5C1] text-[#26302B] font-bold text-sm">
+              Batal
+            </button>
+            <button
+              onClick={handleSave}
+              disabled={saving}
+              className="flex-1 px-4 py-2 rounded-xl bg-[#2B4739] text-white font-bold text-sm disabled:opacity-60"
+            >
+              {saving ? 'Menyimpan...' : 'Simpan'}
+            </button>
+          </div>
+        </div>
+      </ModalPanel>
+    </ModalBackdrop>
+  );
+}
+
+function ServiceOrderPickupPaymentModal({
+  order,
+  onClose,
+  onConfirm,
+}: {
+  order: ServiceOrderRow | null;
+  onClose: () => void;
+  onConfirm: (method: 'tunai' | 'transfer' | 'qris') => Promise<void>;
+}) {
+  const [method, setMethod] = useState<'tunai' | 'transfer' | 'qris'>('tunai');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMethod('tunai');
+    setError(null);
+  }, [order]);
+
+  if (!order) return null;
+
+  async function handleConfirm() {
+    setSaving(true);
+    setError(null);
+    try {
+      await onConfirm(method);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memproses pelunasan.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <ModalBackdrop>
+      <ModalPanel className="bg-[#FBFAF4] w-full max-w-sm rounded-2xl border border-[#DBD5C1] shadow-xl overflow-hidden">
+        <div className="p-5 space-y-3">
+          <h3 className="font-bold text-[#26302B]">Lunasi sisa {formatIDR(order.remaining)}</h3>
+          <p className="text-xs text-[#6E6853]">Order ini belum lunas — pilih cara bayar sebelum ditandai Sudah Diambil.</p>
+          {error && <p className="text-xs font-semibold text-[#A8412E] bg-[#A8412E]/10 p-2 rounded-lg">{error}</p>}
+          <div className="flex gap-2">
+            {(['tunai', 'transfer', 'qris'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMethod(m)}
+                className={`flex-1 px-3 py-2 rounded-lg border text-xs font-bold transition ${
+                  method === m ? 'bg-[#2B4739] text-white border-[#2B4739]' : 'bg-white text-[#26302B] border-[#DBD5C1]'
+                }`}
+              >
+                {m === 'tunai' ? 'Tunai' : m === 'transfer' ? 'Transfer' : 'QRIS'}
+              </button>
+            ))}
+          </div>
+          <div className="flex gap-2 pt-1">
+            <button onClick={onClose} className="flex-1 px-4 py-2 rounded-xl border border-[#DBD5C1] text-[#26302B] font-bold text-sm">
+              Batal
+            </button>
+            <button
+              onClick={handleConfirm}
+              disabled={saving}
+              className="flex-1 px-4 py-2 rounded-xl bg-[#2B4739] text-white font-bold text-sm disabled:opacity-60"
+            >
+              {saving ? 'Menyimpan...' : 'Lunasi & Tandai Diambil'}
+            </button>
+          </div>
+        </div>
+      </ModalPanel>
+    </ModalBackdrop>
+  );
+}
+
+function ServiceOrderCancelModal({
+  order,
+  onClose,
+  onConfirm,
+}: {
+  order: ServiceOrderRow | null;
+  onClose: () => void;
+  onConfirm: (reason: string, refundKind: 'semua' | 'sebagian' | 'tidak_ada', refundAmount: number | null) => Promise<void>;
+}) {
+  const [reason, setReason] = useState('');
+  const [refundKind, setRefundKind] = useState<'semua' | 'sebagian' | 'tidak_ada'>('tidak_ada');
+  const [refundAmount, setRefundAmount] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setReason('');
+    setRefundKind('tidak_ada');
+    setRefundAmount('');
+    setError(null);
+  }, [order]);
+
+  if (!order) return null;
+
+  const hasPaid = order.totalPrice - order.remaining > 0;
+
+  async function handleConfirm() {
+    if (!reason.trim()) {
+      setError('Alasan pembatalan wajib diisi.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await onConfirm(reason.trim(), refundKind, refundKind === 'sebagian' ? Number(refundAmount) || null : null);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal membatalkan order.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <ModalBackdrop>
+      <ModalPanel className="bg-[#FBFAF4] w-full max-w-sm rounded-2xl border border-[#DBD5C1] shadow-xl overflow-hidden">
+        <div className="p-5 space-y-3">
+          <h3 className="font-bold text-[#26302B]">Batalkan {order.saleNumber}</h3>
+          <p className="text-xs text-[#6E6853]">Stok barang (non-jasa) akan dikembalikan otomatis. Tindakan ini tidak bisa dibatalkan.</p>
+          {error && <p className="text-xs font-semibold text-[#A8412E] bg-[#A8412E]/10 p-2 rounded-lg">{error}</p>}
+          <div>
+            <label className="block text-xs text-[#6E6853] mb-1">Alasan</label>
+            <input
+              type="text"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              className="w-full px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
+            />
+          </div>
+          {hasPaid && (
+            <div>
+              <label className="block text-xs text-[#6E6853] mb-1">Pengembalian dana</label>
+              <div className="flex gap-2">
+                {([
+                  ['tidak_ada', 'Tidak'],
+                  ['semua', 'Semua'],
+                  ['sebagian', 'Sebagian'],
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setRefundKind(value)}
+                    className={`flex-1 px-3 py-2 rounded-lg border text-xs font-bold transition ${
+                      refundKind === value ? 'bg-[#2B4739] text-white border-[#2B4739]' : 'bg-white text-[#26302B] border-[#DBD5C1]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {refundKind === 'sebagian' && (
+                <input
+                  type="number"
+                  value={refundAmount}
+                  onChange={(e) => setRefundAmount(e.target.value)}
+                  placeholder="Nominal dikembalikan"
+                  className="mt-2 w-full px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
+                />
+              )}
+            </div>
+          )}
+          <div className="flex gap-2 pt-1">
+            <button onClick={onClose} className="flex-1 px-4 py-2 rounded-xl border border-[#DBD5C1] text-[#26302B] font-bold text-sm">
+              Batal
+            </button>
+            <button
+              onClick={handleConfirm}
+              disabled={saving}
+              className="flex-1 px-4 py-2 rounded-xl bg-[#A8412E] text-white font-bold text-sm disabled:opacity-60"
+            >
+              {saving ? 'Menyimpan...' : 'Batalkan Order'}
+            </button>
+          </div>
+        </div>
+      </ModalPanel>
+    </ModalBackdrop>
   );
 }

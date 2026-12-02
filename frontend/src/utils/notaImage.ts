@@ -13,6 +13,7 @@
 // drawImage dari <img src="https://...">), dan supaya tidak menambah
 // bundle size (lihat warning build sudah >500kB).
 import type { ReceiptData, SaleReceiptData } from './formatters';
+import { saleReceiptPaymentLabel } from './formatters';
 import {
   formatIDR,
   formatDateIndo,
@@ -263,7 +264,7 @@ export function buildSaleNotaImageLines(data: SaleReceiptData): NotaImageModel {
   }
   lines.push({ kind: 'logo-placeholder' });
   lines.push({ kind: 'title', text: data.businessName });
-  lines.push({ kind: 'subtitle', text: 'Nota Penjualan' });
+  lines.push({ kind: 'subtitle', text: data.serviceOrder ? 'Tanda Terima Jasa' : 'Nota Penjualan' });
   lines.push({ kind: 'caption', text: `No: ${data.saleNumber}` });
   lines.push({ kind: 'divider' });
   lines.push({
@@ -279,7 +280,18 @@ export function buildSaleNotaImageLines(data: SaleReceiptData): NotaImageModel {
     lines.push({ kind: 'item-row', name: l.name, qty: `${l.quantity}x`, subtotal: formatIDR(l.subtotal), indent: false });
   }
   lines.push({ kind: 'divider' });
-  lines.push({ kind: 'summary-row', label: 'Cara Bayar', value: PAYMENT_METHOD_LABEL[data.paymentMethod] ?? data.paymentMethod, bold: false });
+  if (data.serviceOrder) {
+    lines.push({
+      kind: 'info-row',
+      label: 'Janji selesai',
+      value: `${formatDateIndo(data.serviceOrder.dueDate)}${data.serviceOrder.dueTime ? ` ${data.serviceOrder.dueTime}` : ''}`,
+    });
+    if (data.serviceOrder.itemNote) {
+      lines.push({ kind: 'info-row', label: 'Catatan', value: data.serviceOrder.itemNote });
+    }
+    lines.push({ kind: 'divider' });
+  }
+  lines.push({ kind: 'summary-row', label: 'Cara Bayar', value: saleReceiptPaymentLabel(data), bold: false });
   lines.push({ kind: 'summary-row', label: 'TOTAL', value: formatIDR(data.totalPrice), bold: true, accent: 'primary' });
   if (data.status === 'dibatalkan') {
     lines.push({ kind: 'summary-row', label: 'STATUS', value: 'DIBATALKAN', bold: true, accent: 'warning' });

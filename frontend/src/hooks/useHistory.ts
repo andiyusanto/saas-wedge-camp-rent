@@ -279,11 +279,25 @@ export async function fetchPaymentsInYear(
 // sewa, basis tanggal = sales.created_at (sama seperti Laporan Bagian
 // A, brief eksplisit) -- BUKAN start_date (sales tidak punya konsep
 // itu).
+// Order Jasa (laundry & reparasi, brief Gelombang 3, migration 085) --
+// serviceOrder null = penjualan BIASA (regresi, tampilan Riwayat tidak
+// berubah). payments dipakai untuk menghitung sisa (total_price minus
+// Σamount) -- SATU sumber kebenaran, bukan dibaca dari paid_at tunggal.
+export type HistorySaleServiceOrder = {
+  id: string;
+  work_status: 'dikerjakan' | 'siap_diambil' | 'diambil';
+  due_date: string;
+  due_time: string | null;
+  item_note: string | null;
+};
+export type HistorySalePayment = { amount: number; kind: string; method: string | null; paid_at: string };
+
 export type HistorySale = {
   id: string;
   sale_number: string;
   customer_name: string | null;
-  payment_method: 'tunai' | 'transfer' | 'qris';
+  // Nullable sejak migration 085 (order jasa "Bayar saat ambil").
+  payment_method: 'tunai' | 'transfer' | 'qris' | null;
   total_price: number;
   status: 'selesai' | 'dibatalkan';
   cancel_reason: string | null;
@@ -293,8 +307,11 @@ export type HistorySale = {
   // SAMA PERSIS dengan barang jual dari transaksi sewa (per sale_item_id),
   // is_service dipakai label "Jasa". sale_item_id null kalau barang
   // sudah dihapus dari katalog (tidak mungkin sebenarnya, soft-delete
-  // saja, jaga-jaga join null).
-  lines: { sale_item_id: string | null; name: string; quantity: number; price_at_sale: number; subtotal: number; is_service: boolean }[];
+  // saja, jaga-jaga join null). line_id dipakai untuk ubah harga jasa
+  // per order (update_service_order_line_price).
+  lines: { line_id: string; sale_item_id: string | null; name: string; quantity: number; price_at_sale: number; subtotal: number; is_service: boolean }[];
+  serviceOrder: HistorySaleServiceOrder | null;
+  payments: HistorySalePayment[];
 };
 
 type RawSale = {
@@ -306,21 +323,26 @@ type RawSale = {
   // customer_name mentah TIDAK CUKUP untuk tampilan -- harus di-
   // COALESCE dengan nama dari customer TERTAUT, lihat mapSale di bawah.
   customers: { name: string } | { name: string }[] | null;
-  payment_method: 'tunai' | 'transfer' | 'qris';
+  payment_method: 'tunai' | 'transfer' | 'qris' | null;
   total_price: number;
   status: 'selesai' | 'dibatalkan';
   cancel_reason: string | null;
   created_at: string;
   sale_lines:
-    | { sale_item_id: string | null; name: string; quantity: number; price_at_sale: number; subtotal: number; sale_items: { is_service: boolean } | null }[]
+    | { id: string; sale_item_id: string | null; name: string; quantity: number; price_at_sale: number; subtotal: number; sale_items: { is_service: boolean } | null }[]
     | null;
+  service_orders: HistorySaleServiceOrder | HistorySaleServiceOrder[] | null;
+  sale_payments: HistorySalePayment[] | null;
 };
 
 const SALES_SELECT_FIELDS =
-  'id, sale_number, customer_name, customers(name), payment_method, total_price, status, cancel_reason, created_at, sale_lines(sale_item_id, name, quantity, price_at_sale, subtotal, sale_items(is_service))';
+  'id, sale_number, customer_name, customers(name), payment_method, total_price, status, cancel_reason, created_at, ' +
+  'sale_lines(id, sale_item_id, name, quantity, price_at_sale, subtotal, sale_items(is_service)), ' +
+  'service_orders(id, work_status, due_date, due_time, item_note), sale_payments(amount, kind, method, paid_at)';
 
 function mapSale(row: RawSale): HistorySale {
   const linkedCustomer = Array.isArray(row.customers) ? row.customers[0] : row.customers;
+  const serviceOrder = Array.isArray(row.service_orders) ? (row.service_orders[0] ?? null) : row.service_orders;
   return {
     id: row.id,
     sale_number: row.sale_number,
@@ -335,6 +357,7 @@ function mapSale(row: RawSale): HistorySale {
     cancel_reason: row.cancel_reason,
     created_at: row.created_at,
     lines: (row.sale_lines ?? []).map((l) => ({
+      line_id: l.id,
       sale_item_id: l.sale_item_id,
       name: l.name,
       quantity: l.quantity,
@@ -342,7 +365,18 @@ function mapSale(row: RawSale): HistorySale {
       subtotal: l.subtotal,
       is_service: l.sale_items?.is_service ?? false,
     })),
+    serviceOrder: serviceOrder ?? null,
+    payments: row.sale_payments ?? [],
   };
+}
+
+// Sisa tagihan order jasa (migration 085) -- SATU rumus dipakai Riwayat
+// & Transaksi Aktif, pola computeRemainingBalance (067) tapi untuk
+// sales: total_price - Σsale_payments.amount, TIDAK di-clamp (Lebih
+// Bayar tampil terpisah, bukan diam-diam disamakan dengan LUNAS).
+export function computeSaleRemainingBalance(sale: HistorySale): number {
+  const paid = sale.payments.reduce((sum, p) => sum + p.amount, 0);
+  return sale.total_price - paid;
 }
 
 // Pola PERSIS fetchHistoryBookings (paginasi paralel, CLAUDE.md bagian

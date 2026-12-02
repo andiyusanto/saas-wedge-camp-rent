@@ -5,6 +5,7 @@
 // ambil", denda telat vs rusak/hilang dipisah + nama alat, "Kembali paling
 // lambat", Paket "Paket X xN" + rincian komponen, rupiah dibulatkan.
 import type { ReceiptData, SaleReceiptData } from './formatters';
+import { saleReceiptPaymentLabel } from './formatters';
 import {
   formatIDR,
   formatDateIndo,
@@ -269,7 +270,7 @@ export function buildThermalSaleReceiptDoc(data: SaleReceiptData, paperWidth: Pa
     addText(`SALINAN - dicetak ulang ${formatDateIndo(data.reprintedAt ?? '')}`, { bold: true, align: 'center' });
   }
   addText(data.businessName.toUpperCase(), { bold: true, align: 'center', doubleHeight: true });
-  addText('Nota Penjualan', { align: 'center' });
+  addText(data.serviceOrder ? 'Tanda Terima Jasa' : 'Nota Penjualan', { align: 'center' });
   addRule();
   addText(`No: ${data.saleNumber}`);
   addText(`Pembeli: ${data.customerName || 'Pembeli umum'}`);
@@ -282,7 +283,13 @@ export function buildThermalSaleReceiptDoc(data: SaleReceiptData, paperWidth: Pa
   }
   addRule();
 
-  addPriceRow('Cara Bayar', PAYMENT_METHOD_LABEL[data.paymentMethod] ?? data.paymentMethod);
+  if (data.serviceOrder) {
+    addText(`Janji selesai: ${formatDateIndo(data.serviceOrder.dueDate)}${data.serviceOrder.dueTime ? ` ${data.serviceOrder.dueTime}` : ''}`);
+    if (data.serviceOrder.itemNote) addText(`Catatan: ${data.serviceOrder.itemNote}`);
+    addRule();
+  }
+
+  addPriceRow('Cara Bayar', saleReceiptPaymentLabel(data));
   addPriceRow('TOTAL', formatIDR(data.totalPrice));
   if (data.status === 'dibatalkan') {
     addText('PENJUALAN INI SUDAH DIBATALKAN', { bold: true, align: 'center' });

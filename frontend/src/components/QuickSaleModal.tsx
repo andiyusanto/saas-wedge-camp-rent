@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { X, Minus, Plus, Search, ShoppingBag } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
@@ -46,9 +46,19 @@ export function QuickSaleModal({
 
   const [cart, setCart] = useState<Record<string, number>>({});
   const [itemSearch, setItemSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState<'semua' | 'barang' | 'jasa'>('semua');
   const [paymentMethod, setPaymentMethod] = useState<'tunai' | 'transfer' | 'qris'>('tunai');
   const [customerQuery, setCustomerQuery] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerMatch | null>(null);
+  // Order Jasa (laundry & reparasi, brief Gelombang 3, migration 085) --
+  // dibangun DI ATAS Jual Cepat, muncul HANYA kalau keranjang punya
+  // minimal satu jasa. pay_now=false (Bayar saat ambil) -- cara bayar
+  // BELUM ditentukan, dipilih nanti saat Sudah Diambil.
+  const [isServiceOrder, setIsServiceOrder] = useState(false);
+  const [dueDate, setDueDate] = useState('');
+  const [dueTime, setDueTime] = useState('');
+  const [itemNote, setItemNote] = useState('');
+  const [payNow, setPayNow] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -64,12 +74,29 @@ export function QuickSaleModal({
   );
 
   const total = cartLines.reduce((sum, l) => sum + l.saleItem.price * l.quantity, 0);
+  const hasService = cartLines.some((l) => l.saleItem.is_service);
+
+  // Checkbox order jasa cuma masuk akal kalau keranjang punya jasa --
+  // kalau staf menghapus jasa terakhir dari keranjang, lepas centangnya
+  // supaya form tidak diam-diam mengirim service_order tanpa jasa.
+  useEffect(() => {
+    if (!hasService && isServiceOrder) setIsServiceOrder(false);
+  }, [hasService, isServiceOrder]);
+
+  // Bagian C (brief Gelombang 3) -- penyaring Semua/Barang/Jasa, tampil
+  // HANYA kalau katalog punya barang DAN jasa sekaligus (kalau hanya
+  // satu jenis, filter ini tidak berguna). Bekerja SETELAH kotak cari
+  // teks -- filter jenis dulu, baru cari teks, baris terpilih tetap
+  // tampil lewat filterKeepingSelected seperti sebelumnya.
+  const hasBothKinds = saleItems.some((s) => !s.is_service) && saleItems.some((s) => s.is_service);
+  const itemsForTypeFilter =
+    typeFilter === 'semua' ? saleItems : saleItems.filter((s) => (typeFilter === 'jasa' ? s.is_service : !s.is_service));
 
   // Kotak cari cuma tampil kalau >5 pilihan ATAU kata kuncinya sendiri
   // sedang terisi -- pola sama NewBookingModal.tsx (brief 30 Nov 2026).
   const showItemSearch = saleItems.length > 5 || itemSearch.trim().length > 0;
   const visibleSaleItems = filterKeepingSelected(
-    saleItems,
+    itemsForTypeFilter,
     itemSearch,
     (s) => [s.name],
     (s) => (cart[s.id] ?? 0) > 0,
@@ -81,10 +108,17 @@ export function QuickSaleModal({
     setCart((prev) => ({ ...prev, [item.id]: clamped }));
   }
 
+  const wantsServiceOrder = isServiceOrder && hasService;
+  const payLater = wantsServiceOrder && !payNow;
+
   async function handleSubmit() {
     setError(null);
     if (cartLines.length === 0) {
       setError('Pilih minimal satu barang/jasa.');
+      return;
+    }
+    if (wantsServiceOrder && !dueDate) {
+      setError('Janji selesai wajib diisi.');
       return;
     }
     setSaving(true);
@@ -97,9 +131,12 @@ export function QuickSaleModal({
           body: JSON.stringify({
             businessId,
             items: cartLines.map((l) => ({ sale_item_id: l.saleItem.id, quantity: l.quantity })),
-            payment_method: paymentMethod,
+            payment_method: payLater ? null : paymentMethod,
             customer_id: selectedCustomer?.id ?? null,
             customer_name: selectedCustomer ? null : customerQuery.trim() || null,
+            service_order: wantsServiceOrder
+              ? { due_date: dueDate, due_time: dueTime || null, item_note: itemNote.trim() || null, pay_now: payNow }
+              : null,
           }),
         },
       );
@@ -116,13 +153,16 @@ export function QuickSaleModal({
           unitPrice: l.saleItem.price,
           subtotal: l.saleItem.price * l.quantity,
         })),
-        paymentMethod,
+        paymentMethod: payLater ? null : paymentMethod,
         totalPrice: total,
         status: 'selesai',
         businessName,
         businessAddress,
         businessLogoUrl,
         createdAt: body.sale.created_at,
+        serviceOrder: wantsServiceOrder
+          ? { dueDate, dueTime: dueTime || null, itemNote: itemNote.trim() || null, workStatus: 'dikerjakan', isPaid: payNow }
+          : null,
       };
       onSaved(receipt);
     } catch (err) {
@@ -155,6 +195,27 @@ export function QuickSaleModal({
             </p>
           ) : (
             <>
+              {hasBothKinds && (
+                <div className="flex gap-1.5">
+                  {([
+                    ['semua', 'Semua'],
+                    ['barang', 'Barang'],
+                    ['jasa', 'Jasa'],
+                  ] as const).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setTypeFilter(value)}
+                      className={`flex-1 px-3 py-1.5 rounded-lg border text-xs font-bold transition ${
+                        typeFilter === value ? 'bg-[#2B4739] text-white border-[#2B4739]' : 'bg-white text-[#26302B] border-[#DBD5C1]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               {showItemSearch && (
                 <div className="relative">
                   <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#6E6853]" />
@@ -279,25 +340,93 @@ export function QuickSaleModal({
                 )}
               </div>
 
-              <div>
-                <label className="block font-bold text-[#26302B] mb-1">Cara Bayar</label>
-                <div className="flex gap-2">
-                  {PAYMENT_METHODS.map((m) => (
-                    <button
-                      type="button"
-                      key={m.value}
-                      onClick={() => setPaymentMethod(m.value)}
-                      className={`flex-1 px-3 py-2 rounded-lg border text-xs font-bold transition ${
-                        paymentMethod === m.value
-                          ? 'bg-[#2B4739] text-white border-[#2B4739]'
-                          : 'bg-white text-[#26302B] border-[#DBD5C1]'
-                      }`}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
+              {hasService && (
+                <div className="p-3 rounded-xl border border-[#DBD5C1] bg-white space-y-3">
+                  <label className="flex items-center gap-2 font-bold text-[#26302B]">
+                    <input type="checkbox" checked={isServiceOrder} onChange={(e) => setIsServiceOrder(e.target.checked)} className="w-4 h-4" />
+                    Barang pelanggan dititipkan (order jasa)
+                  </label>
+                  {isServiceOrder && (
+                    <>
+                      <div className="flex gap-2">
+                        <div className="flex-1">
+                          <label className="block text-[11px] text-[#6E6853] mb-1">Janji selesai</label>
+                          <input
+                            type="date"
+                            value={dueDate}
+                            onChange={(e) => setDueDate(e.target.value)}
+                            className="w-full px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
+                          />
+                        </div>
+                        <div className="w-28">
+                          <label className="block text-[11px] text-[#6E6853] mb-1">Jam (opsional)</label>
+                          <input
+                            type="time"
+                            value={dueTime}
+                            onChange={(e) => setDueTime(e.target.value)}
+                            className="w-full px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-[#6E6853] mb-1">Catatan barang/keluhan (opsional)</label>
+                        <input
+                          type="text"
+                          value={itemNote}
+                          onChange={(e) => setItemNote(e.target.value)}
+                          placeholder="mis. Tenda Eiger biru, zipper pintu macet"
+                          className="w-full px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-[#6E6853] mb-1">Bayar</label>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setPayNow(true)}
+                            className={`flex-1 px-3 py-2 rounded-lg border text-xs font-bold transition ${
+                              payNow ? 'bg-[#2B4739] text-white border-[#2B4739]' : 'bg-white text-[#26302B] border-[#DBD5C1]'
+                            }`}
+                          >
+                            Lunas sekarang
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPayNow(false)}
+                            className={`flex-1 px-3 py-2 rounded-lg border text-xs font-bold transition ${
+                              !payNow ? 'bg-[#2B4739] text-white border-[#2B4739]' : 'bg-white text-[#26302B] border-[#DBD5C1]'
+                            }`}
+                          >
+                            Bayar saat ambil
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
-              </div>
+              )}
+
+              {!payLater && (
+                <div>
+                  <label className="block font-bold text-[#26302B] mb-1">Cara Bayar</label>
+                  <div className="flex gap-2">
+                    {PAYMENT_METHODS.map((m) => (
+                      <button
+                        type="button"
+                        key={m.value}
+                        onClick={() => setPaymentMethod(m.value)}
+                        className={`flex-1 px-3 py-2 rounded-lg border text-xs font-bold transition ${
+                          paymentMethod === m.value
+                            ? 'bg-[#2B4739] text-white border-[#2B4739]'
+                            : 'bg-white text-[#26302B] border-[#DBD5C1]'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="p-3 rounded-xl bg-[#2B4739]/5 border border-[#2B4739]/20 flex items-center justify-between">
                 <span className="font-bold text-[#26302B]">Total</span>

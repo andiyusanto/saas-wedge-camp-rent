@@ -314,6 +314,11 @@ export function BarangJualScreen({
   // nama saja. Daftar di bawah menggabungkan saleItems AKTIF +
   // inactiveSaleItems, jadi barang nonaktif otomatis ikut tersaring.
   const [catalogSearch, setCatalogSearch] = useState('');
+  // Bagian C (brief Gelombang 3) -- penyaring Semua/Barang/Jasa, tampil
+  // tanpa ambang jumlah (langsung begitu katalog berisi barang+jasa
+  // sekaligus, termasuk baris nonaktif -- layar ini sudah menggabungkan
+  // aktif+nonaktif dalam satu daftar yang sama).
+  const [typeFilter, setTypeFilter] = useState<'semua' | 'barang' | 'jasa'>('semua');
 
   if (loading) return <p className="text-center text-[#6E6853] py-6">Memuat...</p>;
 
@@ -326,7 +331,10 @@ export function BarangJualScreen({
   }
 
   const allSaleItems = [...saleItems, ...inactiveSaleItems];
-  const filteredCatalogSaleItems = allSaleItems.filter((item) => matchesSearchQuery([item.name], catalogSearch));
+  const hasBothKinds = allSaleItems.some((s) => !s.is_service) && allSaleItems.some((s) => s.is_service);
+  const itemsForTypeFilter =
+    typeFilter === 'semua' ? allSaleItems : allSaleItems.filter((s) => (typeFilter === 'jasa' ? s.is_service : !s.is_service));
+  const filteredCatalogSaleItems = itemsForTypeFilter.filter((item) => matchesSearchQuery([item.name], catalogSearch));
 
   return (
     <div className="space-y-4">
@@ -353,6 +361,27 @@ export function BarangJualScreen({
         <p className="text-center text-[#6E6853] py-6 italic bg-white/50 rounded-lg border border-dashed border-[#DBD5C1]">
           Belum ada barang jual. Tambah barang (mis. "Baterai AA") untuk mulai mencatat penjualannya di transaksi.
         </p>
+      )}
+
+      {hasBothKinds && (
+        <div className="flex gap-1.5">
+          {([
+            ['semua', 'Semua'],
+            ['barang', 'Barang'],
+            ['jasa', 'Jasa'],
+          ] as const).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setTypeFilter(value)}
+              className={`flex-1 px-3 py-1.5 rounded-lg border text-xs font-bold transition ${
+                typeFilter === value ? 'bg-[#2B4739] text-white border-[#2B4739]' : 'bg-white text-[#26302B] border-[#DBD5C1]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       )}
 
       {allSaleItems.length > 0 && (
