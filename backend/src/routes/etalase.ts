@@ -17,6 +17,7 @@ import { computeItemRentalPrice, combinedComponentRates, applyBundleDiscount, de
 import type { ItemDayRates, BundleComponent } from '../lib/pricing.js';
 import { resolveBankAccountsForDisplay } from '../lib/paymentSnapshot.js';
 import { buildSocialLinks, type SocialLink } from '../lib/socialLinks.js';
+import { socialIconSvg } from '../lib/socialIcons.js';
 
 const router = Router();
 
@@ -1022,12 +1023,17 @@ export function renderPage(
     social_youtube: page.social_youtube ?? null,
     social_other_url: page.social_other_url ?? null,
   });
+  // Ikon asli tiap platform (3 Des 2026, permintaan Andi) -- SEBELUMNYA
+  // lingkaran berhuruf (charAt label). SVG inline (lib/socialIcons.ts,
+  // path Simple Icons CC0), SATU warna (primary #2B4739) di lingkaran
+  // latar terang #FBFAF4 -- bukan warna brand per platform, supaya
+  // tetap sesuai palet produk (CLAUDE.md bagian 5). Tap target 40px.
   function socialIconsHtml(links: SocialLink[]): string {
     if (links.length === 0) return '';
     return `<div style="display:flex;gap:10px;flex-wrap:wrap;">${links
       .map(
         (l) =>
-          `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(l.label)}" style="display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:999px;background:#2B4739;color:#fff;font-weight:700;font-size:0.8rem;text-decoration:none;flex-shrink:0;">${escapeHtml(l.label.charAt(0))}</a>`,
+          `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener" aria-label="${escapeHtml(l.label)}" title="${escapeHtml(l.label)}" style="display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:999px;background:#FBFAF4;border:1px solid #DBD5C1;color:#2B4739;text-decoration:none;flex-shrink:0;">${socialIconSvg(l.platform)}</a>`,
       )
       .join('')}</div>`;
   }
