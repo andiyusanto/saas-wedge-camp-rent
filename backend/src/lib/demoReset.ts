@@ -712,6 +712,32 @@ export async function resetDemoData(): Promise<DemoResetResult> {
     });
   }
 
+  // --- Order Jasa contoh "Sedang dikerjakan" (brief Gelombang 3, migration
+  // 085/086) -- SETELAH migration 086 live, reset_demo_bookings() di atas
+  // sudah menghapus `sales` business demo (termasuk order jasa lama), jadi
+  // seed ini aman dijalankan tiap reset tanpa menumpuk. Dipanggil lewat RPC
+  // create_quick_sale yang sama dengan jalur produk sungguhan (bukan INSERT
+  // langsung) -- supaya nomor penjualan/snapshot harga/service_orders
+  // konsisten dengan aturan RPC-nya sendiri.
+  const saleItemsAfterSeed = await rest<{ id: string; name: string }[]>(
+    `sale_items?select=id,name&business_id=eq.${businessId}`,
+    ownerToken,
+  );
+  const cuciTendaId = saleItemsAfterSeed.find((s) => s.name === 'Jasa Cuci Tenda')?.id;
+  if (cuciTendaId) {
+    await rest('rpc/create_quick_sale', ownerToken, {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({
+        p_business_id: businessId,
+        p_items: [{ sale_item_id: cuciTendaId, quantity: 1 }],
+        p_payment_method: null,
+        p_created_by_name: 'Demo',
+        p_service_order: { due_date: todayPlus(2), pay_now: false, item_note: 'Tenda Eiger biru, bau apek' },
+      }),
+    });
+  }
+
   // --- Jenis Pelanggan contoh (Member/Mitra, brief 23 Nov 2026,
   // migration 073) -- upsert by-nama (pola PERSIS Barang Jual di atas).
   // 2 pelanggan seed DILABELI ULANG tiap reset (by-nama, booking

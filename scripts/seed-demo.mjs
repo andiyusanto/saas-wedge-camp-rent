@@ -639,6 +639,26 @@ async function main() {
     console.log(`  - ${extraSaleItemIds.length} barang jual tambahan di luar seed dihapus`);
   }
 
+  // --- Order Jasa contoh "Sedang dikerjakan" (brief Gelombang 3, migration
+  // 085/086) -- pola PERSIS demoReset.ts, lewat RPC create_quick_sale yang
+  // sama dengan jalur produk sungguhan.
+  const saleItemsAfterSeed = await rest(`sale_items?select=id,name&business_id=eq.${businessId}`, ownerToken);
+  const cuciTendaId = saleItemsAfterSeed.find((s) => s.name === 'Jasa Cuci Tenda')?.id;
+  if (cuciTendaId) {
+    await rest('rpc/create_quick_sale', ownerToken, {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({
+        p_business_id: businessId,
+        p_items: [{ sale_item_id: cuciTendaId, quantity: 1 }],
+        p_payment_method: null,
+        p_created_by_name: 'Demo',
+        p_service_order: { due_date: todayPlus(2), pay_now: false, item_note: 'Tenda Eiger biru, bau apek' },
+      }),
+    });
+    console.log('  + Order Jasa contoh: Jasa Cuci Tenda (Sedang dikerjakan)');
+  }
+
   // --- Jenis Pelanggan contoh (Member/Mitra, brief 23 Nov 2026) -- sama
   // persis demoReset.ts.
   const existingCustomerTypes = await rest(`customer_types?select=id,name&business_id=eq.${businessId}`, ownerToken);
