@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Building2, X } from 'lucide-react';
+import { Building2, Loader2, X } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { API_BASE_URL } from '../lib/api';
 import { getWhatsAppShareUrl } from '../utils/formatters';
@@ -199,9 +199,15 @@ function AuthForm({
   async function handleResetDemo() {
     setResettingDemo(true);
     setError(null);
-    setMessage(null);
+    // Reset sungguhan butuh ±1 menit (menulis ulang puluhan transaksi contoh
+    // lewat endpoint/RPC produk yang sama, bukan truncate tabel) -- pesan ini
+    // SENGAJA tampil sebelum request selesai supaya pemakai tidak mengira
+    // tombol macet dan menekan berulang kali.
+    setMessage('Menyiapkan data contoh, ±1 menit…');
 
     try {
+      // Tanpa AbortController/timeout sisi klien -- fetch polos menunggu
+      // sampai server selesai, tidak ada yang memutus di tengah jalan.
       const res = await fetch(`${API_BASE_URL}/api/demo/reset`, { method: 'POST' });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error ?? `Gagal reset (HTTP ${res.status})`);
@@ -209,9 +215,10 @@ function AuthForm({
       setEmail(body.ownerEmail);
       setPassword(body.password);
       setMode('masuk');
-      setMessage('Data demo direset. Tekan Masuk untuk lihat.');
+      setMessage('Data demo sudah siap. Tekan Masuk untuk lihat.');
     } catch (err) {
-      setError((err as Error).message);
+      setMessage(null);
+      setError(`Reset data demo gagal: ${(err as Error).message}. Coba lagi sebentar lagi.`);
     } finally {
       setResettingDemo(false);
     }
@@ -396,9 +403,10 @@ function AuthForm({
           type="button"
           onClick={handleResetDemo}
           disabled={resettingDemo}
-          className="mt-2 block text-xs text-[#A65C2A] underline hover:text-[#8A4A20] transition disabled:opacity-60"
+          className="mt-2 flex items-center gap-1.5 text-xs text-[#A65C2A] underline hover:text-[#8A4A20] transition disabled:opacity-60 disabled:no-underline"
         >
-          {resettingDemo ? 'Mereset data demo...' : 'Mulai demo akun, Reset data demo'}
+          {resettingDemo && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+          {resettingDemo ? 'Menyiapkan data contoh, ±1 menit…' : 'Mulai demo akun, Reset data demo'}
         </button>
       </div>
     </main>
