@@ -753,7 +753,9 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           Diatur di Kelola Usaha (<SectionLink id="g-kelola-usaha">bagian 7</SectionLink>, owner-only) — mis.
           "Member" 10% atau "Mitra" 15%, maksimal 5 jenis. Satu pelanggan maksimal satu jenis. Diskon HANYA memotong
           total sewa alat/paket — TIDAK untuk denda keterlambatan, denda kerusakan/kehilangan, atau Barang Jual
-          (kecuali toggle "Diskon juga untuk barang jual" diaktifkan saat membuat jenisnya).
+          (kecuali toggle "Diskon juga untuk barang jual" diaktifkan saat membuat jenisnya). Bisa juga diisi
+          "Maksimal potongan Rp" — diskon tidak akan pernah memotong lebih dari nominal itu, berapa pun persennya,
+          berguna untuk transaksi besar yang persennya jadi kebesaran kalau dibiarkan tanpa batas.
         </p>
         <Note>
           Label <Ui>Waspada</Ui> tidak ada hubungannya dengan jenis diskon — keduanya independen, boleh dipasang
@@ -763,6 +765,23 @@ export function GuideScreen({ businessName }: { businessName: string }) {
         <Note>
           Menaikkan label ke Member/Mitra secara otomatis (mis. setelah belanja Rp200rb atau 4x sewa setahun) BELUM
           ada — angkanya sudah ditampilkan di layar ini, pemberian label tetap manual oleh owner/karyawan.
+        </Note>
+        <p className="font-bold text-xs mt-2">Voucher Pelanggan Setia</p>
+        <p>
+          Diatur di Kelola Usaha (<SectionLink id="g-kelola-usaha">bagian 7</SectionLink>, owner-only, kartu{' '}
+          <Ui>Voucher Pelanggan Setia</Ui>, default MATI) — pelanggan yang tercatat (bukan "Pembeli umum") otomatis
+          mendapat satu voucher setiap kelipatan sewa tertentu (mis. tiap 5x sewa). Bentuknya bisa nominal tetap,
+          persen, atau persen dengan batas maksimal — bisa diatur minimal nilai transaksi agar voucher berlaku.
+          Progres menuju voucher berikutnya dan daftar voucher yang sudah didapat tampil di halaman detail pelanggan
+          ini. Voucher tersedia muncul sebagai checkbox "Voucher tersedia, terapkan?" saat <SectionLink id="g-catat">
+          Catat Transaksi</SectionLink> — maksimal satu voucher per transaksi. Kalau usahamu tidak mengaktifkan
+          "gabung dengan diskon member", dan pelanggan punya keduanya, Sewalog otomatis memakai yang nilainya lebih
+          besar (bisa diubah manual lewat checkbox).
+        </p>
+        <Note>
+          Voucher hanya dihitung mulai saat fitur ini diaktifkan — transaksi sebelum itu tidak ikut dihitung mundur.
+          Membatalkan transaksi yang memakai voucher mengembalikan vouchernya supaya bisa dipakai lagi di transaksi
+          lain.
         </Note>
       </Section>
 
