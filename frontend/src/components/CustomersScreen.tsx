@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { Contact, Search, AlertTriangle, X, Receipt } from 'lucide-react';
+import { Contact, Search, AlertTriangle, X, Receipt, Ticket } from 'lucide-react';
 import { useCustomers } from '../hooks/useCustomers';
 import type { Customer } from '../hooks/useCustomers';
 import { useCustomerTypes } from '../hooks/useCustomerTypes';
 import type { CustomerType } from '../hooks/useCustomerTypes';
+import { useCustomerVouchers, fetchVoucherProgress } from '../hooks/useCustomerVouchers';
 import { supabase } from '../lib/supabaseClient';
 import type { MemberRole } from '../hooks/useBusiness';
 import { formatDateIndo, formatIDR } from '../utils/formatters';
@@ -83,12 +84,13 @@ async function fetchReceiptForBooking(bookingId: string): Promise<{
   discountTypeName: string | null;
   discountPercent: number | null;
   discountAmount: number;
+  voucherDiscountAmount: number;
 } | null> {
   if (!supabase) return null;
   const { data } = await supabase
     .from('bookings')
     .select(
-      'rental_day_mode, discount_type_name, discount_percent, discount_amount, booking_items(quantity, subtotal, price_at_booking, items(name)), booking_sale_items(name, quantity, price_at_booking, subtotal), penalties(type, amount), deposits(type, note, status), booking_payments(amount, method, kind, note, paid_at)',
+      'rental_day_mode, discount_type_name, discount_percent, discount_amount, voucher_discount_amount, booking_items(quantity, subtotal, price_at_booking, items(name)), booking_sale_items(name, quantity, price_at_booking, subtotal), penalties(type, amount), deposits(type, note, status), booking_payments(amount, method, kind, note, paid_at)',
     )
     .eq('id', bookingId)
     .maybeSingle();
@@ -110,6 +112,7 @@ async function fetchReceiptForBooking(bookingId: string): Promise<{
     discountTypeName: data.discount_type_name,
     discountPercent: data.discount_percent,
     discountAmount: data.discount_amount,
+    voucherDiscountAmount: data.voucher_discount_amount,
   };
 }
 
@@ -120,6 +123,7 @@ function CustomerDetailModal({
   businessName,
   businessAddress,
   businessLogoUrl,
+  voucherEveryN,
   onClose,
   onSaved,
 }: {
@@ -129,6 +133,7 @@ function CustomerDetailModal({
   businessName: string;
   businessAddress?: string | null;
   businessLogoUrl?: string | null;
+  voucherEveryN?: number | null;
   onClose: () => void;
   onSaved: (id: string, input: Partial<Customer>) => Promise<{ error: string | null }>;
 }) {
@@ -144,6 +149,19 @@ function CustomerDetailModal({
   const [invoiceData, setInvoiceData] = useState<ReceiptData | null>(null);
   const [salesHistory, setSalesHistory] = useState<SaleHistoryRow[] | null>(null);
   const [saleInvoiceData, setSaleInvoiceData] = useState<SaleReceiptData | null>(null);
+  // Voucher Pelanggan Setia (migration 090) -- progres dimuat terpisah
+  // (bukan lewat loadHistory, tidak tergantung tab Riwayat dibuka).
+  const { vouchers: customerVouchers, available: availableVouchers } = useCustomerVouchers(customer.id);
+  const [voucherProgress, setVoucherProgress] = useState<{ current: number; target: number } | null>(null);
+  useEffect(() => {
+    let active = true;
+    fetchVoucherProgress(customer.id, voucherEveryN ?? null).then((p) => {
+      if (active) setVoucherProgress(p);
+    });
+    return () => {
+      active = false;
+    };
+  }, [customer.id, voucherEveryN]);
 
   async function loadHistory() {
     if (history !== null) return;
@@ -224,6 +242,7 @@ function CustomerDetailModal({
       discountTypeName: extras.discountTypeName,
       discountPercent: extras.discountPercent,
       discountAmount: extras.discountAmount,
+      voucherDiscountAmount: extras.voucherDiscountAmount,
     });
   }
 
@@ -270,6 +289,36 @@ function CustomerDetailModal({
               Tutup
             </button>
           </div>
+
+          {/* Voucher Pelanggan Setia (migration 090) -- progres + voucher
+              tersedia. Tidak tampil kalau fitur mati (voucherEveryN null). */}
+          {voucherEveryN && (
+            <div className="pt-3 border-t border-[#E6E1D2] space-y-1.5">
+              <p className="text-xs font-semibold text-[#A65C2A] flex items-center gap-1.5">
+                <Ticket className="w-3.5 h-3.5" /> Voucher Setia
+              </p>
+              {voucherProgress && (
+                <p className="text-xs text-[#6E6853]">
+                  {voucherProgress.current}/{voucherProgress.target} sewa menuju voucher berikutnya
+                </p>
+              )}
+              {availableVouchers.length > 0 && (
+                <p className="text-xs font-semibold text-[#2B4739]">Voucher tersedia: {availableVouchers.length}</p>
+              )}
+              {customerVouchers.length > 0 && (
+                <ul className="text-[11px] text-[#6E6853] space-y-0.5">
+                  {customerVouchers.map((v) => (
+                    <li key={v.id}>
+                      {v.voucher_type === 'nominal'
+                        ? `Rp${v.voucher_value.toLocaleString('id-ID')}`
+                        : `${v.voucher_value}%${v.voucher_percent_cap ? ` (maks Rp${v.voucher_percent_cap.toLocaleString('id-ID')})` : ''}`}{' '}
+                      — {v.status === 'tersedia' ? 'tersedia' : v.status === 'terpakai' ? 'sudah dipakai' : 'dicabut'}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
 
           <div className="pt-3 border-t border-[#E6E1D2]">
             <button onClick={loadHistory} className="text-xs font-semibold text-[#2B4739] underline">
@@ -334,6 +383,7 @@ export function CustomersScreen({
   businessName,
   businessAddress,
   businessLogoUrl,
+  voucherEveryN,
 }: {
   session: Session;
   businessId: string;
@@ -341,6 +391,10 @@ export function CustomersScreen({
   businessName: string;
   businessAddress?: string | null;
   businessLogoUrl?: string | null;
+  // Voucher Pelanggan Setia (migration 090) -- null kalau fitur mati
+  // atau every_n belum diatur, dipakai CustomerDetailModal menampilkan
+  // progres "N/M sewa menuju voucher".
+  voucherEveryN?: number | null;
 }) {
   const { customers, aggregates, loading, loadingMore, hasMore, loadMore, searchQuery, setSearchQuery, typeFilter, setTypeFilter, updateCustomer } =
     useCustomers(businessId);
@@ -434,6 +488,7 @@ export function CustomersScreen({
           businessName={businessName}
           businessAddress={businessAddress}
           businessLogoUrl={businessLogoUrl}
+          voucherEveryN={voucherEveryN ?? null}
           onClose={() => setDetailTarget(null)}
           onSaved={updateCustomer}
         />

@@ -751,6 +751,11 @@ export type ReceiptData = {
   discountTypeName?: string | null;
   discountPercent?: number | null;
   discountAmount?: number;
+  // Voucher Pelanggan Setia (migration 090) -- snapshot bookings.
+  // voucher_discount_amount, TERPISAH dari baris diskon member di atas.
+  // Opsional, default 0/undefined supaya struk tanpa voucher tampil
+  // PERSIS seperti sebelum fitur ini ada (regresi).
+  voucherDiscountAmount?: number;
   // Rencana bayar (brief rencana-bayar-bebaskan-denda 24 Nov 2026) --
   // snapshot bookings.payment_plan. Opsional, default kosong/undefined
   // supaya struk tanpa field ini tetap identik seperti sebelum fitur
@@ -1202,6 +1207,10 @@ Total Harga Sewa: *${formatIDR(rentalSubtotal)}*
 ${
   data.discountAmount && data.discountAmount > 0
     ? `Diskon ${data.discountTypeName ?? ''} ${data.discountPercent ?? 0}%: -${formatIDR(data.discountAmount)}\n`
+    : ''
+}${
+  data.voucherDiscountAmount && data.voucherDiscountAmount > 0
+    ? `Voucher Setia: -${formatIDR(data.voucherDiscountAmount)}\n`
     : ''
 }${saleItemsText ? `Total Barang Jual: *${formatIDR(saleItemsTotal)}*\n` : ''}${
   finesText ? `${finesText}\n` : ''

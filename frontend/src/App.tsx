@@ -781,6 +781,7 @@ function App() {
             businessName={business.name}
             businessAddress={business.address}
             businessLogoUrl={business.logo_url}
+            voucherEveryN={business.voucher_enabled ? business.voucher_every_n_rentals : null}
           />
         )}
         {tab === 'tim' && role === 'owner' && (

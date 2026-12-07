@@ -163,6 +163,15 @@ export function buildNotaImageLines(data: ReceiptData): NotaImageModel {
       accent: 'warning',
     });
   }
+  if (data.voucherDiscountAmount && data.voucherDiscountAmount > 0) {
+    lines.push({
+      kind: 'summary-row',
+      label: 'Voucher Setia',
+      value: `-${formatIDR(data.voucherDiscountAmount)}`,
+      bold: false,
+      accent: 'warning',
+    });
+  }
   if (data.saleItems.length > 0) {
     lines.push({
       kind: 'summary-row',

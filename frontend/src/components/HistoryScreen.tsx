@@ -211,6 +211,7 @@ export function HistoryScreen({
       discountTypeName: b.discount_type_name,
       discountPercent: b.discount_percent,
       discountAmount: b.discount_amount,
+      voucherDiscountAmount: b.voucher_discount_amount,
       paymentPlan: b.payment_plan,
       mapsUrl: receiptMapsUrl ?? null,
       extraCharges: b.extra_charges,

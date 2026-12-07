@@ -1222,6 +1222,7 @@ export function NewBookingModal({
       discount_type_name: string | null;
       discount_percent: number | null;
       discount_amount: number;
+      voucher_discount_amount: number;
     };
     try {
       body = await apiFetch(session, '/api/bookings', {
@@ -1327,6 +1328,7 @@ export function NewBookingModal({
           discountTypeName: body.discount_type_name,
           discountPercent: body.discount_percent,
           discountAmount: body.discount_amount,
+          voucherDiscountAmount: body.voucher_discount_amount,
         });
         window.open(getWhatsAppShareUrl(customerPhone, receiptText), '_blank');
       } catch {

@@ -138,6 +138,9 @@ export type TrackingBooking = {
   discount_type_name: string | null;
   discount_percent: number | null;
   discount_amount: number;
+  // Voucher Pelanggan Setia (migration 090) -- snapshot per transaksi,
+  // 0 = tanpa voucher.
+  voucher_discount_amount: number;
   customer_id: string;
   // Rencana bayar (migration 077) -- snapshot, null = tidak diisi.
   payment_plan: 'transfer' | 'qris' | 'cash' | null;
@@ -216,6 +219,7 @@ export function buildReceiptData(
     discountTypeName: b.discount_type_name,
     discountPercent: b.discount_percent,
     discountAmount: b.discount_amount,
+    voucherDiscountAmount: b.voucher_discount_amount,
     paymentPlan: b.payment_plan,
     mapsUrl: mapsUrl ?? null,
     extraCharges: b.extra_charges.filter((c) => !c.deleted_at).map((c) => ({ name: c.name, amount: c.amount })),

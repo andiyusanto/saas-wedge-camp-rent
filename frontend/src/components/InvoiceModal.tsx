@@ -319,6 +319,12 @@ export function InvoiceModal({
             <span>-{formatIDR(data.discountAmount)}</span>
           </div>
         )}
+        {!!data.voucherDiscountAmount && data.voucherDiscountAmount > 0 && (
+          <div className="flex justify-between text-[#A65C2A]">
+            <span>Voucher Setia</span>
+            <span>-{formatIDR(data.voucherDiscountAmount)}</span>
+          </div>
+        )}
         {data.saleItems.length > 0 && (
           <div className="flex justify-between">
             <span>Total Barang Jual</span>
