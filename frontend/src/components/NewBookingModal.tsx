@@ -307,6 +307,15 @@ export function NewBookingModal({
   // didInitForOpenSessionRef dan handler pilih pelanggan di bawah).
   const [selectedVoucherId, setSelectedVoucherId] = useState<string | null>(null);
   const { available: availableVouchers } = useCustomerVouchers(selectedCustomer?.id ?? null);
+  // Default TERCENTANG (brief) -- begitu voucher tersedia untuk pelanggan
+  // yang baru dipilih dan belum ada pilihan staf, otomatis pilih yang
+  // pertama. Staf tetap bisa melepas centangnya sendiri sesudahnya (tidak
+  // dipaksa ulang selama availableVouchers[0].id masih sama).
+  useEffect(() => {
+    if (!selectedVoucherId && availableVouchers.length > 0) {
+      setSelectedVoucherId(availableVouchers[0].id);
+    }
+  }, [availableVouchers, selectedVoucherId]);
   // Rincian di atas "Total Tagihan Sewa" (brief 1 Des 2026) -- direset
   // tiap modal dibuka (lihat didInitForOpenSessionRef di bawah), BUKAN
   // dipertahankan lintas sesi buka-tutup (komponen ini tidak unmount,
