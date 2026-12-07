@@ -420,6 +420,17 @@ export async function resetDemoData(): Promise<DemoResetResult> {
       // membawa sisa tiers dari pengunjung sebelumnya.
       late_fee_custom_tiers: null,
       logo_url: DEMO_LOGO_URL,
+      // Voucher Pelanggan Setia (migration 090) -- dinyalakan di demo
+      // (brief disetujui Andi) supaya pengunjung bisa langsung lihat
+      // fiturnya tanpa perlu mengaktifkan sendiri dulu. Pola Namlea:
+      // persen dengan batas, bukan nominal polos.
+      voucher_enabled: true,
+      voucher_every_n_rentals: 5,
+      voucher_min_rental_value: 150000,
+      voucher_type: 'percent_capped',
+      voucher_value: 10,
+      voucher_percent_cap: 25000,
+      voucher_combine_with_member_discount: false,
     }),
   });
 
@@ -1132,6 +1143,49 @@ export async function resetDemoData(): Promise<DemoResetResult> {
     }
   } catch (err) {
     console.warn('[resetDemoData] label contoh Member/Mitra gagal (non-fatal, lanjut reset):', err);
+  }
+
+  // --- Voucher Pelanggan Setia (migration 090) -- contoh progres (brief
+  // disetujui Andi, voucher_enabled dinyalakan di PATCH businesses di atas:
+  // setiap 5 sewa, persen 10% dibatasi Rp25.000, minimal nilai sewa
+  // Rp150.000). Dibuat lewat POST /bookings (create_booking_atomic) yang
+  // SAMA seperti fixture lain -- bukan insert langsung ke
+  // customer_vouchers/customer_voucher_rental_counts -- supaya ledger dan
+  // voucher yang terbit benar-benar hasil RPC normal, bukan data palsu yang
+  // bisa drift dari logika aslinya. Tanggal MASA DEPAN (bukan masa lalu
+  // seperti fixture lain) -- status jadi 'dipesan', tidak menambah
+  // kebisingan di Transaksi Aktif/Terlambat, dan dijauhkan dari rentang
+  // tanggal fixture lain (hari ke-15 dst) supaya tidak rebutan stok
+  // MT-04 (stok 20, dipakai Ahmad Fauzi/Siti Rahma tapi di hari ke-(-3..0),
+  // non-overlap). qty 6 x 3 malam x Rp10.000 = Rp180.000/transaksi --
+  // di atas batas minimal supaya SETIAP transaksi ini terhitung ke ledger.
+  try {
+    async function seedVoucherCustomer(name: string, phone: string, dayOffsets: number[]) {
+      let customerId: string | undefined;
+      for (const offset of dayOffsets) {
+        const start = todayPlus(offset);
+        const end = todayPlus(offset + 3);
+        const booking = await createBooking({
+          ...(customerId ? { customer_id: customerId } : { customer: { name, phone } }),
+          start_date: start,
+          end_date: end,
+          deposit: { type: 'ktp' },
+          entries: [['MT-04', 6]],
+        });
+        if (!customerId) {
+          const [row] = await rest<{ customer_id: string }[]>(`bookings?select=customer_id&id=eq.${booking.id}`, ownerToken);
+          if (!row) throw new Error(`resetDemoData: booking voucher pertama (${name}) tidak ditemukan setelah dibuat`);
+          customerId = row.customer_id;
+        }
+      }
+    }
+
+    // 5/5 -- sudah mencapai kelipatan, voucher harus TERSEDIA begitu demo direset.
+    await seedVoucherCustomer('Budi Santoso', '081234000007', [15, 19, 23, 27, 31]);
+    // 3/5 -- di tengah progres, belum dapat voucher.
+    await seedVoucherCustomer('Citra Amelia', '081234000008', [35, 39, 43]);
+  } catch (err) {
+    console.warn('[resetDemoData] contoh progres Voucher Pelanggan Setia gagal (non-fatal, lanjut reset):', err);
   }
 
   return {

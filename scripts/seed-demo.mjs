@@ -258,6 +258,15 @@ async function main() {
       // late_fee_per_hour di atas (lihat demoReset.ts).
       late_fee_custom_tiers: null,
       logo_url: DEMO_LOGO_URL,
+      // Voucher Pelanggan Setia (migration 090) -- paritas demoReset.ts,
+      // lihat komentar lengkap di sana.
+      voucher_enabled: true,
+      voucher_every_n_rentals: 5,
+      voucher_min_rental_value: 150000,
+      voucher_type: 'percent_capped',
+      voucher_value: 10,
+      voucher_percent_cap: 25000,
+      voucher_combine_with_member_discount: false,
     }),
   });
 
@@ -945,6 +954,39 @@ async function main() {
     }
   }
   console.log('  + Label contoh: Bagus Setiawan (Member), Rina Wulandari (Mitra, Waspada)');
+
+  // --- Voucher Pelanggan Setia (migration 090) -- paritas demoReset.ts,
+  // lihat komentar lengkap di sana. Lewat POST /bookings (create_booking_atomic)
+  // yang sama, bukan insert langsung ke tabel voucher.
+  try {
+    async function seedVoucherCustomer(name, phone, dayOffsets) {
+      let customerId;
+      for (const offset of dayOffsets) {
+        const start = todayPlus(offset);
+        const end = todayPlus(offset + 3);
+        const booking = await createBooking({
+          ...(customerId ? { customer_id: customerId } : { customer: { name, phone } }),
+          start_date: start,
+          end_date: end,
+          deposit: { type: 'ktp' },
+          entries: [['MT-04', 6]],
+        });
+        if (!customerId) {
+          const [row] = await rest(`bookings?select=customer_id&id=eq.${booking.id}`, ownerToken);
+          if (!row) throw new Error(`seed-demo: booking voucher pertama (${name}) tidak ditemukan setelah dibuat`);
+          customerId = row.customer_id;
+        }
+      }
+    }
+
+    // 5/5 -- sudah mencapai kelipatan, voucher harus TERSEDIA begitu demo direset.
+    await seedVoucherCustomer('Budi Santoso', '081234000007', [15, 19, 23, 27, 31]);
+    // 3/5 -- di tengah progres, belum dapat voucher.
+    await seedVoucherCustomer('Citra Amelia', '081234000008', [35, 39, 43]);
+    console.log('  + Voucher Pelanggan Setia: Budi Santoso (5/5, voucher tersedia), Citra Amelia (3/5, progres)');
+  } catch (err) {
+    console.warn('[seed-demo] contoh progres Voucher Pelanggan Setia gagal (non-fatal, lanjut):', err);
+  }
 
   console.log('\n== Selesai ==');
   console.log('Business demo :', BUSINESS_NAME, `(${businessId})`);
