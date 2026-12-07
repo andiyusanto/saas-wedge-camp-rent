@@ -45,7 +45,7 @@ const FAQ_ITEMS: { question: string; answer: string }[] = [
   {
     question: 'Bagaimana cara mulai pakai Sewalog?',
     answer:
-      'Cara mulai pakai Sewalog adalah dengan menghubungi kami lewat WhatsApp. Ceritakan cara sewa alat di tempat kamu, nanti kami bantu setup akun dan masukkan data alat — tanpa kontrak, tanpa kartu kredit.',
+      'Ada dua cara: daftar sendiri lewat tombol Daftar Gratis, atau hubungi kami lewat WhatsApp kalau mau dibantu setup akun dan masukkan data alat — tanpa kontrak, tanpa kartu kredit.',
   },
   {
     question: 'Apakah harus download aplikasi?',
@@ -91,6 +91,25 @@ const FAQ_ITEMS: { question: string; answer: string }[] = [
     question: 'Bisa catat DP dan pelunasan bertahap?',
     answer:
       'Bisa. Saat transaksi dibuat kamu bisa catat DP dan cara bayarnya, lalu lunasi sisanya saat alat diambil atau dikembalikan. Sisa tagihan otomatis sudah termasuk denda kalau ada, dan nota bisa dicetak ulang kapan saja dari Riwayat.',
+  },
+  {
+    question: 'Bisa jual barang atau jasa juga?',
+    answer:
+      'Bisa. Barang habis pakai (baterai, gas, jas hujan) atau jasa seperti cuci dan jahit alat milik pelanggan bisa dicatat lewat menu Jual Barang, bahkan tanpa ada alat yang disewa. Barang jual juga tampil di Etalase dan bisa dipesan bersama alat sewa.',
+  },
+  {
+    question: 'Bisa kasih diskon ke pelanggan langganan?',
+    answer:
+      'Bisa. Kamu bisa atur jenis pelanggan (misalnya member dapat potongan 10%) dengan batas maksimal diskon, voucher otomatis setiap sewa ke berapa kali, atau potongan manual per transaksi yang alasannya tercatat.',
+  },
+  {
+    question: 'Bisa catat ongkir antar-jemput?',
+    answer: 'Bisa, lewat Biaya Lain. Biaya ini tercatat terpisah dari harga sewa dan ikut tampil di nota.',
+  },
+  {
+    question: 'Bisa ingatkan pelanggan yang telat?',
+    answer:
+      'Bisa. Ada satu tombol yang membuka WhatsApp dengan pesan pengingat yang sudah disiapkan — dikirim langsung dari nomor WhatsApp kamu sendiri.',
   },
   {
     question: 'Apakah Sewalog tetap cepat kalau transaksinya sudah ribuan?',
