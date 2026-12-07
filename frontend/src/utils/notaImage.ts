@@ -172,6 +172,15 @@ export function buildNotaImageLines(data: ReceiptData): NotaImageModel {
       accent: 'warning',
     });
   }
+  if (data.manualDiscountAmount && data.manualDiscountAmount > 0) {
+    lines.push({
+      kind: 'summary-row',
+      label: 'Potongan',
+      value: `-${formatIDR(data.manualDiscountAmount)}`,
+      bold: false,
+      accent: 'warning',
+    });
+  }
   if (data.saleItems.length > 0) {
     lines.push({
       kind: 'summary-row',

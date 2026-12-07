@@ -181,7 +181,7 @@ router.get('/trackings', async (req, res) => {
   const { data: bookings, error: bookingsError } = await supabase
     .from('bookings')
     .select(
-      'id, booking_number, start_date, end_date, status, total_price, dp_paid, created_at, picked_up_at, customer_photo_key, rental_day_mode, duration_label_style, min_rental_days, max_rental_days, return_deadline_time, return_deadline_next_day, late_fee_mode, late_fee_per_hour, late_fee_per_hour_cap_enabled, late_fee_custom_tiers, discount_type_name, discount_percent, discount_amount, voucher_discount_amount, payment_plan, late_fee_waived_amount, late_fee_waived_reason, late_fee_waived_by_name, late_fee_waived_at, customer_id, customers(name, phone, address), booking_items(item_id, quantity, price_at_booking, subtotal, day2_rate_at_booking, day3_rate_at_booking, day4_rate_at_booking, day5_rate_at_booking, extra_day_rate_at_booking, bundle_id, bundle_instance_id, bundle_name, bundle_quantity, items(name)), booking_sale_items(sale_item_id, name, price_at_booking, quantity, subtotal), deposits(id, type, amount, note, status), penalties(id, type, amount, description, item_id, items(name)), booking_payments(id, amount, method, kind, note, paid_at, created_by_name), booking_status_history(status, changed_by_name, created_at, reason), booking_reschedules(action, old_start_date, old_end_date, new_start_date, new_end_date, reason, past_deadline, changed_by_name, created_at), booking_item_changes(old_items, new_items, old_total_price, new_total_price, reason, changed_by_name, created_at), booking_extra_charges(id, name, amount, created_by_name, created_at, deleted_at)',
+      'id, booking_number, start_date, end_date, status, total_price, dp_paid, created_at, picked_up_at, customer_photo_key, rental_day_mode, duration_label_style, min_rental_days, max_rental_days, return_deadline_time, return_deadline_next_day, late_fee_mode, late_fee_per_hour, late_fee_per_hour_cap_enabled, late_fee_custom_tiers, discount_type_name, discount_percent, discount_amount, voucher_discount_amount, manual_discount_amount, manual_discount_reason, manual_discount_by_name, payment_plan, late_fee_waived_amount, late_fee_waived_reason, late_fee_waived_by_name, late_fee_waived_at, customer_id, customers(name, phone, address), booking_items(item_id, quantity, price_at_booking, subtotal, day2_rate_at_booking, day3_rate_at_booking, day4_rate_at_booking, day5_rate_at_booking, extra_day_rate_at_booking, bundle_id, bundle_instance_id, bundle_name, bundle_quantity, items(name)), booking_sale_items(sale_item_id, name, price_at_booking, quantity, subtotal), deposits(id, type, amount, note, status), penalties(id, type, amount, description, item_id, items(name)), booking_payments(id, amount, method, kind, note, paid_at, created_by_name), booking_status_history(status, changed_by_name, created_at, reason), booking_reschedules(action, old_start_date, old_end_date, new_start_date, new_end_date, reason, past_deadline, changed_by_name, created_at), booking_item_changes(old_items, new_items, old_total_price, new_total_price, reason, changed_by_name, created_at), booking_extra_charges(id, name, amount, created_by_name, created_at, deleted_at)',
     )
     .in('status', ['dipesan', 'aktif'])
     .order('end_date');
@@ -462,6 +462,11 @@ router.get('/trackings', async (req, res) => {
       // Voucher Pelanggan Setia (migration 090) -- snapshot per
       // transaksi, 0 = tanpa voucher (regresi aman).
       voucher_discount_amount: b.voucher_discount_amount,
+      // Potongan Harga Manual (Rp, migration 092) -- snapshot per
+      // transaksi, 0/null = tanpa potongan (regresi aman).
+      manual_discount_amount: b.manual_discount_amount,
+      manual_discount_reason: b.manual_discount_reason,
+      manual_discount_by_name: b.manual_discount_by_name,
       customer_id: b.customer_id,
       // Rencana bayar (migration 077) -- snapshot, null = tidak diisi
       // (regresi aman, tidak ada baris "Rencana bayar" di struk).

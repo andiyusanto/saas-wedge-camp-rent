@@ -47,6 +47,12 @@ export type MonthlyReportRow = {
   // rumus totalPemasukan -- total_price sudah net-voucher). Kolom cuma
   // muncul di LaporanScreen.tsx kalau ada transaksi berisi voucher.
   voucher: number;
+  // Potongan Harga Manual (Rp, brief 7 Des 2026, migration 092) -- murni
+  // INFORMASI, pola PERSIS diskon/voucher di atas (Σ bookings.
+  // manual_discount_amount, TIDAK ikut rumus totalPemasukan -- total_price
+  // sudah net-potongan). Kolom cuma muncul di LaporanScreen.tsx kalau ada
+  // transaksi berpotongan di periode itu.
+  potongan: number;
   // Bebaskan denda telat (brief rencana-bayar-bebaskan-denda 24 Nov
   // 2026, migration 077) -- MURNI INFORMASI (berapa kali + berapa
   // nilai saran denda yang dibebaskan), TIDAK ikut rumus totalPemasukan
@@ -169,6 +175,7 @@ export function buildMonthlyReport(
     let dendaKerusakan = 0;
     let diskon = 0;
     let voucher = 0;
+    let potongan = 0;
     let dendaDibebaskanJumlah = 0;
     let dendaDibebaskanNilai = 0;
     let biayaLain = 0;
@@ -193,6 +200,7 @@ export function buildMonthlyReport(
       dendaKerusakan += bookingPenaltyByType(b, 'kerusakan-kehilangan');
       diskon += b.discount_amount ?? 0;
       voucher += b.voucher_discount_amount ?? 0;
+      potongan += b.manual_discount_amount ?? 0;
       biayaLain += bookingExtraChargesTotal;
       if (b.late_fee_waived_amount != null && b.late_fee_waived_amount > 0) {
         dendaDibebaskanJumlah += 1;
@@ -242,6 +250,7 @@ export function buildMonthlyReport(
       uangDiterima: uangDiterimaByMonth.get(month) ?? 0,
       diskon,
       voucher,
+      potongan,
       dendaDibebaskanJumlah,
       dendaDibebaskanNilai,
       biayaLain,

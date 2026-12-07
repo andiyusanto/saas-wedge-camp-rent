@@ -325,6 +325,12 @@ export function InvoiceModal({
             <span>-{formatIDR(data.voucherDiscountAmount)}</span>
           </div>
         )}
+        {!!data.manualDiscountAmount && data.manualDiscountAmount > 0 && (
+          <div className="flex justify-between text-[#A65C2A]">
+            <span>Potongan</span>
+            <span>-{formatIDR(data.manualDiscountAmount)}</span>
+          </div>
+        )}
         {data.saleItems.length > 0 && (
           <div className="flex justify-between">
             <span>Total Barang Jual</span>

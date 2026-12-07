@@ -288,6 +288,22 @@ export function applyFlatDiscountsToBruto(
   return Math.max(0, bruto - (voucherDiscountAmount || 0) - (manualDiscountAmount || 0));
 }
 
+// Pratinjau Potongan Harga Manual untuk booking BARU (dipakai
+// NewBookingModal.tsx/formatters.ts sebelum Simpan) -- rumus SAMA PERSIS
+// blok potongan manual di create_booking_atomic SQL (migration 092):
+// potongan diterapkan TERAKHIR (setelah diskon member + voucher), diklem
+// ke sisa yang masih ada dari brutoBase (supaya ketiga potongan gabungan
+// tidak pernah melebihi brutoBase), bukan ke bruto mentah.
+export function computeManualDiscountAmount(
+  brutoBase: number,
+  memberDiscountAmount: number,
+  voucherDiscountAmount: number,
+  requestedAmount: number,
+): number {
+  const remaining = Math.max(0, brutoBase - memberDiscountAmount - voucherDiscountAmount);
+  return Math.min(Math.max(0, requestedAmount || 0), remaining);
+}
+
 export function computeBookingItemSubtotal(item: BookingItemRatesSnapshot, days: number): number {
   if (item.day2_rate_at_booking == null) {
     return item.quantity * item.price_at_booking * days;

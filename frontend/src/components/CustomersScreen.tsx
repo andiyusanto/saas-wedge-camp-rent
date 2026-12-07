@@ -85,12 +85,13 @@ async function fetchReceiptForBooking(bookingId: string): Promise<{
   discountPercent: number | null;
   discountAmount: number;
   voucherDiscountAmount: number;
+  manualDiscountAmount: number;
 } | null> {
   if (!supabase) return null;
   const { data } = await supabase
     .from('bookings')
     .select(
-      'rental_day_mode, discount_type_name, discount_percent, discount_amount, voucher_discount_amount, booking_items(quantity, subtotal, price_at_booking, items(name)), booking_sale_items(name, quantity, price_at_booking, subtotal), penalties(type, amount), deposits(type, note, status), booking_payments(amount, method, kind, note, paid_at)',
+      'rental_day_mode, discount_type_name, discount_percent, discount_amount, voucher_discount_amount, manual_discount_amount, booking_items(quantity, subtotal, price_at_booking, items(name)), booking_sale_items(name, quantity, price_at_booking, subtotal), penalties(type, amount), deposits(type, note, status), booking_payments(amount, method, kind, note, paid_at)',
     )
     .eq('id', bookingId)
     .maybeSingle();
@@ -113,6 +114,7 @@ async function fetchReceiptForBooking(bookingId: string): Promise<{
     discountPercent: data.discount_percent,
     discountAmount: data.discount_amount,
     voucherDiscountAmount: data.voucher_discount_amount,
+    manualDiscountAmount: data.manual_discount_amount,
   };
 }
 
@@ -243,6 +245,7 @@ function CustomerDetailModal({
       discountPercent: extras.discountPercent,
       discountAmount: extras.discountAmount,
       voucherDiscountAmount: extras.voucherDiscountAmount,
+      manualDiscountAmount: extras.manualDiscountAmount,
     });
   }
 

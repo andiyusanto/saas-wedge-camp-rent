@@ -63,6 +63,12 @@ export type HistoryBooking = {
   discount_amount: number;
   // Voucher Pelanggan Setia (migration 090) -- snapshot per transaksi, 0 = tanpa voucher.
   voucher_discount_amount: number;
+  // Potongan Harga Manual (Rp, migration 092) -- snapshot per transaksi,
+  // 0/null = tanpa potongan. Alasan+pencatat ditampilkan di baris
+  // Riwayat (bukan struk/Nota -- lihat ReceiptData.manualDiscountAmount).
+  manual_discount_amount: number;
+  manual_discount_reason: string | null;
+  manual_discount_by_name: string | null;
   // Rencana bayar (migration 077) -- snapshot, null = tidak diisi.
   payment_plan: 'transfer' | 'qris' | 'cash' | null;
   // Bebaskan denda telat (migration 077) -- null = tidak pernah dibebaskan.
@@ -91,7 +97,7 @@ export type HistoryBooking = {
 // persis InvoiceModal.tsx (baris lama sebelum migration 034, tidak
 // di-backfill).
 const SELECT_FIELDS =
-  'id, booking_number, status, start_date, end_date, total_price, dp_paid, rental_day_mode, discount_type_name, discount_percent, discount_amount, voucher_discount_amount, payment_plan, late_fee_waived_amount, late_fee_waived_reason, cancel_settled_at, cancel_settled_choice, cancel_forfeit_amount, cancel_forfeit_reason, cancel_forfeit_by_name, cancel_forfeit_at, customers(name, phone), booking_items(quantity, subtotal, price_at_booking, bundle_id, bundle_instance_id, bundle_name, items(id, name, category, variant, size, color, total_units)), booking_sale_items(sale_item_id, name, quantity, price_at_booking, subtotal), penalties(type, amount, item_id), booking_payments(amount, paid_at, kind), booking_extra_charges(name, amount, deleted_at)';
+  'id, booking_number, status, start_date, end_date, total_price, dp_paid, rental_day_mode, discount_type_name, discount_percent, discount_amount, voucher_discount_amount, manual_discount_amount, manual_discount_reason, manual_discount_by_name, payment_plan, late_fee_waived_amount, late_fee_waived_reason, cancel_settled_at, cancel_settled_choice, cancel_forfeit_amount, cancel_forfeit_reason, cancel_forfeit_by_name, cancel_forfeit_at, customers(name, phone), booking_items(quantity, subtotal, price_at_booking, bundle_id, bundle_instance_id, bundle_name, items(id, name, category, variant, size, color, total_units)), booking_sale_items(sale_item_id, name, quantity, price_at_booking, subtotal), penalties(type, amount, item_id), booking_payments(amount, paid_at, kind), booking_extra_charges(name, amount, deleted_at)';
 
 type RawBooking = {
   id: string;
@@ -106,6 +112,9 @@ type RawBooking = {
   discount_percent: number | null;
   discount_amount: number;
   voucher_discount_amount: number;
+  manual_discount_amount: number;
+  manual_discount_reason: string | null;
+  manual_discount_by_name: string | null;
   payment_plan: 'transfer' | 'qris' | 'cash' | null;
   late_fee_waived_amount: number | null;
   late_fee_waived_reason: string | null;
@@ -155,6 +164,9 @@ function mapBooking(row: RawBooking): HistoryBooking {
     discount_percent: row.discount_percent,
     discount_amount: row.discount_amount,
     voucher_discount_amount: row.voucher_discount_amount,
+    manual_discount_amount: row.manual_discount_amount,
+    manual_discount_reason: row.manual_discount_reason,
+    manual_discount_by_name: row.manual_discount_by_name,
     payment_plan: row.payment_plan,
     late_fee_waived_amount: row.late_fee_waived_amount,
     late_fee_waived_reason: row.late_fee_waived_reason,

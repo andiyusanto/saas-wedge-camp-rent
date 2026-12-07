@@ -164,3 +164,27 @@ test('voucher percent_capped + gabung: basis sisa setelah diskon member, cap dit
 test('voucher nominal melebihi basis diklem (clip), bukan negatif setelahnya', () => {
   assert.equal(backend.computeVoucherDiscountAmount(15_000, 0, false, 'nominal', 50_000, null), 15_000);
 });
+
+test('parity potongan manual: backend.computeManualDiscountAmount vs frontend.computeManualDiscountAmount', () => {
+  const cases: Array<[number, number, number, number]> = [
+    [100_000, 0, 0, 20_000],
+    [100_000, 20_000, 10_000, 50_000], // sisa 70rb, 50rb masih di bawahnya
+    [100_000, 50_000, 60_000, 10_000], // member+voucher sudah >= bruto, sisa 0
+    [12_555, 0, 0, 5_000],
+    [100_000, 0, 0, -5_000], // negatif diklem ke 0
+  ];
+  for (const [brutoBase, member, voucher, requested] of cases) {
+    const backendAmount = backend.computeManualDiscountAmount(brutoBase, member, voucher, requested);
+    const frontendAmount = frontend.computeManualDiscountAmount(brutoBase, member, voucher, requested);
+    assert.equal(backendAmount, frontendAmount, `beda untuk ${JSON.stringify([brutoBase, member, voucher, requested])}`);
+  }
+});
+
+test('potongan manual diklem ke sisa setelah member+voucher, tidak pernah melebihi brutoBase gabungan', () => {
+  // bruto 100rb, member 20rb + voucher 10rb -> sisa 70rb; minta 50rb, masih di bawah sisa -> 50rb apa adanya.
+  assert.equal(backend.computeManualDiscountAmount(100_000, 20_000, 10_000, 50_000), 50_000);
+  // sisa cuma 30rb (100rb - 20rb - 10rb) -- minta 50rb, diklem ke 30rb.
+  assert.equal(backend.computeManualDiscountAmount(100_000, 20_000, 10_000, 90_000), 70_000);
+  assert.equal(backend.computeManualDiscountAmount(100_000, 50_000, 60_000, 10_000), 0);
+  assert.equal(backend.computeManualDiscountAmount(100_000, 0, 0, -5_000), 0);
+});

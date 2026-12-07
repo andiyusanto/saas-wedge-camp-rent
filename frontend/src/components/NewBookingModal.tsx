@@ -38,6 +38,7 @@ import {
   deriveAutoEndDate,
   computeDiscountAmount,
   computeVoucherDiscountAmount,
+  computeManualDiscountAmount,
   buildTransactionSummaryLines,
   type TransactionSummaryLine,
 } from '../utils/formatters';
@@ -61,6 +62,10 @@ import { useCustomerVouchers } from '../hooks/useCustomerVouchers';
 // Biaya Lain (Bagian A Gelombang 3, migration 087) -- preset nama cepat,
 // pola sama ExtraChargeModal di TrackingScreen.tsx.
 const EXTRA_CHARGE_NAME_PRESETS = ['Ongkir antar', 'Ongkir jemput', 'Lainnya'];
+// Potongan Harga Manual (Rp, brief 7 Des 2026, migration 092) -- tombol
+// cepat cuma MENGISI teks alasan (teks bebas, tanpa enum tersendiri --
+// konfirmasi koordinator 7 Des 2026), pola sama preset biaya lain di atas.
+const MANUAL_DISCOUNT_REASON_PRESETS = ['Langganan', 'Negosiasi', 'Promo'];
 
 function explodeBundleToComponents(
   bundle: Bundle,
@@ -384,6 +389,12 @@ export function NewBookingModal({
   // harga sewa (seperti denda), maks 5 baris, masuk ATOMIK lewat
   // create_booking_atomic (bukan panggilan RPC terpisah).
   const [extraCharges, setExtraCharges] = useState<{ name: string; amount: string }[]>([]);
+  // Potongan Harga Manual (Rp, brief 7 Des 2026, migration 092) --
+  // TERPISAH dari diskon member (persen) dan voucher (otomatis), bebas
+  // nominal + alasan WAJIB kalau amount>0 (teks bebas, tombol cepat cuma
+  // mengisi field ini, tanpa enum tersendiri).
+  const [manualDiscountAmountInput, setManualDiscountAmountInput] = useState('0');
+  const [manualDiscountReason, setManualDiscountReason] = useState('');
   const [dpPaid, setDpPaid] = useState('0');
   // Bagian E (brief lanjutan, Tahap 2, 30 Nov 2026) -- true SELAMA DP
   // terakhir diisi lewat tombol "Samakan dengan total" DAN belum diketik
@@ -899,7 +910,19 @@ export function NewBookingModal({
     }
   }
 
-  const totalPrice = rentalBruto + saleItemsTotal - discountAmount - voucherDiscountAmount;
+  // Potongan Harga Manual (Rp, brief 7 Des 2026, migration 092) --
+  // diterapkan TERAKHIR (setelah diskon member + voucher), diklem lewat
+  // computeManualDiscountAmount() yang PERSIS sama dengan
+  // backend/src/lib/pricing.ts (parity-tested, pricingParity.test.ts)
+  // dan dengan blok potongan manual di create_booking_atomic SQL --
+  // supaya total di form TIDAK PERNAH beda dari yang RPC akan hitung.
+  const manualDiscountBruto = rentalBruto + (voucherSaleItemsApplies ? saleItemsTotal : 0);
+  const manualDiscountRequested = Number(manualDiscountAmountInput) || 0;
+  const manualDiscountAmount = computeManualDiscountAmount(manualDiscountBruto, discountAmount, voucherDiscountAmount, manualDiscountRequested);
+  const manualDiscountReasonTrimmed = manualDiscountReason.trim();
+  const manualDiscountReasonMissing = manualDiscountRequested > 0 && manualDiscountReasonTrimmed === '';
+
+  const totalPrice = rentalBruto + saleItemsTotal - discountAmount - voucherDiscountAmount - manualDiscountAmount;
   // Biaya Lain (Bagian A Gelombang 3, migration 087) -- hanya baris
   // dengan nama DAN nominal terisi yang dihitung (baris kosong di
   // akhir, belum diisi, diabaikan -- pola sama Denda "Atur sendiri").
@@ -944,6 +967,7 @@ export function NewBookingModal({
         ? { label: `${selectedCustomerType.name} ${selectedCustomerType.discount_percent}%`, amount: discountAmount }
         : null,
     voucher: voucherDiscountAmount > 0 ? { amount: voucherDiscountAmount } : null,
+    manualDiscount: manualDiscountAmount > 0 ? { amount: manualDiscountAmount, reason: manualDiscountReasonTrimmed || '-' } : null,
     extraCharges: validExtraCharges.map((c) => ({ name: c.name.trim(), amount: Number(c.amount) })),
   });
 
@@ -1221,6 +1245,10 @@ export function NewBookingModal({
       setError('DP tidak boleh melebihi Total Harga.');
       return;
     }
+    if (manualDiscountReasonMissing) {
+      setError('Alasan potongan harga wajib diisi kalau ada potongan.');
+      return;
+    }
 
     setSubmitting(true);
 
@@ -1232,6 +1260,7 @@ export function NewBookingModal({
       discount_percent: number | null;
       discount_amount: number;
       voucher_discount_amount: number;
+      manual_discount_amount: number;
     };
     try {
       body = await apiFetch(session, '/api/bookings', {
@@ -1266,6 +1295,12 @@ export function NewBookingModal({
           // divalidasi ULANG di dalam RPC, id di sini cuma penunjuk mana
           // yang dipilih staf.
           voucher_id: selectedVoucher ? selectedVoucherId : null,
+          // Potongan Harga Manual (Rp, migration 092) -- nominal
+          // SUNGGUHAN diklem ULANG di dalam RPC (tidak dipercaya mentah
+          // dari sini), alasan wajib kalau >0 (sudah divalidasi di form
+          // lewat tombol Simpan yang dinonaktifkan, lihat JSX).
+          manual_discount_amount: manualDiscountRequested,
+          manual_discount_reason: manualDiscountRequested > 0 ? manualDiscountReasonTrimmed : null,
         }),
       });
     } catch (err) {
@@ -1338,6 +1373,7 @@ export function NewBookingModal({
           discountPercent: body.discount_percent,
           discountAmount: body.discount_amount,
           voucherDiscountAmount: body.voucher_discount_amount,
+          manualDiscountAmount: body.manual_discount_amount,
         });
         window.open(getWhatsAppShareUrl(customerPhone, receiptText), '_blank');
       } catch {
@@ -2393,6 +2429,49 @@ export function NewBookingModal({
               </div>
             </div>
 
+            {/* Potongan Harga Manual (Rp, brief 7 Des 2026, migration 092)
+                -- TERPISAH dari diskon member (persen) dan voucher
+                (otomatis), diterapkan TERAKHIR (lihat manualDiscountAmount
+                di atas, diklem via computeManualDiscountAmount() yang
+                parity-tested dengan RPC). Alasan WAJIB kalau nominal > 0. */}
+            <div className="space-y-2 bg-[#F1EEE2] p-3 rounded-xl border border-[#DBD5C1]">
+              <p className="font-semibold text-[#26302B] text-xs">Potongan Harga Manual (opsional)</p>
+              <div className="flex gap-2 items-center">
+                <MoneyInput
+                  value={manualDiscountAmountInput}
+                  onChange={setManualDiscountAmountInput}
+                  className="w-32 px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
+                />
+                <input
+                  type="text"
+                  value={manualDiscountReason}
+                  onChange={(e) => setManualDiscountReason(e.target.value)}
+                  placeholder="Alasan (wajib kalau diisi)"
+                  className="flex-1 px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
+                />
+              </div>
+              {manualDiscountRequested > 0 && (
+                <div className="flex gap-2 flex-wrap items-center">
+                  {MANUAL_DISCOUNT_REASON_PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setManualDiscountReason(preset)}
+                      className="text-[11px] font-semibold text-[#2B4739] bg-white border border-[#DBD5C1] rounded-full px-2 py-1"
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {manualDiscountRequested > 0 && manualDiscountAmount < manualDiscountRequested && (
+                <p className="text-[11px] text-[#A65C2A]">
+                  Dipotong ke {formatIDR(manualDiscountAmount)} (tidak boleh melebihi sisa setelah diskon member/voucher).
+                </p>
+              )}
+              {manualDiscountReasonMissing && <p className="text-[11px] text-[#A8412E] font-semibold">Alasan wajib diisi kalau ada potongan.</p>}
+            </div>
+
             {/* Rincian di atas "Total Tagihan Sewa" (brief 1 Des 2026) --
                 kosong (tidak ada apa pun terpilih) = tidak dirender sama
                 sekali. ≤3 baris: semua baris langsung tampil di mobile
@@ -2476,7 +2555,7 @@ export function NewBookingModal({
             </button>
             <button
               type="submit"
-              disabled={submitting || !writable}
+              disabled={submitting || !writable || manualDiscountReasonMissing}
               className="px-5 py-2.5 rounded-xl bg-[#2B4739] hover:bg-[#1E3429] text-white font-bold text-xs shadow-md transition flex items-center space-x-2 active:scale-95 disabled:opacity-60"
             >
               <CheckCircle2 className="w-4 h-4 text-[#A65C2A]" />

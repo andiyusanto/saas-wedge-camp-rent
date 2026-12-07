@@ -756,6 +756,15 @@ export type ReceiptData = {
   // Opsional, default 0/undefined supaya struk tanpa voucher tampil
   // PERSIS seperti sebelum fitur ini ada (regresi).
   voucherDiscountAmount?: number;
+  // Potongan Harga Manual (Rp, brief 7 Des 2026, migration 092) --
+  // snapshot bookings.manual_discount_amount, TERPISAH dari diskon
+  // member/voucher di atas. Opsional, default 0/undefined supaya struk
+  // tanpa potongan manual tampil PERSIS seperti sebelum fitur ini ada
+  // (regresi). Baris struk SELALU cuma "Potongan: -Rp X" TANPA alasan
+  // (keputusan koordinator poin 2 -- alasan+nama pencatat hanya tampil
+  // di Riwayat, tidak pernah di struk pelanggan) -- manualDiscountReason
+  // SENGAJA TIDAK ADA field-nya di sini.
+  manualDiscountAmount?: number;
   // Rencana bayar (brief rencana-bayar-bebaskan-denda 24 Nov 2026) --
   // snapshot bookings.payment_plan. Opsional, default kosong/undefined
   // supaya struk tanpa field ini tetap identik seperti sebelum fitur
@@ -943,10 +952,13 @@ export function computeDiscountAmount(brutoRental: number, brutoSaleItems: numbe
 
 // Voucher Pelanggan Setia (brief 3 Des 2026, migration 090) -- salinan
 // PERSIS backend/src/lib/pricing.ts computeVoucherDiscountAmount(), lihat
-// komentar di sana untuk rumus lengkap. Dipakai untuk pratinjau sebelum
-// submit DAN Perpanjang/Ubah Jadwal/Ubah Alat yang menghitung ulang total
-// dari snapshot booking (voucher TIDAK dikembalikan/direvaluasi, cuma
-// nominalnya direkalkulasi terhadap bruto baru).
+// komentar di sana untuk rumus lengkap. HANYA dipakai NewBookingModal.tsx
+// untuk pratinjau booking BARU sebelum submit -- Perpanjang/Ubah
+// Jadwal/Ubah Alat (backend routes/trackings.ts) TIDAK pernah menghitung
+// ulang voucher dari rumus ini, cuma mengurangkan snapshot flat apa
+// adanya lewat applyFlatDiscountsToBruto() (koreksi 7 Des 2026, brief
+// potongan manual -- komentar versi sebelumnya keliru mengaku dipakai di
+// ketiga endpoint itu).
 export type VoucherType = 'nominal' | 'percent' | 'percent_capped';
 
 export function computeVoucherDiscountAmount(
@@ -972,6 +984,22 @@ export function computeVoucherDiscountAmount(
       break;
   }
   return Math.max(0, Math.min(amount, base));
+}
+
+// Potongan Harga Manual (Rp, brief 7 Des 2026, migration 092) -- salinan
+// PERSIS backend/src/lib/pricing.ts computeManualDiscountAmount(). Dipakai
+// NewBookingModal.tsx untuk pratinjau sebelum submit -- diterapkan
+// TERAKHIR (setelah diskon member + voucher), diklem ke sisa brutoBase
+// supaya ketiga potongan gabungan tidak pernah melebihi brutoBase.
+// Paritas dengan salinan backend diverifikasi pricingParity.test.ts.
+export function computeManualDiscountAmount(
+  brutoBase: number,
+  memberDiscountAmount: number,
+  voucherDiscountAmount: number,
+  requestedAmount: number,
+): number {
+  const remaining = Math.max(0, brutoBase - memberDiscountAmount - voucherDiscountAmount);
+  return Math.min(Math.max(0, requestedAmount || 0), remaining);
 }
 
 // Rincian di atas "Total Tagihan Sewa" (brief 1 Des 2026, Catat
@@ -1016,6 +1044,13 @@ export function buildTransactionSummaryLines(params: {
   // totalPrice + Σbiaya lain -- caller (NewBookingModal.tsx) yang
   // membandingkan ke kotak Total yang SUDAH termasuk biaya lain.
   extraCharges?: { name: string; amount: number }[];
+  // Potongan Harga Manual (Rp, brief 7 Des 2026, migration 092) -- baris
+  // TERPISAH dari diskon member/voucher, OPSIONAL/default null. Label
+  // ini TAMPIL DI FORM STAF SAJA (ringkasan sebelum Simpan) jadi BOLEH
+  // menyertakan alasan -- beda dari struk pelanggan (WA/Nota/thermal/
+  // gambar) yang SELALU cuma "Potongan" tanpa alasan (keputusan
+  // koordinator poin 2, lihat ReceiptData.manualDiscountAmount).
+  manualDiscount?: { amount: number; reason: string } | null;
 }): TransactionSummaryLine[] {
   const lines: TransactionSummaryLine[] = [];
   for (const it of params.items) {
@@ -1037,6 +1072,13 @@ export function buildTransactionSummaryLines(params: {
   }
   if (params.voucher && params.voucher.amount > 0) {
     lines.push({ kind: 'discount', label: 'Voucher setia', subtotal: -params.voucher.amount });
+  }
+  if (params.manualDiscount && params.manualDiscount.amount > 0) {
+    lines.push({
+      kind: 'discount',
+      label: `Potongan (${params.manualDiscount.reason})`,
+      subtotal: -params.manualDiscount.amount,
+    });
   }
   for (const c of params.extraCharges ?? []) {
     lines.push({ kind: 'extra_charge', label: `Biaya Lain (${c.name})`, subtotal: c.amount });
@@ -1211,6 +1253,10 @@ ${
 }${
   data.voucherDiscountAmount && data.voucherDiscountAmount > 0
     ? `Voucher Setia: -${formatIDR(data.voucherDiscountAmount)}\n`
+    : ''
+}${
+  data.manualDiscountAmount && data.manualDiscountAmount > 0
+    ? `Potongan: -${formatIDR(data.manualDiscountAmount)}\n`
     : ''
 }${saleItemsText ? `Total Barang Jual: *${formatIDR(saleItemsTotal)}*\n` : ''}${
   finesText ? `${finesText}\n` : ''

@@ -124,6 +124,10 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
   // Voucher Pelanggan Setia (migration 090) -- kolom HANYA tampil kalau
   // ada transaksi bervoucher di tahun ini (pola sama Diskon).
   const hasVoucherDataMonthly = monthlyRows.some((r) => r.voucher > 0);
+  // Potongan Harga Manual (brief 7 Des 2026, migration 092) -- kolom
+  // HANYA tampil kalau ada transaksi berpotongan di tahun ini (pola sama
+  // Diskon/Voucher).
+  const hasManualDiscountDataMonthly = monthlyRows.some((r) => r.potongan > 0);
   // Bebaskan denda telat (brief rencana-bayar-bebaskan-denda 24 Nov 2026)
   // -- kolom HANYA tampil kalau pernah ada pembebasan di tahun ini.
   const hasWaivedFeeDataMonthly = monthlyRows.some((r) => r.dendaDibebaskanJumlah > 0);
@@ -375,6 +379,7 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
                       {hasBarangJualDataMonthly && <th className="p-2.5 font-semibold text-right">Penjualan Barang</th>}
                       {hasDiscountDataMonthly && <th className="p-2.5 font-semibold text-right">Diskon</th>}
                       {hasVoucherDataMonthly && <th className="p-2.5 font-semibold text-right">Voucher</th>}
+                      {hasManualDiscountDataMonthly && <th className="p-2.5 font-semibold text-right">Potongan</th>}
                       <th className="p-2.5 font-semibold text-right">Denda Telat</th>
                       <th className="p-2.5 font-semibold text-right">Denda Rusak/Hilang</th>
                       {hasBiayaLainDataMonthly && <th className="p-2.5 font-semibold text-right">Biaya Lain</th>}
@@ -397,6 +402,7 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
                         {hasBarangJualDataMonthly && <td className="p-2.5 text-right">{formatIDR(row.pendapatanBarangJual)}</td>}
                         {hasDiscountDataMonthly && <td className="p-2.5 text-right text-[#A65C2A]">{formatIDR(row.diskon)}</td>}
                         {hasVoucherDataMonthly && <td className="p-2.5 text-right text-[#A65C2A]">{formatIDR(row.voucher)}</td>}
+                        {hasManualDiscountDataMonthly && <td className="p-2.5 text-right text-[#A65C2A]">{formatIDR(row.potongan)}</td>}
                         <td className="p-2.5 text-right">{formatIDR(row.dendaTelat)}</td>
                         <td className="p-2.5 text-right">{formatIDR(row.dendaKerusakan)}</td>
                         {hasBiayaLainDataMonthly && <td className="p-2.5 text-right">{formatIDR(row.biayaLain)}</td>}

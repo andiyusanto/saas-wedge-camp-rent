@@ -161,3 +161,43 @@ test('paket: label berawalan emoji, komponen tercantum di `components` (bukan ba
   assert.equal(lines[0].subtotal, 100_000);
   assert.equal(lines[0].components?.length, 2);
 });
+
+test('potongan manual: baris label menyertakan alasan (form staf), jumlah tetap net', () => {
+  const lines = buildTransactionSummaryLines({
+    items: [{ name: 'Headlamp LED', quantity: 1, subtotal: 100_000 }],
+    bundles: [],
+    saleItems: [],
+    discount: null,
+    manualDiscount: { amount: 20_000, reason: 'Langganan' },
+  });
+  assert.equal(lines.length, 2);
+  const discountLine = lines.find((l) => l.kind === 'discount')!;
+  assert.equal(discountLine.label, 'Potongan (Langganan)');
+  assert.equal(discountLine.subtotal, -20_000);
+  assert.equal(sumTransactionSummaryLines(lines), 80_000);
+});
+
+test('potongan manual amount=0 -- TIDAK menghasilkan baris sama sekali', () => {
+  const lines = buildTransactionSummaryLines({
+    items: [{ name: 'Headlamp LED', quantity: 1, subtotal: 10_000 }],
+    bundles: [],
+    saleItems: [],
+    discount: null,
+    manualDiscount: { amount: 0, reason: 'Langganan' },
+  });
+  assert.equal(lines.length, 1);
+  assert.ok(!lines.some((l) => l.kind === 'discount'));
+});
+
+test('diskon member + voucher + potongan manual bersamaan -- jumlah tetap net ketiganya', () => {
+  const lines = buildTransactionSummaryLines({
+    items: [{ name: 'Headlamp LED', quantity: 1, subtotal: 200_000 }],
+    bundles: [],
+    saleItems: [],
+    discount: { label: 'Member 10%', amount: 20_000 },
+    voucher: { amount: 15_000 },
+    manualDiscount: { amount: 10_000, reason: 'Negosiasi' },
+  });
+  assert.equal(lines.length, 4);
+  assert.equal(sumTransactionSummaryLines(lines), 155_000);
+});

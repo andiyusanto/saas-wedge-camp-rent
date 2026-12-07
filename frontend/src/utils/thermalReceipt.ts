@@ -199,6 +199,9 @@ export function buildThermalReceiptDoc(data: ReceiptData, paperWidth: PaperWidth
   if (data.voucherDiscountAmount && data.voucherDiscountAmount > 0) {
     addPriceRow('Voucher Setia', `-${formatIDR(data.voucherDiscountAmount)}`);
   }
+  if (data.manualDiscountAmount && data.manualDiscountAmount > 0) {
+    addPriceRow('Potongan', `-${formatIDR(data.manualDiscountAmount)}`);
+  }
   if (data.saleItems.length > 0) {
     addPriceRow('Total Barang Jual', formatIDR(data.saleItems.reduce((sum, s) => sum + s.subtotal, 0)));
   }

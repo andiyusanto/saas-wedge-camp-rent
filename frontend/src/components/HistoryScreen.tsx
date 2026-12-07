@@ -212,6 +212,7 @@ export function HistoryScreen({
       discountPercent: b.discount_percent,
       discountAmount: b.discount_amount,
       voucherDiscountAmount: b.voucher_discount_amount,
+      manualDiscountAmount: b.manual_discount_amount,
       paymentPlan: b.payment_plan,
       mapsUrl: receiptMapsUrl ?? null,
       extraCharges: b.extra_charges,
@@ -557,6 +558,13 @@ export function HistoryScreen({
                         <p className="text-[10px] text-[#A65C2A] italic mt-0.5">
                           Denda telat dibebaskan ({formatIDR(b.late_fee_waived_amount)})
                           {b.late_fee_waived_reason ? ` — ${b.late_fee_waived_reason}` : ''}
+                        </p>
+                      )}
+                      {b.manual_discount_amount > 0 && (
+                        <p className="text-[10px] text-[#A65C2A] italic mt-0.5">
+                          Potongan ({formatIDR(b.manual_discount_amount)})
+                          {b.manual_discount_reason ? ` — ${b.manual_discount_reason}` : ''}
+                          {b.manual_discount_by_name ? ` — oleh ${b.manual_discount_by_name}` : ''}
                         </p>
                       )}
                     </td>

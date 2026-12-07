@@ -141,6 +141,14 @@ export type TrackingBooking = {
   // Voucher Pelanggan Setia (migration 090) -- snapshot per transaksi,
   // 0 = tanpa voucher.
   voucher_discount_amount: number;
+  // Potongan Harga Manual (Rp, migration 092) -- snapshot per transaksi,
+  // 0/null = tanpa potongan. Alasan+pencatat ditampilkan di Riwayat
+  // (TrackingScreen.tsx/HistoryScreen.tsx), TIDAK PERNAH di struk/Nota
+  // pelanggan (lihat ReceiptData.manualDiscountAmount, sengaja tanpa
+  // field reason).
+  manual_discount_amount: number;
+  manual_discount_reason: string | null;
+  manual_discount_by_name: string | null;
   customer_id: string;
   // Rencana bayar (migration 077) -- snapshot, null = tidak diisi.
   payment_plan: 'transfer' | 'qris' | 'cash' | null;
@@ -220,6 +228,7 @@ export function buildReceiptData(
     discountPercent: b.discount_percent,
     discountAmount: b.discount_amount,
     voucherDiscountAmount: b.voucher_discount_amount,
+    manualDiscountAmount: b.manual_discount_amount,
     paymentPlan: b.payment_plan,
     mapsUrl: mapsUrl ?? null,
     extraCharges: b.extra_charges.filter((c) => !c.deleted_at).map((c) => ({ name: c.name, amount: c.amount })),
