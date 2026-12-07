@@ -356,6 +356,7 @@ export async function downloadHistoryExcel(
     { header: 'Barang Jual', key: 'sale_items', width: 24 },
     { header: 'Diskon (Rp)', key: 'discount_amount', width: 14 },
     { header: 'Voucher (Rp)', key: 'voucher_discount_amount', width: 14 },
+    { header: 'Potongan (Rp)', key: 'manual_discount_amount', width: 14 },
     { header: 'Total Harga (Rp)', key: 'total_price', width: 16 },
     { header: 'Total Tagihan (Rp)', key: 'total_tagihan', width: 16 },
     { header: 'Sudah Dibayar (Rp)', key: 'dp_paid', width: 16 },
@@ -379,6 +380,7 @@ export async function downloadHistoryExcel(
       sale_items: b.saleItems.map((s) => `${s.name} (${s.quantity}x)`).join('; '),
       discount_amount: b.discount_amount,
       voucher_discount_amount: b.voucher_discount_amount,
+      manual_discount_amount: b.manual_discount_amount,
       total_price: b.total_price,
       // "Total Tagihan" = Total Harga + semua denda -- sumber sama dengan
       // computeRemainingBalance()/Nota, kolom baru DI SAMPING kolom lama
@@ -414,7 +416,7 @@ export async function downloadHistoryExcel(
     // difilter), cuma numFmt-nya yang berubah dari dd/mm/yyyy.
     row.getCell('start_date').numFmt = 'dd-mm-yyyy';
     row.getCell('end_date').numFmt = 'dd-mm-yyyy';
-    for (const key of ['discount_amount', 'voucher_discount_amount', 'total_price', 'total_tagihan', 'dp_paid', 'remaining', 'denda_telat', 'denda_kerusakan', 'biaya_lain', 'dp_hangus']) {
+    for (const key of ['discount_amount', 'voucher_discount_amount', 'manual_discount_amount', 'total_price', 'total_tagihan', 'dp_paid', 'remaining', 'denda_telat', 'denda_kerusakan', 'biaya_lain', 'dp_hangus']) {
       row.getCell(key).numFmt = '#,##0';
     }
   }
