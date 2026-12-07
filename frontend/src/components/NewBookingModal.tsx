@@ -562,6 +562,13 @@ export function NewBookingModal({
       setApplyDiscount(true);
       setSelectedVoucherId(null);
       setDpMatchedTotal(false);
+      // Potongan Harga Manual (migration 092) -- TIDAK pernah ikut
+      // prefill Pesanan Online (bukan bagian booking_requests), dan modal
+      // ini TIDAK unmount antar buka-tutup -- WAJIB direset eksplisit di
+      // sini, bukan cuma andalkan default useState (temuan koordinator
+      // 7 Des 2026, pola sama dpMatchedTotal/summaryExpanded).
+      setManualDiscountAmountInput('0');
+      setManualDiscountReason('');
       findCustomerByPhone(business.id, localPhone).then((match) => {
         if (match) {
           setSelectedCustomerId(match.id);
@@ -600,6 +607,12 @@ export function NewBookingModal({
         setDpMethod('');
         setDraftResumeWarning(null);
         setDraftHadPhoto(false);
+        // Potongan Harga Manual (migration 092) -- bukan harga, tapi TETAP
+        // tidak disimpan di draf (pola sama extraCharges, keputusan
+        // koordinator 7 Des 2026: cukup direset, tidak perlu field draf
+        // baru) -- WAJIB direset eksplisit di sini (modal tidak unmount).
+        setManualDiscountAmountInput('0');
+        setManualDiscountReason('');
       }
 
       // Draf Transaksi / Keranjang (brief 23 Nov 2026) -- draf DICEK ULANG
@@ -684,6 +697,10 @@ export function NewBookingModal({
         setDpMethod(d.dpMethod);
         setAutoOpenWA(d.autoOpenWA);
         setDraftHadPhoto(d.hadPhoto);
+        // Potongan Harga Manual -- TIDAK disimpan di draf (pola extraCharges),
+        // selalu direset saat draf dilanjutkan.
+        setManualDiscountAmountInput('0');
+        setManualDiscountReason('');
 
         if (d.selectedCustomerId) {
           findCustomerById(d.selectedCustomerId).then((match) => {
