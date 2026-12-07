@@ -14,6 +14,11 @@ export type CustomerType = {
   name: string;
   discount_percent: number;
   discount_applies_to_sale_items: boolean;
+  // Batas maksimal diskon member (brief voucher-setia-batas-diskon 3 Des
+  // 2026, migration 090) -- nullable, kosong = tanpa batas (rental lama
+  // tidak berubah). Diklem server-side DI DALAM create_booking_atomic,
+  // field ini cuma untuk pratinjau/tampilan.
+  discount_max_amount: number | null;
   deactivated_at: string | null;
   created_at: string;
 };
@@ -22,9 +27,10 @@ export type CustomerTypeInput = {
   name: string;
   discount_percent: number;
   discount_applies_to_sale_items: boolean;
+  discount_max_amount: number | null;
 };
 
-const SELECT_FIELDS = 'id, name, discount_percent, discount_applies_to_sale_items, deactivated_at, created_at';
+const SELECT_FIELDS = 'id, name, discount_percent, discount_applies_to_sale_items, discount_max_amount, deactivated_at, created_at';
 
 // Maks ~5 jenis per usaha (brief) -- ditegakkan di UI saja, bukan
 // constraint DB (beda dari bank_accounts migration 069 yang punya

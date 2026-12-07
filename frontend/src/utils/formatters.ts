@@ -936,6 +936,39 @@ export function computeDiscountAmount(brutoRental: number, brutoSaleItems: numbe
   return Math.round((bruto * percent) / 100);
 }
 
+// Voucher Pelanggan Setia (brief 3 Des 2026, migration 090) -- salinan
+// PERSIS backend/src/lib/pricing.ts computeVoucherDiscountAmount(), lihat
+// komentar di sana untuk rumus lengkap. Dipakai untuk pratinjau sebelum
+// submit DAN Perpanjang/Ubah Jadwal/Ubah Alat yang menghitung ulang total
+// dari snapshot booking (voucher TIDAK dikembalikan/direvaluasi, cuma
+// nominalnya direkalkulasi terhadap bruto baru).
+export type VoucherType = 'nominal' | 'percent' | 'percent_capped';
+
+export function computeVoucherDiscountAmount(
+  bruto: number,
+  memberDiscountAmount: number,
+  combineWithMemberDiscount: boolean,
+  voucherType: VoucherType,
+  voucherValue: number,
+  voucherPercentCap: number | null
+): number {
+  const base = combineWithMemberDiscount ? bruto - memberDiscountAmount : bruto;
+  let amount: number;
+  switch (voucherType) {
+    case 'nominal':
+      amount = voucherValue;
+      break;
+    case 'percent':
+      amount = Math.round((base * voucherValue) / 100);
+      break;
+    case 'percent_capped':
+      amount = Math.round((base * voucherValue) / 100);
+      if (voucherPercentCap != null) amount = Math.min(amount, voucherPercentCap);
+      break;
+  }
+  return Math.max(0, Math.min(amount, base));
+}
+
 // Rincian di atas "Total Tagihan Sewa" (brief 1 Des 2026, Catat
 // Transaksi) -- MURNI penyusun tampilan dari angka yang SUDAH dihitung
 // form (selectedEntries/explodedBundles/selectedSaleEntries/
@@ -966,6 +999,11 @@ export function buildTransactionSummaryLines(params: {
   bundles: { name: string; quantity: number; subtotal: number; components: { name: string; quantity: number; subtotal: number }[] }[];
   saleItems: { name: string; quantity: number; subtotal: number }[];
   discount: { label: string; amount: number } | null;
+  // Voucher Pelanggan Setia (brief 3 Des 2026, migration 090) -- baris
+  // TERPISAH dari diskon member (keduanya bisa nonzero bersamaan kalau
+  // rental ini menggabungkan), OPSIONAL/default null -- tidak mengubah
+  // invariant sum untuk pemanggil lama yang belum tahu soal voucher.
+  voucher?: { amount: number } | null;
   // Biaya Lain (Bagian A Gelombang 3, migration 087) -- OPSIONAL, default
   // [] supaya pemanggil lama (tanpa biaya lain) tetap identik perilakunya
   // (invariant sumTransactionSummaryLines===totalPrice SEWA+BARANG-DISKON
@@ -991,6 +1029,9 @@ export function buildTransactionSummaryLines(params: {
   }
   if (params.discount && params.discount.amount > 0) {
     lines.push({ kind: 'discount', label: `Diskon ${params.discount.label}`, subtotal: -params.discount.amount });
+  }
+  if (params.voucher && params.voucher.amount > 0) {
+    lines.push({ kind: 'discount', label: 'Voucher setia', subtotal: -params.voucher.amount });
   }
   for (const c of params.extraCharges ?? []) {
     lines.push({ kind: 'extra_charge', label: `Biaya Lain (${c.name})`, subtotal: c.amount });

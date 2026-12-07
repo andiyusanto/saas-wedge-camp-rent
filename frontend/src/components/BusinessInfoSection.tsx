@@ -241,6 +241,15 @@ export function BusinessInfoSection({
       // mungkin belum valid) -- cuma divalidasi+dikirim dari buffer form
       // kalau owner SUNGGUHAN sedang di mode ini sekarang.
       late_fee_custom_tiers: customTiersPayload,
+      // Voucher Pelanggan Setia (migration 090) -- bukan form ini (lihat
+      // VoucherSettingsCard.tsx), dikirim apa adanya dari business.
+      voucher_enabled: business.voucher_enabled,
+      voucher_every_n_rentals: business.voucher_every_n_rentals,
+      voucher_min_rental_value: business.voucher_min_rental_value,
+      voucher_type: business.voucher_type,
+      voucher_value: business.voucher_value,
+      voucher_percent_cap: business.voucher_percent_cap,
+      voucher_combine_with_member_discount: business.voucher_combine_with_member_discount,
     });
 
     setSubmitting(false);

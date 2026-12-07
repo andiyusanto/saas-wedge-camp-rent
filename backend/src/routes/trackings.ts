@@ -864,6 +864,24 @@ router.post('/bookings/:id/cancel', async (req, res) => {
     console.error(`restore_sale_item_stock_for_booking gagal untuk booking ${id} setelah 2 percobaan:`, saleRestoreError);
   }
 
+  // Voucher Pelanggan Setia (brief 3 Des 2026, migration 090) -- pola
+  // PERSIS restore_sale_item_stock_for_booking di atas: idempoten, retry
+  // singkat, gagal tidak membatalkan respons sukses. Dua efek independen
+  // ditangani RPC-nya (cabut voucher yang DIPICU booking ini kalau belum
+  // dipakai, kembalikan voucher yang DIPAKAI booking ini ke tersedia).
+  let voucherRevertError: string | null = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const { error: revertError } = await supabase.rpc('reverse_voucher_effects_for_cancelled_booking', { p_booking_id: id });
+    if (!revertError) {
+      voucherRevertError = null;
+      break;
+    }
+    voucherRevertError = revertError.message;
+  }
+  if (voucherRevertError) {
+    console.error(`reverse_voucher_effects_for_cancelled_booking gagal untuk booking ${id} setelah 2 percobaan:`, voucherRevertError);
+  }
+
   const { data: actorData } = await supabase.auth.getUser();
   if (actorData.user) {
     await logBookingStatus(

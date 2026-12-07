@@ -260,6 +260,14 @@ export function RentalSchemeCard({
       duration_label_style: s.duration_label_style ?? 'hari',
       min_rental_days: s.min_rental_days,
       max_rental_days: s.max_rental_days,
+      // Kartu ini tidak pernah mengatur voucher (lihat VoucherSettingsCard.tsx) -- apa adanya.
+      voucher_enabled: business.voucher_enabled,
+      voucher_every_n_rentals: business.voucher_every_n_rentals,
+      voucher_min_rental_value: business.voucher_min_rental_value,
+      voucher_type: business.voucher_type,
+      voucher_value: business.voucher_value,
+      voucher_percent_cap: business.voucher_percent_cap,
+      voucher_combine_with_member_discount: business.voucher_combine_with_member_discount,
     });
     setSaving(false);
     if (err) {

@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { Tag, Plus, Pencil, Trash2, RotateCcw } from 'lucide-react';
 import { useCustomerTypes, MAX_CUSTOMER_TYPES } from '../hooks/useCustomerTypes';
 import type { CustomerType, CustomerTypeInput } from '../hooks/useCustomerTypes';
+import { MoneyInput } from './MoneyInput';
+import { numberToCanonicalDigits } from '../utils/money';
+import { formatIDR } from '../utils/formatters';
 
 // Jenis Pelanggan (Member/Mitra/dst) -- Kelola Usaha, OWNER-ONLY (seluruh
 // tab "Kelola Usaha" sudah digerbang role==='owner' di App.tsx, tidak
@@ -13,6 +16,7 @@ export function CustomerTypesSection({ businessId }: { businessId: string }) {
   const [name, setName] = useState('');
   const [percent, setPercent] = useState('10');
   const [appliesToSaleItems, setAppliesToSaleItems] = useState(false);
+  const [maxAmount, setMaxAmount] = useState(''); // canonical digit string, pola MoneyInput -- '' = tanpa batas
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -21,6 +25,7 @@ export function CustomerTypesSection({ businessId }: { businessId: string }) {
     setName('');
     setPercent('10');
     setAppliesToSaleItems(false);
+    setMaxAmount('');
     setError(null);
   }
 
@@ -29,6 +34,7 @@ export function CustomerTypesSection({ businessId }: { businessId: string }) {
     setName(t.name);
     setPercent(String(t.discount_percent));
     setAppliesToSaleItems(t.discount_applies_to_sale_items);
+    setMaxAmount(t.discount_max_amount != null ? numberToCanonicalDigits(t.discount_max_amount) : '');
     setError(null);
   }
 
@@ -42,9 +48,19 @@ export function CustomerTypesSection({ businessId }: { businessId: string }) {
       setError('Persen diskon harus bilangan bulat 0-100.');
       return;
     }
+    const maxAmountNum = maxAmount.trim() === '' ? null : Number(maxAmount);
+    if (maxAmountNum != null && (!Number.isFinite(maxAmountNum) || maxAmountNum < 0)) {
+      setError('Maksimal potongan tidak valid.');
+      return;
+    }
     setSubmitting(true);
     setError(null);
-    const input: CustomerTypeInput = { name: name.trim(), discount_percent: percentNum, discount_applies_to_sale_items: appliesToSaleItems };
+    const input: CustomerTypeInput = {
+      name: name.trim(),
+      discount_percent: percentNum,
+      discount_applies_to_sale_items: appliesToSaleItems,
+      discount_max_amount: maxAmountNum,
+    };
     const { error: err } =
       editing === 'new' ? await addCustomerType(input) : await updateCustomerType((editing as CustomerType).id, input);
     setSubmitting(false);
@@ -77,6 +93,7 @@ export function CustomerTypesSection({ businessId }: { businessId: string }) {
                 {t.name} <span className="text-[#2B4739] font-bold">-{t.discount_percent}%</span>
               </p>
               {t.discount_applies_to_sale_items && <p className="text-[#6E6853]">Berlaku juga untuk barang jual</p>}
+              {t.discount_max_amount != null && <p className="text-[#6E6853]">Maks potongan {formatIDR(t.discount_max_amount)}</p>}
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <button onClick={() => openEdit(t)} className="p-2 rounded-lg bg-white border border-[#DBD5C1] text-[#2B4739] hover:bg-[#E8EFEA] transition">
@@ -145,6 +162,15 @@ export function CustomerTypesSection({ businessId }: { businessId: string }) {
             <input type="checkbox" checked={appliesToSaleItems} onChange={(e) => setAppliesToSaleItems(e.target.checked)} />
             Diskon juga untuk barang jual
           </label>
+          <div>
+            <label className="text-xs text-[#6E6853] block mb-1">Maksimal potongan Rp (opsional, kosong = tanpa batas)</label>
+            <MoneyInput
+              value={maxAmount}
+              onChange={setMaxAmount}
+              className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-sm"
+              placeholder="Tanpa batas"
+            />
+          </div>
           {error && <p className="text-xs font-semibold text-[#A8412E]">{error}</p>}
           <div className="flex items-center gap-2">
             <button

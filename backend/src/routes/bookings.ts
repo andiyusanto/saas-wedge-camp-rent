@@ -82,6 +82,13 @@ router.post('/bookings', async (req, res) => {
     // create_booking_atomic (bukan panggilan terpisah) -- DP dan
     // kegagalan setengah jalan otomatis konsisten.
     extra_charges,
+    // Voucher Pelanggan Setia (brief 3 Des 2026, migration 090) --
+    // opsional, id voucher 'tersedia' milik pelanggan ini yang staf
+    // pilih diterapkan (checkbox "Voucher tersedia (N), terapkan?" di
+    // NewBookingModal, default tercentang, staf boleh melepas). Lock+
+    // validasi kepemilikan/status DI DALAM create_booking_atomic --
+    // tidak dipercaya dari sini sama sekali.
+    voucher_id,
   } = req.body ?? {};
 
   const requestedItems = items as BookingItemInput[] | undefined;
@@ -418,6 +425,7 @@ router.post('/bookings', async (req, res) => {
     p_apply_customer_discount: apply_discount !== false,
     p_payment_plan: sanitizePaymentPlan(payment_plan),
     p_extra_charges: extraChargesList.length > 0 ? extraChargesList : null,
+    p_voucher_id: typeof voucher_id === 'string' && voucher_id ? voucher_id : null,
   });
 
   if (rpcError) {
@@ -444,6 +452,13 @@ router.post('/bookings', async (req, res) => {
     discount_type_name: bookingRow.discount_type_name ?? null,
     discount_percent: bookingRow.discount_percent ?? null,
     discount_amount: bookingRow.discount_amount ?? 0,
+    // Voucher Pelanggan Setia (migration 090) -- voucher_issued_milestone
+    // dikirim balik supaya frontend bisa menawarkan tombol WA "Selamat
+    // dapat voucher" (pre-filled, Sewalog tidak mengirim WA sendiri)
+    // tepat setelah Simpan, tanpa round-trip tambahan.
+    voucher_id: bookingRow.voucher_id ?? null,
+    voucher_discount_amount: bookingRow.voucher_discount_amount ?? 0,
+    voucher_issued_milestone: bookingRow.voucher_issued_milestone ?? null,
   });
 });
 

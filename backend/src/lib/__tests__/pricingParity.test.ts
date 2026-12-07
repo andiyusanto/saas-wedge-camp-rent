@@ -128,3 +128,39 @@ test('parity diskon: toggle barang jual -- frontend.computeDiscountAmount(bruto,
   const backendAmount = backendDiscountAmount(bruto + saleBruto, percent);
   assert.equal(frontendAmount, backendAmount);
 });
+
+// Voucher Pelanggan Setia (brief 3 Des 2026, migration 090) -- koreksi
+// koordinator poin 4: test paritas percent_capped+gabung (basis = bruto
+// - diskon member) dan nominal yang melebihi basis (clip ke basis).
+const voucherParityCases: {
+  label: string;
+  bruto: number;
+  memberDiscount: number;
+  combine: boolean;
+  type: backend.VoucherType;
+  value: number;
+  cap: number | null;
+}[] = [
+  { label: 'percent_capped + gabung, cap lebih kecil dari persen mentah', bruto: 100_000, memberDiscount: 20_000, combine: true, type: 'percent_capped', value: 50, cap: 10_000 },
+  { label: 'percent_capped + gabung, cap tidak kena', bruto: 100_000, memberDiscount: 20_000, combine: true, type: 'percent_capped', value: 10, cap: 50_000 },
+  { label: 'nominal melebihi basis (clip ke basis), tidak gabung', bruto: 15_000, memberDiscount: 0, combine: false, type: 'nominal', value: 50_000, cap: null },
+  { label: 'nominal melebihi sisa setelah member (clip), gabung', bruto: 100_000, memberDiscount: 90_000, combine: true, type: 'nominal', value: 50_000, cap: null },
+  { label: 'percent biasa, tidak gabung', bruto: 333_333, memberDiscount: 0, combine: false, type: 'percent', value: 15, cap: null },
+];
+
+for (const c of voucherParityCases) {
+  test(`parity voucher (${c.label}): backend vs frontend sepakat`, () => {
+    const backendAmount = backend.computeVoucherDiscountAmount(c.bruto, c.memberDiscount, c.combine, c.type, c.value, c.cap);
+    const frontendAmount = frontend.computeVoucherDiscountAmount(c.bruto, c.memberDiscount, c.combine, c.type, c.value, c.cap);
+    assert.equal(backendAmount, frontendAmount, JSON.stringify(c));
+  });
+}
+
+test('voucher percent_capped + gabung: basis sisa setelah diskon member, cap diterapkan', () => {
+  // bruto 100rb, diskon member 20rb -> sisa 80rb. voucher 50% dari sisa = 40rb, cap 10rb -> 10rb.
+  assert.equal(backend.computeVoucherDiscountAmount(100_000, 20_000, true, 'percent_capped', 50, 10_000), 10_000);
+});
+
+test('voucher nominal melebihi basis diklem (clip), bukan negatif setelahnya', () => {
+  assert.equal(backend.computeVoucherDiscountAmount(15_000, 0, false, 'nominal', 50_000, null), 15_000);
+});

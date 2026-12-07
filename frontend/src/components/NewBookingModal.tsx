@@ -37,9 +37,11 @@ import {
   endDateForDays,
   deriveAutoEndDate,
   computeDiscountAmount,
+  computeVoucherDiscountAmount,
   buildTransactionSummaryLines,
   type TransactionSummaryLine,
 } from '../utils/formatters';
+import { useCustomerVouchers } from '../hooks/useCustomerVouchers';
 
 // Paket Alat Tahap 1 (brief 15 Nov 2026, migration 064) — satu paket
 // "dipecah" jadi booking_items per komponen TEPAT di sini (sebelum POST
@@ -299,6 +301,12 @@ export function NewBookingModal({
   // diskon") -- default true, cuma relevan kalau selectedCustomer punya
   // customer_type_id.
   const [applyDiscount, setApplyDiscount] = useState(true);
+  // Voucher Pelanggan Setia (brief 3 Des 2026, migration 090) -- id
+  // voucher 'tersedia' pelanggan ini yang staf pilih diterapkan, null =
+  // tidak dipakai. Reset tiap modal dibuka/pelanggan berganti (lihat
+  // didInitForOpenSessionRef dan handler pilih pelanggan di bawah).
+  const [selectedVoucherId, setSelectedVoucherId] = useState<string | null>(null);
+  const { available: availableVouchers } = useCustomerVouchers(selectedCustomer?.id ?? null);
   // Rincian di atas "Total Tagihan Sewa" (brief 1 Des 2026) -- direset
   // tiap modal dibuka (lihat didInitForOpenSessionRef di bawah), BUKAN
   // dipertahankan lintas sesi buka-tutup (komponen ini tidak unmount,
@@ -532,6 +540,7 @@ export function NewBookingModal({
       setSelectedCustomerId(null);
       setSelectedCustomer(null);
       setApplyDiscount(true);
+      setSelectedVoucherId(null);
       setDpMatchedTotal(false);
       findCustomerByPhone(business.id, localPhone).then((match) => {
         if (match) {
@@ -559,6 +568,7 @@ export function NewBookingModal({
         setSelectedCustomerId(null);
         setSelectedCustomer(null);
         setApplyDiscount(true);
+        setSelectedVoucherId(null);
         setCustomerAddress('');
         setDepositType('ktp');
         setDepositNote('');
@@ -630,6 +640,7 @@ export function NewBookingModal({
         setSelectedCustomerId(d.selectedCustomerId);
         setSelectedCustomer(null); // dibaca ulang live di bawah, bukan dari draf
         setApplyDiscount(d.applyDiscount);
+        setSelectedVoucherId(null); // voucher TIDAK disimpan di draf, dibaca ulang live saat dibuka
         if (datesExpired) {
           setStartDate('');
           setEndDate('');
@@ -838,12 +849,48 @@ export function NewBookingModal({
   const selectedCustomerType = selectedCustomer?.customer_type_id
     ? customerTypes.find((t) => t.id === selectedCustomer.customer_type_id)
     : null;
-  const discountAmount =
+  let discountAmount =
     selectedCustomerType && applyDiscount
       ? computeDiscountAmount(rentalBruto, saleItemsTotal, selectedCustomerType.discount_percent, selectedCustomerType.discount_applies_to_sale_items)
       : 0;
+  if (selectedCustomerType && selectedCustomerType.discount_max_amount != null) {
+    discountAmount = Math.min(discountAmount, selectedCustomerType.discount_max_amount);
+  }
 
-  const totalPrice = rentalBruto + saleItemsTotal - discountAmount;
+  // Voucher Pelanggan Setia (brief 3 Des 2026, migration 090) -- basis
+  // bruto rumus SAMA dengan create_booking_atomic: alat+paket, DITAMBAH
+  // barang jual kalau jenis pelanggan ini punya saklar "Diskon juga untuk
+  // barang jual" aktif (saklar yang SAMA dipakai diskon member DAN
+  // voucher). Kalau rental TIDAK menggabungkan, voucher dan diskon member
+  // saling eksklusif -- dipilih yang potongannya lebih besar secara
+  // otomatis (staf bisa melepas lewat checkbox masing-masing).
+  const selectedVoucher = selectedVoucherId ? availableVouchers.find((v) => v.id === selectedVoucherId) : null;
+  const voucherSaleItemsApplies = selectedCustomerType?.discount_applies_to_sale_items ?? false;
+  const voucherBase = rentalBruto + (voucherSaleItemsApplies ? saleItemsTotal : 0);
+  const rawVoucherAmount = selectedVoucher
+    ? computeVoucherDiscountAmount(
+        voucherBase,
+        discountAmount,
+        business.voucher_combine_with_member_discount,
+        selectedVoucher.voucher_type,
+        selectedVoucher.voucher_value,
+        selectedVoucher.voucher_percent_cap
+      )
+    : 0;
+  // Tidak gabung: otomatis pakai potongan yang lebih besar antara diskon
+  // member vs voucher (staf bisa override lewat checkbox masing-masing --
+  // melepas salah satu membuat perbandingan ini otomatis memilih yang
+  // lain, tanpa kontrol "pilih manual" terpisah).
+  let voucherDiscountAmount = rawVoucherAmount;
+  if (!business.voucher_combine_with_member_discount && selectedVoucher && discountAmount > 0) {
+    if (discountAmount >= rawVoucherAmount) {
+      voucherDiscountAmount = 0;
+    } else {
+      discountAmount = 0;
+    }
+  }
+
+  const totalPrice = rentalBruto + saleItemsTotal - discountAmount - voucherDiscountAmount;
   // Biaya Lain (Bagian A Gelombang 3, migration 087) -- hanya baris
   // dengan nama DAN nominal terisi yang dihitung (baris kosong di
   // akhir, belum diisi, diabaikan -- pola sama Denda "Atur sendiri").
@@ -887,6 +934,7 @@ export function NewBookingModal({
       discountAmount > 0 && selectedCustomerType
         ? { label: `${selectedCustomerType.name} ${selectedCustomerType.discount_percent}%`, amount: discountAmount }
         : null,
+    voucher: voucherDiscountAmount > 0 ? { amount: voucherDiscountAmount } : null,
     extraCharges: validExtraCharges.map((c) => ({ name: c.name.trim(), amount: Number(c.amount) })),
   });
 
@@ -1069,6 +1117,7 @@ export function NewBookingModal({
     if (selectedCustomerId) {
       setSelectedCustomerId(null);
       setSelectedCustomer(null);
+      setSelectedVoucherId(null);
       setHistorySummary(null);
     }
   }
@@ -1088,6 +1137,7 @@ export function NewBookingModal({
     setSelectedCustomerId(match.id);
     setSelectedCustomer(match);
     setApplyDiscount(true);
+    setSelectedVoucherId(null);
     setPhoneMatchDismissed(false);
     setShowSuggestions(false);
     clearCustomerSuggestions();
@@ -1202,6 +1252,10 @@ export function NewBookingModal({
           // menentukan APAKAH dicoba sama sekali (staf melepas centang =
           // false).
           apply_discount: applyDiscount,
+          // Voucher Pelanggan Setia (migration 090) -- ownership/status
+          // divalidasi ULANG di dalam RPC, id di sini cuma penunjuk mana
+          // yang dipilih staf.
+          voucher_id: selectedVoucher ? selectedVoucherId : null,
         }),
       });
     } catch (err) {
@@ -1490,6 +1544,24 @@ export function NewBookingModal({
                     <input type="checkbox" checked={applyDiscount} onChange={(e) => setApplyDiscount(e.target.checked)} className="accent-[#2B4739]" />
                     {selectedCustomerType.name} -{selectedCustomerType.discount_percent}%
                     {!applyDiscount && <span className="text-[#6E6853] font-normal">(dilepas untuk transaksi ini)</span>}
+                  </label>
+                )}
+                {/* Voucher Pelanggan Setia (migration 090) -- cuma muncul
+                    kalau pelanggan terpilih punya voucher status 'tersedia'.
+                    Checkbox default tercentang (pilih voucher pertama yang
+                    tersedia), staf bisa melepasnya per transaksi. */}
+                {availableVouchers.length > 0 && (
+                  <label className="mt-1.5 flex items-center gap-2 text-[11px] font-semibold text-[#A65C2A]">
+                    <input
+                      type="checkbox"
+                      checked={selectedVoucherId !== null}
+                      onChange={(e) => setSelectedVoucherId(e.target.checked ? availableVouchers[0].id : null)}
+                      className="accent-[#A65C2A]"
+                    />
+                    Voucher tersedia ({availableVouchers.length}), terapkan?
+                    {selectedVoucherId && !business.voucher_combine_with_member_discount && voucherDiscountAmount === 0 && rawVoucherAmount > 0 && (
+                      <span className="text-[#6E6853] font-normal">(diskon member lebih besar, voucher tidak dipakai)</span>
+                    )}
                   </label>
                 )}
                 {selectedCustomer?.is_watchlisted && (

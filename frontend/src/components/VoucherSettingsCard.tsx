@@ -1,0 +1,192 @@
+import { useState } from 'react';
+import { Gift } from 'lucide-react';
+import type { Business, BusinessUpdateInput } from '../hooks/useBusiness';
+import { MoneyInput } from './MoneyInput';
+import { numberToCanonicalDigits } from '../utils/money';
+
+// Voucher Pelanggan Setia (brief voucher-setia-batas-diskon 3 Des 2026,
+// migration 090) -- kartu terpisah di Kelola Usaha, OWNER-ONLY (seluruh
+// tab Kelola Usaha sudah digerbang role==='owner' di App.tsx). Default
+// nonaktif -- rental lama tidak berubah sama sekali sampai owner
+// mengaktifkan ini secara eksplisit. Field selain yang diatur kartu ini
+// dikirim APA ADANYA dari `business` (pola RentalSchemeCard.tsx).
+export function VoucherSettingsCard({
+  business,
+  onSave,
+}: {
+  business: Business;
+  onSave: (input: BusinessUpdateInput) => Promise<{ error: string | null }>;
+}) {
+  const [enabled, setEnabled] = useState(business.voucher_enabled);
+  const [everyN, setEveryN] = useState(String(business.voucher_every_n_rentals ?? 5));
+  const [minValue, setMinValue] = useState(business.voucher_min_rental_value != null ? numberToCanonicalDigits(business.voucher_min_rental_value) : '');
+  const [type, setType] = useState<'nominal' | 'percent' | 'percent_capped'>(business.voucher_type ?? 'nominal');
+  const [value, setValue] = useState(business.voucher_value != null ? numberToCanonicalDigits(business.voucher_value) : '');
+  const [percentCap, setPercentCap] = useState(business.voucher_percent_cap != null ? numberToCanonicalDigits(business.voucher_percent_cap) : '');
+  const [combine, setCombine] = useState(business.voucher_combine_with_member_discount);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSave() {
+    setError(null);
+    const everyNNum = Number(everyN);
+    if (enabled) {
+      if (!Number.isInteger(everyNNum) || everyNNum < 1) {
+        setError('Setiap N sewa wajib bilangan bulat, minimal 1.');
+        return;
+      }
+      const valueNum = value.trim() === '' ? null : Number(value);
+      if (valueNum == null || !(valueNum > 0)) {
+        setError('Nilai voucher wajib diisi (lebih dari 0).');
+        return;
+      }
+      if (type === 'percent_capped' && (percentCap.trim() === '' || !(Number(percentCap) > 0))) {
+        setError('Batas maksimal Rp wajib diisi untuk bentuk "Persen dengan batas maksimal".');
+        return;
+      }
+    }
+    setSaving(true);
+    setSaved(false);
+    const { error: err } = await onSave({
+      name: business.name,
+      owner_name: business.owner_name,
+      phone: business.phone,
+      address: business.address,
+      regency_id: business.regency_id,
+      district_id: business.district_id,
+      late_tolerance_hours: business.late_tolerance_hours,
+      logo_url: business.logo_url,
+      rental_day_mode: business.rental_day_mode,
+      duration_label_style: business.duration_label_style,
+      timezone: business.timezone,
+      min_rental_days: business.min_rental_days,
+      max_rental_days: business.max_rental_days,
+      reschedule_deadline_days: business.reschedule_deadline_days,
+      return_deadline_time: business.return_deadline_time,
+      return_deadline_next_day: business.return_deadline_next_day,
+      late_fee_mode: business.late_fee_mode,
+      late_fee_per_hour: business.late_fee_per_hour,
+      late_fee_per_hour_cap_enabled: business.late_fee_per_hour_cap_enabled,
+      late_fee_custom_tiers: business.late_fee_custom_tiers,
+      // Field yang SUNGGUHAN diatur kartu ini.
+      voucher_enabled: enabled,
+      voucher_every_n_rentals: enabled ? everyNNum : business.voucher_every_n_rentals,
+      voucher_min_rental_value: minValue.trim() === '' ? null : Number(minValue),
+      voucher_type: enabled ? type : business.voucher_type,
+      voucher_value: enabled ? Number(value) : business.voucher_value,
+      voucher_percent_cap: type === 'percent_capped' && percentCap.trim() !== '' ? Number(percentCap) : null,
+      voucher_combine_with_member_discount: combine,
+    });
+    setSaving(false);
+    if (err) {
+      setError(err);
+      return;
+    }
+    setSaved(true);
+    setTimeout(() => setSaved(false), 3000);
+  }
+
+  return (
+    <div className="bg-[#FBFAF4] p-4 sm:p-5 rounded-2xl border border-[#DBD5C1] shadow-xs space-y-3">
+      <h2 className="text-lg font-bold text-[#26302B] flex items-center gap-2">
+        <Gift className="w-5 h-5 text-[#2B4739]" />
+        <span>Voucher Pelanggan Setia</span>
+      </h2>
+      <p className="text-xs text-[#6E6853]">
+        Pelanggan bernama dapat voucher otomatis setiap N kali sewa (berulang tiap kelipatan). Dihitung sejak fitur
+        ini diaktifkan -- riwayat sewa lama TIDAK dihitung.
+      </p>
+
+      <label className="flex items-center gap-2 text-sm font-semibold text-[#26302B]">
+        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+        Aktifkan voucher pelanggan setia
+      </label>
+
+      {enabled && (
+        <div className="space-y-3 pt-1">
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-[#6E6853]">Setiap</span>
+            <input
+              type="number"
+              min={1}
+              value={everyN}
+              onChange={(e) => setEveryN(e.target.value)}
+              className="w-20 px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-sm"
+            />
+            <span className="text-xs text-[#6E6853]">kali sewa -&gt; 1 voucher</span>
+          </div>
+
+          <div>
+            <label className="text-xs text-[#6E6853] block mb-1">Minimal nilai sewa (opsional, kosong = semua sewa dihitung)</label>
+            <MoneyInput
+              value={minValue}
+              onChange={setMinValue}
+              className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-sm"
+              placeholder="Tanpa batas minimal"
+            />
+          </div>
+
+          <div>
+            <label className="text-xs text-[#6E6853] block mb-1">Bentuk voucher</label>
+            <select
+              value={type}
+              onChange={(e) => setType(e.target.value as typeof type)}
+              className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-sm"
+            >
+              <option value="nominal">Nominal (Rp)</option>
+              <option value="percent">Persen</option>
+              <option value="percent_capped">Persen dengan batas maksimal Rp</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="text-xs text-[#6E6853] block mb-1">{type === 'nominal' ? 'Nominal potongan (Rp)' : 'Persen potongan (%)'}</label>
+            {type === 'nominal' ? (
+              <MoneyInput value={value} onChange={setValue} className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-sm" />
+            ) : (
+              <input
+                type="number"
+                min={1}
+                max={100}
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                className="w-24 px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-sm"
+              />
+            )}
+          </div>
+
+          {type === 'percent_capped' && (
+            <div>
+              <label className="text-xs text-[#6E6853] block mb-1">Batas maksimal potongan (Rp)</label>
+              <MoneyInput value={percentCap} onChange={setPercentCap} className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-sm" />
+            </div>
+          )}
+
+          <label className="flex items-center gap-2 text-xs text-[#26302B]">
+            <input type="checkbox" checked={combine} onChange={(e) => setCombine(e.target.checked)} />
+            Boleh digabung dengan diskon member (member dulu, voucher dari sisa harga)
+          </label>
+          <p className="text-[10px] text-[#6E6853]">
+            Tidak digabung (default): staf otomatis diberi potongan yang lebih besar antara diskon member atau
+            voucher, bisa diganti manual saat Catat Transaksi. Voucher dan diskon member cuma berlaku untuk total
+            sewa alat+paket, bukan denda/biaya lain (barang jual ikut saklar "Diskon juga untuk barang jual" di Jenis
+            Pelanggan).
+          </p>
+        </div>
+      )}
+
+      {error && <p className="text-xs font-semibold text-[#A8412E]">{error}</p>}
+      <div className="flex items-center gap-2">
+        <button
+          onClick={handleSave}
+          disabled={saving}
+          className="px-4 py-2 rounded-lg bg-[#2B4739] text-white text-sm font-semibold disabled:opacity-60"
+        >
+          {saving ? 'Menyimpan...' : 'Simpan Voucher'}
+        </button>
+        {saved && <span className="text-xs font-semibold text-[#2B4739]">Tersimpan.</span>}
+      </div>
+    </div>
+  );
+}

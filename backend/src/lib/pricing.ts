@@ -211,6 +211,40 @@ export function computeDiscountAmountFromPercent(bruto: number, discountPercent:
   return Math.round((bruto * discountPercent) / 100);
 }
 
+// Voucher Pelanggan Setia (brief 3 Des 2026, migration 090) -- PRATINJAU/
+// recompute di Perpanjang/Ubah Jadwal/Ubah Alat, rumus SAMA PERSIS blok
+// voucher di create_booking_atomic (SQL): basis = bruto PENUH kalau
+// rental tidak menggabungkan diskon member+voucher, atau SISA setelah
+// diskon member (memberDiscountAmount) kalau menggabungkan -- "voucher
+// dari sisa harga". Hasil selalu diklem ke [0, basis] -- voucher nominal
+// yang melebihi basis dipotong (clip), bukan membuat potongan negatif.
+export type VoucherType = 'nominal' | 'percent' | 'percent_capped';
+
+export function computeVoucherDiscountAmount(
+  bruto: number,
+  memberDiscountAmount: number,
+  combineWithMemberDiscount: boolean,
+  voucherType: VoucherType,
+  voucherValue: number,
+  voucherPercentCap: number | null
+): number {
+  const base = combineWithMemberDiscount ? bruto - memberDiscountAmount : bruto;
+  let amount: number;
+  switch (voucherType) {
+    case 'nominal':
+      amount = voucherValue;
+      break;
+    case 'percent':
+      amount = Math.round((base * voucherValue) / 100);
+      break;
+    case 'percent_capped':
+      amount = Math.round((base * voucherValue) / 100);
+      if (voucherPercentCap != null) amount = Math.min(amount, voucherPercentCap);
+      break;
+  }
+  return Math.max(0, Math.min(amount, base));
+}
+
 export function computeBookingItemSubtotal(item: BookingItemRatesSnapshot, days: number): number {
   if (item.day2_rate_at_booking == null) {
     return item.quantity * item.price_at_booking * days;

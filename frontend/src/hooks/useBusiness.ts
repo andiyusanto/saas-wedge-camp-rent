@@ -52,6 +52,18 @@ export type Business = {
   // late_fee_per_hour -- TIDAK dihapus saat owner pindah ke mode lain,
   // cuma dipakai kalau late_fee_mode==='custom_tiers'.
   late_fee_custom_tiers: { after_hours: number; percent: number }[] | null;
+  // Voucher Pelanggan Setia (brief 3 Des 2026, migration 090) -- setting
+  // LIVE per rental, default voucher_enabled=false (rental lama tidak
+  // berubah sama sekali). voucher_type/value/percent_cap SNAPSHOT ke
+  // customer_vouchers saat terbit -- mengganti setting ini tidak pernah
+  // mengubah voucher yang sudah ada.
+  voucher_enabled: boolean;
+  voucher_every_n_rentals: number | null;
+  voucher_min_rental_value: number | null;
+  voucher_type: 'nominal' | 'percent' | 'percent_capped' | null;
+  voucher_value: number | null;
+  voucher_percent_cap: number | null;
+  voucher_combine_with_member_discount: boolean;
   // Ajak Rental Lain / referral (migration 074) — dibuat otomatis saat
   // business dibuat (trigger), tidak pernah null untuk business baru.
   referral_code: string;
@@ -79,6 +91,13 @@ export type BusinessUpdateInput = {
   late_fee_per_hour: number | null;
   late_fee_per_hour_cap_enabled: boolean;
   late_fee_custom_tiers: { after_hours: number; percent: number }[] | null;
+  voucher_enabled: boolean;
+  voucher_every_n_rentals: number | null;
+  voucher_min_rental_value: number | null;
+  voucher_type: 'nominal' | 'percent' | 'percent_capped' | null;
+  voucher_value: number | null;
+  voucher_percent_cap: number | null;
+  voucher_combine_with_member_discount: boolean;
 };
 
 export type CustomLateFeeTierInput = { after_hours: number; percent: number };
@@ -104,7 +123,7 @@ export function useBusiness(session: Session | null) {
     // RLS (members_select_own_business) sudah membatasi ke baris milik user ini.
     const { data, error: queryError } = await supabase
       .from('businesses')
-      .select('id, name, owner_name, phone, address, regency_id, district_id, late_tolerance_hours, logo_url, rental_day_mode, duration_label_style, timezone, min_rental_days, max_rental_days, reschedule_deadline_days, return_deadline_time, return_deadline_next_day, late_fee_mode, late_fee_per_hour, late_fee_per_hour_cap_enabled, late_fee_custom_tiers, referral_code, created_at')
+      .select('id, name, owner_name, phone, address, regency_id, district_id, late_tolerance_hours, logo_url, rental_day_mode, duration_label_style, timezone, min_rental_days, max_rental_days, reschedule_deadline_days, return_deadline_time, return_deadline_next_day, late_fee_mode, late_fee_per_hour, late_fee_per_hour_cap_enabled, late_fee_custom_tiers, voucher_enabled, voucher_every_n_rentals, voucher_min_rental_value, voucher_type, voucher_value, voucher_percent_cap, voucher_combine_with_member_discount, referral_code, created_at')
       .maybeSingle();
 
     // PENTING: error di sini (mis. PGRST116 "multiple rows" kalau akun ini
@@ -179,6 +198,13 @@ export function useBusiness(session: Session | null) {
         late_fee_per_hour: input.late_fee_per_hour,
         late_fee_per_hour_cap_enabled: input.late_fee_per_hour_cap_enabled,
         late_fee_custom_tiers: input.late_fee_custom_tiers,
+        voucher_enabled: input.voucher_enabled,
+        voucher_every_n_rentals: input.voucher_every_n_rentals,
+        voucher_min_rental_value: input.voucher_min_rental_value,
+        voucher_type: input.voucher_type,
+        voucher_value: input.voucher_value,
+        voucher_percent_cap: input.voucher_percent_cap,
+        voucher_combine_with_member_discount: input.voucher_combine_with_member_discount,
       })
       .eq('id', business.id);
 
