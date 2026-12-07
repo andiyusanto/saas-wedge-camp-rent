@@ -7,7 +7,7 @@ import { isBusinessWritable, SUBSCRIPTION_LOCKED_MESSAGE } from '../lib/subscrip
 import { getCustomerPhotoSignedUrl } from '../lib/r2.js';
 import { computeBundleComponentRatesSnapshot } from '../lib/pricing.js';
 import { mergeDuplicateSaleItemRequests } from '../lib/saleItems.js';
-import { validateDpPaid, validateExtraCharges } from '../lib/validation.js';
+import { validateDpPaid, validateExtraCharges, validateManualDiscount } from '../lib/validation.js';
 import { sanitizePaymentPlan } from '../lib/paymentPlan.js';
 import { findCustomerIdByPhone } from '../lib/customerPhoneMatch.js';
 import { sanitizeCustomerPhotoKey } from '../lib/customerPhoto.js';
@@ -89,6 +89,14 @@ router.post('/bookings', async (req, res) => {
     // validasi kepemilikan/status DI DALAM create_booking_atomic --
     // tidak dipercaya dari sini sama sekali.
     voucher_id,
+    // Potongan Harga Manual (Rp, brief 7 Des 2026, migration 092) --
+    // opsional, nominal bebas + alasan wajib kalau > 0 (pilihan cepat
+    // "Langganan"/"Negosiasi"/"Promo" di NewBookingModal cuma mengisi
+    // teksnya, tanpa enum tersimpan terpisah). Diklem di dalam
+    // create_booking_atomic terhadap sisa bruto setelah diskon member+
+    // voucher -- tidak dipercaya mentah dari sini.
+    manual_discount_amount,
+    manual_discount_reason,
   } = req.body ?? {};
 
   const requestedItems = items as BookingItemInput[] | undefined;
@@ -128,6 +136,15 @@ router.post('/bookings', async (req, res) => {
   const dpError = validateDpPaid(dp_paid, total_price, extraChargesTotal);
   if (dpError) {
     res.status(400).json({ error: dpError });
+    return;
+  }
+
+  const { error: manualDiscountError, amount: manualDiscountAmountNum, reason: manualDiscountReasonStr } = validateManualDiscount(
+    manual_discount_amount,
+    manual_discount_reason,
+  );
+  if (manualDiscountError) {
+    res.status(400).json({ error: manualDiscountError });
     return;
   }
   const dpPaidNum = Number(dp_paid) || 0;
@@ -426,6 +443,8 @@ router.post('/bookings', async (req, res) => {
     p_payment_plan: sanitizePaymentPlan(payment_plan),
     p_extra_charges: extraChargesList.length > 0 ? extraChargesList : null,
     p_voucher_id: typeof voucher_id === 'string' && voucher_id ? voucher_id : null,
+    p_manual_discount_amount: manualDiscountAmountNum,
+    p_manual_discount_reason: manualDiscountReasonStr,
   });
 
   if (rpcError) {
@@ -459,6 +478,12 @@ router.post('/bookings', async (req, res) => {
     voucher_id: bookingRow.voucher_id ?? null,
     voucher_discount_amount: bookingRow.voucher_discount_amount ?? 0,
     voucher_issued_milestone: bookingRow.voucher_issued_milestone ?? null,
+    // Potongan Harga Manual (migration 092) -- nominal AKTUAL yang
+    // tersimpan (bisa lebih kecil dari manual_discount_amount yang
+    // dikirim kalau diklem terhadap sisa bruto di dalam RPC), supaya
+    // NewBookingModal.tsx bisa langsung menampilkan baris struk yang
+    // benar tanpa round-trip tambahan.
+    manual_discount_amount: bookingRow.manual_discount_amount ?? 0,
   });
 });
 

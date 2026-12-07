@@ -9,6 +9,7 @@ import {
   combinedComponentRates,
   applyBundleDiscount,
   applyDiscountPercentToBruto,
+  applyFlatDiscountsToBruto,
   allocateBundlePrice,
   computeBundleComponentRatesSnapshot,
   computeBookingItemSubtotal,
@@ -264,4 +265,43 @@ test('applyDiscountPercentToBruto: 10% dari 100000 = 90000', () => {
 test('applyDiscountPercentToBruto: pembulatan .5 (sama arah dengan PG round untuk bilangan positif)', () => {
   // 2001 x 50% = 1000.5 -> dibulatkan 1001 -> bruto - 1001 = 1000.
   assert.equal(applyDiscountPercentToBruto(2001, 50), 1000);
+});
+
+// ============================================================
+// Potongan Harga Manual (Rp, brief 7 Des 2026, migration 092) + Voucher
+// Pelanggan Setia (migration 090) -- applyFlatDiscountsToBruto(),
+// dipakai Perpanjang/Ubah Jadwal/Ubah Alat saat total DIHITUNG ULANG
+// otomatis. Perbaikan celah: sebelum ini, recompute otomatis cuma
+// memotong diskon member (persen), voucher/potongan manual (FLAT Rp)
+// diam-diam tidak ikut terpotong dari total walau barisnya tetap
+// tampil di struk.
+// ============================================================
+
+test('applyFlatDiscountsToBruto: null/0 -> bruto apa adanya (regresi booking tanpa voucher/potongan)', () => {
+  assert.equal(applyFlatDiscountsToBruto(100000, null, null), 100000);
+  assert.equal(applyFlatDiscountsToBruto(100000, 0, 0), 100000);
+});
+
+test('applyFlatDiscountsToBruto: voucher saja dikurangkan flat', () => {
+  assert.equal(applyFlatDiscountsToBruto(100000, 5000, null), 95000);
+});
+
+test('applyFlatDiscountsToBruto: potongan manual saja dikurangkan flat', () => {
+  assert.equal(applyFlatDiscountsToBruto(100000, null, 15000), 85000);
+});
+
+test('applyFlatDiscountsToBruto: voucher + potongan manual dikurangkan bersamaan', () => {
+  assert.equal(applyFlatDiscountsToBruto(100000, 5000, 15000), 80000);
+});
+
+test('applyFlatDiscountsToBruto: diklem ke 0, tidak pernah negatif (mis. bruto menyusut drastis setelah Ubah Jadwal/Ubah Alat)', () => {
+  assert.equal(applyFlatDiscountsToBruto(10000, 5000, 15000), 0);
+  assert.equal(applyFlatDiscountsToBruto(0, 5000, 15000), 0);
+});
+
+test('applyFlatDiscountsToBruto: dipakai BERSAMA applyDiscountPercentToBruto (urutan Ubah Jadwal/Perpanjang/Ubah Alat sungguhan)', () => {
+  // bruto 100000, diskon member 10% -> 90000, lalu voucher 5000 + manual 10000 -> 75000.
+  const afterMemberDiscount = applyDiscountPercentToBruto(100000, 10);
+  assert.equal(afterMemberDiscount, 90000);
+  assert.equal(applyFlatDiscountsToBruto(afterMemberDiscount, 5000, 10000), 75000);
 });

@@ -18,7 +18,7 @@ import type { LateFeeMode, CustomLateFeeTier } from '../lib/penalty.js';
 import { rentalDuration, todayInTz, addDays } from '../lib/dates.js';
 import { logBookingStatus, logBookingReschedule, resolveActorName, getCallerRole } from '../lib/audit.js';
 import { checkStockForNewDates } from '../lib/availability.js';
-import { computeBookingTotalPrice, computeBookingItemSubtotal, applyDiscountPercentToBruto, computeDiscountAmountFromPercent } from '../lib/pricing.js';
+import { computeBookingTotalPrice, computeBookingItemSubtotal, applyDiscountPercentToBruto, computeDiscountAmountFromPercent, applyFlatDiscountsToBruto } from '../lib/pricing.js';
 import { mergeBookingItemsForUpdate } from '../lib/bookingItems.js';
 import type { ExistingBookingItemRow, CatalogItemRow } from '../lib/bookingItems.js';
 import { mergeSaleItemsForUpdate } from '../lib/saleItems.js';
@@ -1302,7 +1302,7 @@ router.patch('/bookings/:id/reschedule', async (req, res) => {
   const { data: booking, error: bookingError } = await supabase
     .from('bookings')
     .select(
-      'id, business_id, booking_number, start_date, end_date, status, total_price, rental_day_mode, min_rental_days, max_rental_days, discount_percent, booking_items(item_id, quantity, price_at_booking, day2_rate_at_booking, day3_rate_at_booking, day4_rate_at_booking, day5_rate_at_booking, extra_day_rate_at_booking)',
+      'id, business_id, booking_number, start_date, end_date, status, total_price, rental_day_mode, min_rental_days, max_rental_days, discount_percent, voucher_discount_amount, manual_discount_amount, booking_items(item_id, quantity, price_at_booking, day2_rate_at_booking, day3_rate_at_booking, day4_rate_at_booking, day5_rate_at_booking, extra_day_rate_at_booking)',
     )
     .eq('id', id)
     .maybeSingle();
@@ -1361,13 +1361,30 @@ router.patch('/bookings/:id/reschedule', async (req, res) => {
   const oldDays = rentalDuration(booking.start_date, booking.end_date, booking.rental_day_mode);
   const newBruto = computeBookingTotalPrice(bookingItems, newDays);
   const recomputed = newDays !== oldDays;
-  const newTotalPrice = total_price != null ? Number(total_price) : recomputed ? applyDiscountPercentToBruto(newBruto, booking.discount_percent) : booking.total_price;
+  // Voucher Pelanggan Setia (migration 090) + Potongan Harga Manual
+  // (migration 092) -- FLAT Rp, diambil APA ADANYA dari snapshot (bukan
+  // dihitung ulang dari formula), dikurangkan SETELAH diskon member
+  // persen. Perbaikan celah (brief potongan manual 7 Des 2026): SEBELUM
+  // ini, recompute otomatis cuma memotong diskon member -- voucher
+  // diam-diam tidak ikut terpotong dari total padahal barisnya tetap
+  // tampil di struk. Lihat applyFlatDiscountsToBruto().
+  const newTotalPrice =
+    total_price != null
+      ? Number(total_price)
+      : recomputed
+        ? applyFlatDiscountsToBruto(
+            applyDiscountPercentToBruto(newBruto, booking.discount_percent),
+            booking.voucher_discount_amount,
+            booking.manual_discount_amount,
+          )
+        : booking.total_price;
   // Pelanggan + Member/Diskon (brief 23 Nov 2026) -- discount_amount
   // ditulis ULANG SAAT recompute otomatis (supaya baris "Diskon...%: -Rp
   // Y" di struk tetap akurat terhadap total baru), TIDAK disentuh kalau
   // vendor mengisi total_price manual (baris diskon snapshot tetap
   // tampil apa adanya, pola override yang sudah ada -- keputusan
-  // koordinator).
+  // koordinator). voucher_discount_amount/manual_discount_amount TIDAK
+  // ditulis ulang (keduanya flat, sudah benar apa adanya).
   const newDiscountAmount = total_price != null ? undefined : recomputed ? computeDiscountAmountFromPercent(newBruto, booking.discount_percent) : undefined;
 
   const { error: updateError } = await supabase
@@ -1438,7 +1455,7 @@ router.patch('/bookings/:id/extend', async (req, res) => {
   const { data: booking, error: bookingError } = await supabase
     .from('bookings')
     .select(
-      'id, business_id, start_date, end_date, status, total_price, rental_day_mode, discount_percent, booking_items(item_id, quantity, price_at_booking, day2_rate_at_booking, day3_rate_at_booking, day4_rate_at_booking, day5_rate_at_booking, extra_day_rate_at_booking)',
+      'id, business_id, start_date, end_date, status, total_price, rental_day_mode, discount_percent, voucher_discount_amount, manual_discount_amount, booking_items(item_id, quantity, price_at_booking, day2_rate_at_booking, day3_rate_at_booking, day4_rate_at_booking, day5_rate_at_booking, extra_day_rate_at_booking)',
     )
     .eq('id', id)
     .maybeSingle();
@@ -1466,7 +1483,16 @@ router.patch('/bookings/:id/extend', async (req, res) => {
   const oldDays = rentalDuration(booking.start_date, booking.end_date, booking.rental_day_mode);
   const newDays = rentalDuration(booking.start_date, end_date, booking.rental_day_mode);
   const newBruto = computeBookingTotalPrice(bookingItems, newDays);
-  const newTotalPrice = total_price != null ? Number(total_price) : applyDiscountPercentToBruto(newBruto, booking.discount_percent);
+  // Voucher/Potongan Manual -- flat, lihat catatan applyFlatDiscountsToBruto()
+  // di lib/pricing.ts (perbaikan celah yang sama seperti Ubah Jadwal).
+  const newTotalPrice =
+    total_price != null
+      ? Number(total_price)
+      : applyFlatDiscountsToBruto(
+          applyDiscountPercentToBruto(newBruto, booking.discount_percent),
+          booking.voucher_discount_amount,
+          booking.manual_discount_amount,
+        );
   const newDiscountAmount = total_price != null ? undefined : computeDiscountAmountFromPercent(newBruto, booking.discount_percent);
 
   const { error: updateError } = await supabase
@@ -1550,7 +1576,7 @@ router.patch('/bookings/:id/items', async (req, res) => {
   const { data: booking, error: bookingError } = await supabase
     .from('bookings')
     .select(
-      'id, business_id, status, start_date, end_date, rental_day_mode, total_price, discount_percent, booking_items(item_id, quantity, price_at_booking, day2_rate_at_booking, day3_rate_at_booking, day4_rate_at_booking, day5_rate_at_booking, extra_day_rate_at_booking, bundle_id, bundle_instance_id, bundle_name, bundle_quantity, items(name))',
+      'id, business_id, status, start_date, end_date, rental_day_mode, total_price, discount_percent, voucher_discount_amount, manual_discount_amount, booking_items(item_id, quantity, price_at_booking, day2_rate_at_booking, day3_rate_at_booking, day4_rate_at_booking, day5_rate_at_booking, extra_day_rate_at_booking, bundle_id, bundle_instance_id, bundle_name, bundle_quantity, items(name))',
     )
     .eq('id', id)
     .maybeSingle();
@@ -1648,8 +1674,18 @@ router.patch('/bookings/:id/items', async (req, res) => {
   // CUMA diterapkan ke rentalTotal (sewa alat+paket), TIDAK ke barang
   // jual (toggle "berlaku untuk barang jual" tidak di-snapshot ke
   // bookings, default OFF -- konsisten rumus awal transaksi).
+  // Voucher/Potongan Manual -- flat, lihat catatan applyFlatDiscountsToBruto()
+  // di lib/pricing.ts (perbaikan celah yang sama seperti Ubah Jadwal/
+  // Perpanjang). Diterapkan HANYA ke rentalTotal (pola sama diskon
+  // member di atas), saleTotal ditambahkan SETELAH, tidak ikut dipotong.
   const newTotalPrice =
-    total_price != null ? Number(total_price) : applyDiscountPercentToBruto(rentalTotal, booking.discount_percent) + saleTotal;
+    total_price != null
+      ? Number(total_price)
+      : applyFlatDiscountsToBruto(
+          applyDiscountPercentToBruto(rentalTotal, booking.discount_percent),
+          booking.voucher_discount_amount,
+          booking.manual_discount_amount,
+        ) + saleTotal;
   const newDiscountAmount = total_price != null ? null : computeDiscountAmountFromPercent(rentalTotal, booking.discount_percent);
 
   const { data: actorData } = await supabase.auth.getUser();

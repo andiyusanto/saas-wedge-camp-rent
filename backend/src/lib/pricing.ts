@@ -211,13 +211,23 @@ export function computeDiscountAmountFromPercent(bruto: number, discountPercent:
   return Math.round((bruto * discountPercent) / 100);
 }
 
-// Voucher Pelanggan Setia (brief 3 Des 2026, migration 090) -- PRATINJAU/
-// recompute di Perpanjang/Ubah Jadwal/Ubah Alat, rumus SAMA PERSIS blok
-// voucher di create_booking_atomic (SQL): basis = bruto PENUH kalau
-// rental tidak menggabungkan diskon member+voucher, atau SISA setelah
-// diskon member (memberDiscountAmount) kalau menggabungkan -- "voucher
-// dari sisa harga". Hasil selalu diklem ke [0, basis] -- voucher nominal
-// yang melebihi basis dipotong (clip), bukan membuat potongan negatif.
+// Voucher Pelanggan Setia (brief 3 Des 2026, migration 090) -- PRATINJAU
+// voucher untuk booking BARU (dipakai NewBookingModal.tsx/formatters.ts
+// sebelum Simpan, rumus SAMA PERSIS blok voucher di create_booking_atomic
+// SQL): basis = bruto PENUH kalau rental tidak menggabungkan diskon
+// member+voucher, atau SISA setelah diskon member (memberDiscountAmount)
+// kalau menggabungkan -- "voucher dari sisa harga". Hasil selalu diklem
+// ke [0, basis] -- voucher nominal yang melebihi basis dipotong (clip),
+// bukan membuat potongan negatif.
+//
+// CATATAN (koreksi 7 Des 2026, brief potongan manual): fungsi ini TIDAK
+// dipakai di Perpanjang/Ubah Jadwal/Ubah Alat (routes/trackings.ts) --
+// komentar versi sebelumnya keliru mengaku begitu. Recompute otomatis di
+// ketiga endpoint itu memakai applyFlatDiscountsToBruto() di bawah,
+// yang mengambil voucher_discount_amount APA ADANYA dari snapshot
+// booking (flat Rp, bukan dihitung ulang dari tipe/persen voucher) --
+// lebih sederhana dan tidak butuh query tambahan customer_vouchers/
+// businesses LIVE untuk booking yang sudah ada.
 export type VoucherType = 'nominal' | 'percent' | 'percent_capped';
 
 export function computeVoucherDiscountAmount(
@@ -243,6 +253,39 @@ export function computeVoucherDiscountAmount(
       break;
   }
   return Math.max(0, Math.min(amount, base));
+}
+
+// Potongan Harga Manual (Rp, brief 7 Des 2026, migration 092) + Voucher
+// Pelanggan Setia (migration 090) -- dipakai Perpanjang/Ubah Jadwal/Ubah
+// Alat (routes/trackings.ts) saat total DIHITUNG ULANG otomatis (bukan
+// dari input manual vendor). BEDA dari diskon member (discount_amount,
+// yang direkomputasi dari PERSEN snapshot karena memang persentase dari
+// bruto) -- voucher_discount_amount dan manual_discount_amount SUDAH
+// berupa NOMINAL Rp FLAT sejak dicatat (migration 090/092), jadi
+// "tidak diskalakan" di sini artinya diambil APA ADANYA dari snapshot,
+// bukan dihitung ulang dari formula (persen/tipe voucher) -- cukup
+// dikurangkan dari bruto baru supaya total tetap KONSISTEN dengan baris
+// "Voucher Setia: -Rp X" / "Potongan: -Rp X" yang tetap tampil di struk
+// apa pun hasil recompute-nya. Diklem ke >= 0 (kedua potongan flat
+// bersama tidak boleh membuat total negatif).
+//
+// Koreksi koordinator (brief potongan manual 2026-12-07): SEBELUM
+// perbaikan ini, newTotalPrice di ketiga endpoint itu HANYA memotong
+// diskon member (applyDiscountPercentToBruto) dan TIDAK PERNAH
+// mengurangi voucher_discount_amount sama sekali -- celah nyata (bukan
+// hipotetis): booking berisi voucher yang di-reschedule/diperpanjang/
+// diubah alatnya (tanpa vendor mengisi total_price manual) akan
+// menghasilkan total yang TIDAK memperhitungkan voucher, padahal baris
+// "Voucher Setia: -Rp X" tetap tampil di struk (snapshotnya tidak
+// disentuh) -- struk jadi tidak konsisten dengan total yang ditagih.
+// Ditutup di sini sekaligus untuk potongan manual (fitur baru ini) supaya
+// keduanya tidak mengulangi celah yang sama.
+export function applyFlatDiscountsToBruto(
+  bruto: number,
+  voucherDiscountAmount: number | null,
+  manualDiscountAmount: number | null,
+): number {
+  return Math.max(0, bruto - (voucherDiscountAmount || 0) - (manualDiscountAmount || 0));
 }
 
 export function computeBookingItemSubtotal(item: BookingItemRatesSnapshot, days: number): number {

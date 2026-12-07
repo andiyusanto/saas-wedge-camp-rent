@@ -78,3 +78,32 @@ export function validateExtraCharges(extra_charges: unknown): { error: string | 
   }
   return { error: null, charges };
 }
+
+// Potongan Harga Manual (Rp, brief 7 Des 2026, migration 092) --
+// validasi Express SEBELUM memanggil RPC (defense-in-depth, pola sama
+// validateExtraCharges() -- RPC sendiri memvalidasi ulang persis aturan
+// yang sama: amount >= 0 dan bulat, alasan wajib trim non-kosong +
+// maks 100 karakter kalau amount > 0).
+export function validateManualDiscount(
+  manual_discount_amount: unknown,
+  manual_discount_reason: unknown,
+): { error: string | null; amount: number; reason: string | null } {
+  if (manual_discount_amount === undefined || manual_discount_amount === null) {
+    return { error: null, amount: 0, reason: null };
+  }
+  const amount = Number(manual_discount_amount);
+  if (!Number.isFinite(amount) || amount < 0 || amount !== Math.trunc(amount)) {
+    return { error: 'Potongan harus bilangan bulat 0 atau lebih', amount: 0, reason: null };
+  }
+  if (amount === 0) {
+    return { error: null, amount: 0, reason: null };
+  }
+  const reason = typeof manual_discount_reason === 'string' ? manual_discount_reason.trim() : '';
+  if (!reason) {
+    return { error: 'Alasan potongan wajib diisi kalau nominal lebih dari 0', amount: 0, reason: null };
+  }
+  if (reason.length > 100) {
+    return { error: 'Alasan potongan maksimal 100 karakter', amount: 0, reason: null };
+  }
+  return { error: null, amount, reason };
+}

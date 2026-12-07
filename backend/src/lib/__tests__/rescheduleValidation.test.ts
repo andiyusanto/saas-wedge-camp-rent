@@ -5,7 +5,7 @@
 // cuma dicek truthy (bukan format/validitas tanggal sungguhan).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isValidDateStr, validateOptionalTotalPriceAndReason, validateDpPaid, validateExtraCharges } from '../validation.js';
+import { isValidDateStr, validateOptionalTotalPriceAndReason, validateDpPaid, validateExtraCharges, validateManualDiscount } from '../validation.js';
 
 test('isValidDateStr menolak format dan tanggal tidak valid', () => {
   assert.equal(isValidDateStr('2026-11-10'), true);
@@ -100,4 +100,48 @@ test('validateExtraCharges: amount <=0, desimal, atau bukan angka -> ditolak', (
 test('validateExtraCharges: nama di-trim', () => {
   const result = validateExtraCharges([{ name: '  Ongkir antar  ', amount: 1000 }]);
   assert.equal(result.charges[0].name, 'Ongkir antar');
+});
+
+// ============================================================
+// Potongan Harga Manual (Rp, brief 7 Des 2026, migration 092) --
+// validateManualDiscount(), validasi Express SEBELUM memanggil
+// create_booking_atomic (defense-in-depth, pola sama validateExtraCharges).
+// ============================================================
+
+test('validateManualDiscount: tidak dikirim sama sekali -> lolos, amount 0 (regresi booking tanpa potongan)', () => {
+  const { error, amount, reason } = validateManualDiscount(undefined, undefined);
+  assert.equal(error, null);
+  assert.equal(amount, 0);
+  assert.equal(reason, null);
+});
+
+test('validateManualDiscount: 0 eksplisit -> lolos tanpa alasan', () => {
+  const { error, amount, reason } = validateManualDiscount(0, null);
+  assert.equal(error, null);
+  assert.equal(amount, 0);
+  assert.equal(reason, null);
+});
+
+test('validateManualDiscount: negatif ditolak', () => {
+  assert.equal(validateManualDiscount(-5, 'Promo').error, 'Potongan harus bilangan bulat 0 atau lebih');
+});
+
+test('validateManualDiscount: desimal ditolak', () => {
+  assert.equal(validateManualDiscount(10.5, 'Promo').error, 'Potongan harus bilangan bulat 0 atau lebih');
+});
+
+test('validateManualDiscount: > 0 tanpa alasan ditolak', () => {
+  assert.equal(validateManualDiscount(10000, undefined).error, 'Alasan potongan wajib diisi kalau nominal lebih dari 0');
+  assert.equal(validateManualDiscount(10000, '   ').error, 'Alasan potongan wajib diisi kalau nominal lebih dari 0');
+});
+
+test('validateManualDiscount: alasan > 100 karakter ditolak', () => {
+  assert.equal(validateManualDiscount(10000, 'x'.repeat(101)).error, 'Alasan potongan maksimal 100 karakter');
+});
+
+test('validateManualDiscount: nominal + alasan wajar lolos, alasan di-trim', () => {
+  const { error, amount, reason } = validateManualDiscount(10000, '  Negosiasi  ');
+  assert.equal(error, null);
+  assert.equal(amount, 10000);
+  assert.equal(reason, 'Negosiasi');
 });
