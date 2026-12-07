@@ -1152,13 +1152,37 @@ export async function resetDemoData(): Promise<DemoResetResult> {
   // SAMA seperti fixture lain -- bukan insert langsung ke
   // customer_vouchers/customer_voucher_rental_counts -- supaya ledger dan
   // voucher yang terbit benar-benar hasil RPC normal, bukan data palsu yang
-  // bisa drift dari logika aslinya. Tanggal MASA DEPAN (bukan masa lalu
-  // seperti fixture lain) -- status jadi 'dipesan', tidak menambah
-  // kebisingan di Transaksi Aktif/Terlambat, dan dijauhkan dari rentang
-  // tanggal fixture lain (hari ke-15 dst) supaya tidak rebutan stok
-  // MT-04 (stok 20, dipakai Ahmad Fauzi/Siti Rahma tapi di hari ke-(-3..0),
-  // non-overlap). qty 6 x 3 malam x Rp10.000 = Rp180.000/transaksi --
-  // di atas batas minimal supaya SETIAP transaksi ini terhitung ke ledger.
+  // bisa drift dari logika aslinya. Revisi koordinator (semula tanggal masa
+  // depan "dipesan" -- bikin Transaksi Aktif/Kalender demo ramai 8 baris
+  // dan label "Pernah sewa 5x" janggal karena sewanya belum terjadi):
+  // SEKARANG mundur dan DITUTUP. Rentang hari ke-(-11) s/d ke-(-39),
+  // DIJAUHKAN dari fixture lain yang juga pakai MT-04 (Ahmad -3..0 qty1,
+  // Siti -4..-2 qty2) supaya tidak rebutan stok (20 unit) — qty 6 x 3
+  // malam x Rp10.000 = Rp180.000/transaksi, di atas batas minimal supaya
+  // SETIAP transaksi ini terhitung ke ledger. Voucher tetap dihitung SAAT
+  // dicatat (titik atomik create_booking_atomic), tidak tersentuh oleh
+  // apa pun di bawah ini -- hasil akhirnya tetap Budi 5/5 tersedia /
+  // Citra 3/5.
+  //
+  // Opsi D (koreksi koordinator setelah opsi "/return apa adanya" ternyata
+  // SELALU menghasilkan status 'telat' -- isLate di POST /bookings/:id/return
+  // dihitung dari now=new Date() SUNGGUHAN dibanding end_date, jadi booking
+  // yang end_date-nya berminggu-minggu lalu PASTI dianggap telat saat
+  // /return dipanggil HARI INI, apa pun late_fee_amount yang dikirim --
+  // itu cuma nominal denda, bukan penentu status). 8 baris 'telat' di
+  // Riwayat/Laporan akan salah kesan ke calon vendor seolah semua
+  // pelanggan contoh ini telat. PERLUASAN PRESEDEN picked_up_at kosmetik
+  // (brief 30 Nov 2026): SETELAH /return "asli" (late_fee_amount=0, tidak
+  // membuat baris penalties keterlambatan -- dicek: Number(0)>0 false),
+  // PATCH LANGSUNG bookings.status='selesai' + actual_return_at=
+  // end+10:00 WIB (picked_up_at=start+10:00 WIB tetap lewat
+  // backdatePickedUpAt yang sudah ada) -- murni kosmetik demo, endpoint
+  // /return sendiri TIDAK disentuh sama sekali, sama prinsipnya dengan
+  // backdatePickedUpAt(). Ditambah SATU baris booking_status_history
+  // 'selesai' baru (baris 'telat' dari /return TETAP dibiarkan ada --
+  // append-only, tidak pernah diubah/dihapus di aplikasi ini) supaya
+  // "Riwayat Status" di detail booking juga konsisten berakhir di
+  // 'selesai', bukan cuma field status utama.
   try {
     async function seedVoucherCustomer(name: string, phone: string, dayOffsets: number[]) {
       let customerId: string | undefined;
@@ -1177,13 +1201,43 @@ export async function resetDemoData(): Promise<DemoResetResult> {
           if (!row) throw new Error(`resetDemoData: booking voucher pertama (${name}) tidak ditemukan setelah dibuat`);
           customerId = row.customer_id;
         }
+        await selfApi(`/api/bookings/${booking.id}/return`, ownerToken, {
+          method: 'POST',
+          body: JSON.stringify({ late_fee_amount: 0, extra_penalties: [], return_deposits: true }),
+        });
+        // WAJIB setelah /return -- lihat alasan lengkap di definisi
+        // backdatePickedUpAt() (picked_up_at) dan komentar opsi D di atas
+        // (status/actual_return_at) -- keduanya murni kosmetik, status
+        // 'telat' dari /return di atas sudah final sebelum dua PATCH ini.
+        await backdatePickedUpAt(booking.id, start);
+        const actual_return_at = `${end}T10:00:00+07:00`;
+        const closedRows = await rest<{ id: string }[]>(`bookings?id=eq.${booking.id}&business_id=eq.${businessId}`, ownerToken, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'selesai', actual_return_at }),
+        });
+        if (closedRows.length !== 1) {
+          throw new Error(
+            `resetDemoData: PATCH status selesai booking voucher ${booking.id} mengubah ${closedRows.length} baris (bukan 1) -- dibatalkan`,
+          );
+        }
+        await rest('booking_status_history', ownerToken, {
+          method: 'POST',
+          headers: { Prefer: 'return=minimal' },
+          body: JSON.stringify({
+            booking_id: booking.id,
+            status: 'selesai',
+            changed_by: ownerId,
+            changed_by_name: 'Pemilik Demo',
+            reason: null,
+          }),
+        });
       }
     }
 
     // 5/5 -- sudah mencapai kelipatan, voucher harus TERSEDIA begitu demo direset.
-    await seedVoucherCustomer('Budi Santoso', '081234000007', [15, 19, 23, 27, 31]);
+    await seedVoucherCustomer('Budi Santoso', '081234000007', [-11, -15, -19, -23, -27]);
     // 3/5 -- di tengah progres, belum dapat voucher.
-    await seedVoucherCustomer('Citra Amelia', '081234000008', [35, 39, 43]);
+    await seedVoucherCustomer('Citra Amelia', '081234000008', [-31, -35, -39]);
   } catch (err) {
     console.warn('[resetDemoData] contoh progres Voucher Pelanggan Setia gagal (non-fatal, lanjut reset):', err);
   }

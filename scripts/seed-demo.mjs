@@ -957,7 +957,15 @@ async function main() {
 
   // --- Voucher Pelanggan Setia (migration 090) -- paritas demoReset.ts,
   // lihat komentar lengkap di sana. Lewat POST /bookings (create_booking_atomic)
-  // yang sama, bukan insert langsung ke tabel voucher.
+  // yang sama, bukan insert langsung ke tabel voucher. Opsi D (koreksi
+  // koordinator): /return "asli" SELALU menghasilkan 'telat' untuk end_date
+  // berminggu-minggu lalu (isLate dihitung dari now=new Date() SUNGGUHAN,
+  // bukan dari late_fee_amount yang cuma nominal) -- SETELAH /return (tanpa
+  // penalti keterlambatan, late_fee_amount=0), PATCH kosmetik LANGSUNG
+  // bookings.status='selesai'+actual_return_at=end+10:00 WIB (perluasan
+  // preseden picked_up_at kosmetik), plus satu baris booking_status_history
+  // 'selesai' baru -- baris 'telat' dari /return TETAP ada (append-only).
+  // Endpoint /return sendiri TIDAK disentuh.
   try {
     async function seedVoucherCustomer(name, phone, dayOffsets) {
       let customerId;
@@ -976,14 +984,39 @@ async function main() {
           if (!row) throw new Error(`seed-demo: booking voucher pertama (${name}) tidak ditemukan setelah dibuat`);
           customerId = row.customer_id;
         }
+        await api(`/api/bookings/${booking.id}/return`, ownerToken, {
+          method: 'POST',
+          body: JSON.stringify({ late_fee_amount: 0, extra_penalties: [], return_deposits: true }),
+        });
+        // WAJIB setelah /return -- lihat alasan di demoReset.ts.
+        await backdatePickedUpAt(booking.id, start);
+        const actual_return_at = `${end}T10:00:00+07:00`;
+        const closedRows = await rest(`bookings?id=eq.${booking.id}&business_id=eq.${businessId}`, ownerToken, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'selesai', actual_return_at }),
+        });
+        if (closedRows.length !== 1) {
+          throw new Error(`seed-demo: PATCH status selesai booking voucher ${booking.id} mengubah ${closedRows.length} baris (bukan 1) -- dibatalkan`);
+        }
+        await rest('booking_status_history', ownerToken, {
+          method: 'POST',
+          headers: { Prefer: 'return=minimal' },
+          body: JSON.stringify({
+            booking_id: booking.id,
+            status: 'selesai',
+            changed_by: ownerId,
+            changed_by_name: 'Pemilik Demo',
+            reason: null,
+          }),
+        });
       }
     }
 
     // 5/5 -- sudah mencapai kelipatan, voucher harus TERSEDIA begitu demo direset.
-    await seedVoucherCustomer('Budi Santoso', '081234000007', [15, 19, 23, 27, 31]);
+    await seedVoucherCustomer('Budi Santoso', '081234000007', [-11, -15, -19, -23, -27]);
     // 3/5 -- di tengah progres, belum dapat voucher.
-    await seedVoucherCustomer('Citra Amelia', '081234000008', [35, 39, 43]);
-    console.log('  + Voucher Pelanggan Setia: Budi Santoso (5/5, voucher tersedia), Citra Amelia (3/5, progres)');
+    await seedVoucherCustomer('Citra Amelia', '081234000008', [-31, -35, -39]);
+    console.log('  + Voucher Pelanggan Setia: Budi Santoso (5/5, voucher tersedia, selesai), Citra Amelia (3/5, progres, selesai)');
   } catch (err) {
     console.warn('[seed-demo] contoh progres Voucher Pelanggan Setia gagal (non-fatal, lanjut):', err);
   }
