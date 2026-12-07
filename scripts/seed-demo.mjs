@@ -668,6 +668,22 @@ async function main() {
     console.log('  + Order Jasa contoh: Jasa Cuci Tenda (Sedang dikerjakan)');
   }
 
+  // Jual Cepat BIASA -- paritas demoReset.ts.
+  const jasHujanId = saleItemsAfterSeed.find((s) => s.name === 'Jas Hujan Plastik')?.id;
+  if (jasHujanId) {
+    await rest('rpc/create_quick_sale', ownerToken, {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({
+        p_business_id: businessId,
+        p_items: [{ sale_item_id: jasHujanId, quantity: 2 }],
+        p_payment_method: 'tunai',
+        p_created_by_name: 'Demo',
+      }),
+    });
+    console.log('  + Jual Cepat biasa: Jas Hujan Plastik x2 (lunas, tanpa sewa)');
+  }
+
   // --- Jenis Pelanggan contoh (Member/Mitra, brief 23 Nov 2026) -- sama
   // persis demoReset.ts.
   const existingCustomerTypes = await rest(`customer_types?select=id,name&business_id=eq.${businessId}`, ownerToken);
@@ -845,6 +861,13 @@ async function main() {
     }),
   });
   console.log('  + Booking "aktif" terlambat (jatuh tempo 2 hari lalu) + denda kerusakan: Bagus Setiawan');
+  // Pengingat via WhatsApp -- REUSE booking Bagus di atas (koreksi
+  // koordinator: jangan buat booking overdue baru), paritas demoReset.ts.
+  await api(`/api/bookings/${overdueBooking.id}/reminders`, ownerToken, {
+    method: 'POST',
+    body: JSON.stringify({ kind: 'telat', include_fee: true }),
+  });
+  console.log('  + Pengingat WA dicatat untuk booking Bagus Setiawan');
 
   // Pelanggan lama (repeat customer): booking pertama langsung ditutup
   // (selesai, tepat waktu — end_date hari ini, diproses saat ini juga jadi
@@ -1020,6 +1043,169 @@ async function main() {
   } catch (err) {
     console.warn('[seed-demo] contoh progres Voucher Pelanggan Setia gagal (non-fatal, lanjut):', err);
   }
+
+  // --- Cakupan fitur tambahan (brief demo-cakupan-fitur-2026-12.md) --
+  // paritas PERSIS demoReset.ts, lihat komentar lengkap di sana untuk
+  // alasan tiap keputusan (RPC create_booking_request dipanggil langsung
+  // bukan lewat Express, konsolidasi supaya Transaksi Aktif tetap ±10
+  // kartu, dsb).
+  const pesananStart = todayPlus(5);
+  const pesananEnd = todayPlus(8);
+  const pesananDays = rentalDays(pesananStart, pesananEnd, DEMO_RENTAL_DAY_MODE);
+  const baterai = saleItemsAfterSeed.find((s) => s.name === 'Baterai AA');
+  if (!baterai) throw new Error('seed-demo: sale_item Baterai AA tidak ditemukan untuk fixture Pesanan Online');
+  // Syarat & Ketentuan -- paritas demoReset.ts, dibaca live (bukan
+  // hardcode null) supaya tidak kena "syarat telah diperbarui".
+  const [pesananPage] = await rest(
+    `public_pages?select=current_terms_version_id&business_id=eq.${businessId}`,
+    ownerToken,
+  );
+  const pesananEstimate = computeItemRentalPrice(items['HL-06'], pesananDays) * 1 + 10000 * 2;
+  const pesananExpiresByHours = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const pesananExpiresByStartDay = new Date(`${pesananStart}T00:00:00+07:00`);
+  const pesananExpiresAt = pesananExpiresByHours < pesananExpiresByStartDay ? pesananExpiresByHours : pesananExpiresByStartDay;
+  await rest('rpc/create_booking_request', ANON_KEY, {
+    method: 'POST',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({
+      p_secret: process.env.BOOKING_REQUEST_SECRET,
+      p_business_id: businessId,
+      p_customer_name: 'Wira Nugroho',
+      p_customer_phone: '081234000009',
+      p_note: 'Mau sewa buat acara kumpul keluarga, tolong dikonfirmasi ya',
+      p_start_date: pesananStart,
+      p_end_date: pesananEnd,
+      p_estimated_price: pesananEstimate,
+      p_payment_method: 'transfer',
+      p_dp_amount: null,
+      p_expires_at: pesananExpiresAt.toISOString(),
+      p_items: [{ item_id: items['HL-06'].id, quantity: 1, bundle_id: null, bundle_instance_id: null, bundle_name: null, bundle_quantity: null }],
+      p_terms_version_id: pesananPage?.current_terms_version_id ?? null,
+      p_sale_items: [{ sale_item_id: baterai.id, quantity: 2 }],
+    }),
+  });
+  console.log('  + Pesanan Online masuk (belum dikonfirmasi): Wira Nugroho');
+
+  const dpStart = todayPlus(-2);
+  const dpEnd = todayPlus(1);
+  const dpDays = rentalDays(dpStart, dpEnd, DEMO_RENTAL_DAY_MODE);
+  const dpTotalPrice = computeItemRentalPrice(items['KP-03'], dpDays) * 1;
+  const dpBooking = await api('/api/bookings', ownerToken, {
+    method: 'POST',
+    body: JSON.stringify({
+      businessId,
+      customer: { name: 'Wulan Kartika', phone: '081234000010' },
+      start_date: dpStart,
+      end_date: dpEnd,
+      items: [{ item_id: items['KP-03'].id, quantity: 1, subtotal: dpTotalPrice }],
+      deposit: { type: 'ktp' },
+      total_price: dpTotalPrice,
+      dp_paid: 40000,
+      dp_method: 'transfer',
+      extra_charges: [{ name: 'Ongkir Antar', amount: 25000 }],
+    }),
+  });
+  await backdatePickedUpAt(dpBooking.id, dpStart);
+  await api(`/api/bookings/${dpBooking.id}/payments`, ownerToken, {
+    method: 'POST',
+    body: JSON.stringify({ amount: 20000, method: 'transfer', kind: 'pembayaran' }),
+  });
+  console.log('  + DP sebagian + Biaya Lain (ongkir), Sisa Tagihan masih ada: Wulan Kartika');
+
+  const earlyStart = todayPlus(2);
+  const earlyEnd = todayPlus(5);
+  const earlyDays = rentalDays(earlyStart, earlyEnd, DEMO_RENTAL_DAY_MODE);
+  const earlyTotalPrice = computeItemRentalPrice(items['CR-05'], earlyDays) * 1;
+  const earlyBooking = await createBooking({
+    customer: { name: 'Fajar Ramadhan', phone: '081234000011' },
+    start_date: earlyStart,
+    end_date: earlyEnd,
+    deposit: { type: 'ktp' },
+    entries: [['CR-05', 1]],
+  });
+  await api(`/api/bookings/${earlyBooking.id}/pickup`, ownerToken, {
+    method: 'POST',
+    body: JSON.stringify({ payment: { amount: earlyTotalPrice, method: 'tunai' } }),
+  });
+  console.log('  + Diambil lebih awal + Lunasi sekarang saat ambil: Fajar Ramadhan');
+
+  const reschedStart = todayPlus(15);
+  const reschedEnd = todayPlus(17);
+  const reschedBooking = await createBooking({
+    customer: { name: 'Putri Lestari', phone: '081234000012' },
+    start_date: reschedStart,
+    end_date: reschedEnd,
+    deposit: { type: 'ktp' },
+    entries: [['MT-04', 2]],
+  });
+  await api(`/api/bookings/${reschedBooking.id}/reschedule`, ownerToken, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      start_date: todayPlus(16),
+      end_date: todayPlus(19),
+      reason: 'Pelanggan minta maju jadwal 1 hari',
+    }),
+  });
+  await api(`/api/bookings/${reschedBooking.id}/items`, ownerToken, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      items: [
+        { item_id: items['MT-04'].id, quantity: 2 },
+        { item_id: items['SB-02'].id, quantity: 1 },
+      ],
+      reason: 'Pelanggan tambah 1 sleeping bag saat konfirmasi ulang',
+    }),
+  });
+  console.log('  + Ubah Jadwal + Ubah Alat (satu kartu, dua riwayat): Putri Lestari');
+
+  const waiveStart = todayPlus(-9);
+  const waiveBooking = await createBooking({
+    customer: { name: 'Doni Saputra', phone: '081234000013' },
+    start_date: waiveStart,
+    end_date: todayPlus(-7),
+    deposit: { type: 'ktp' },
+    entries: [['CR-05', 1]],
+  });
+  await api(`/api/bookings/${waiveBooking.id}/return`, ownerToken, {
+    method: 'POST',
+    body: JSON.stringify({
+      late_fee_amount: 0,
+      late_fee_waived_amount: 70000,
+      late_fee_waived_reason: 'Pelanggan sudah mengabari akan telat, dibebaskan sekali ini.',
+      extra_penalties: [],
+      return_deposits: true,
+    }),
+  });
+  await backdatePickedUpAt(waiveBooking.id, waiveStart);
+  console.log('  + Denda telat dibebaskan ("Terlambat, dibebaskan"): Doni Saputra');
+
+  const cancelStart = todayPlus(21);
+  const cancelEnd = todayPlus(23);
+  const cancelDays = rentalDays(cancelStart, cancelEnd, DEMO_RENTAL_DAY_MODE);
+  const cancelTotalPrice = computeItemRentalPrice(items['TND-01'], cancelDays) * 1;
+  const cancelBooking = await api('/api/bookings', ownerToken, {
+    method: 'POST',
+    body: JSON.stringify({
+      businessId,
+      customer: { name: 'Eka Pratiwi', phone: '081234000014' },
+      start_date: cancelStart,
+      end_date: cancelEnd,
+      items: [{ item_id: items['TND-01'].id, quantity: 1, subtotal: cancelTotalPrice }],
+      deposit: { type: 'ktp' },
+      total_price: cancelTotalPrice,
+      dp_paid: Math.round(cancelTotalPrice / 2),
+      dp_method: 'transfer',
+    }),
+  });
+  await api(`/api/bookings/${cancelBooking.id}/cancel`, ownerToken, {
+    method: 'POST',
+    body: JSON.stringify({ reason: 'Pelanggan ganti rencana, batal mendadak.' }),
+  });
+  await api(`/api/bookings/${cancelBooking.id}/cancel-settlement`, ownerToken, {
+    method: 'POST',
+    body: JSON.stringify({ choice: 'forfeit', reason: 'Kebijakan DP hangus untuk pembatalan mendadak.' }),
+  });
+  console.log('  + Batal + DP hangus: Eka Pratiwi');
 
   console.log('\n== Selesai ==');
   console.log('Business demo :', BUSINESS_NAME, `(${businessId})`);
