@@ -6,6 +6,12 @@ import type { DurationLabelStyle, ReceiptData, RentalDayMode } from '../utils/fo
 export type TrackingBooking = {
   id: string;
   booking_number: string | null;
+  // Urutan Transaksi Aktif (brief 7 Des 2026) -- opsional (bukan cuma
+  // `| null`): selama jeda deploy backend lama/frontend baru, field ini
+  // bisa absen sama sekali dari respons -- mode urutan "Terbaru dicatat"
+  // WAJIB aman untuk kasus ini (jatuh balik ke urutan default, lihat
+  // activeBookingsSort.ts), bukan crash.
+  created_at?: string;
   customer: { name: string; phone: string | null; address: string | null } | null;
   // Audit privasi 2 Nov 2026 — bukan URL lagi, cuma penanda ada/tidaknya
   // foto. URL sungguhan (presigned, umur 5 menit) diminta terpisah lewat

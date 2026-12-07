@@ -365,6 +365,10 @@ router.get('/trackings', async (req, res) => {
     return {
       id: b.id,
       booking_number: b.booking_number,
+      // Urutan Transaksi Aktif (brief 7 Des 2026) -- dipakai mode urutan
+      // "Terbaru dicatat" (id bertipe gen_random_uuid() tidak time-ordered,
+      // tidak bisa jadi proxy urutan pencatatan).
+      created_at: b.created_at,
       customer: b.customers,
       // Audit privasi 2 Nov 2026 — key/url sendiri TIDAK PERNAH dikirim
       // ke klien di sini (minim eksposur, meski endpoint ini sudah

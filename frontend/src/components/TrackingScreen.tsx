@@ -65,6 +65,9 @@ import { ReminderModal } from './ReminderModal';
 import { MoneyInput } from './MoneyInput';
 import { useServiceOrders } from '../hooks/useServiceOrders';
 import type { ServiceOrderLine, ServiceOrderRow } from '../hooks/useServiceOrders';
+import { sortAndGroupActiveBookings } from '../utils/activeBookingsSort';
+import type { ActiveBookingSortMode } from '../utils/activeBookingsSort';
+import { useActiveBookingsSortMode } from '../hooks/useActiveBookingsSortMode';
 
 export type StatusFilter = 'all' | 'overdue' | 'active' | 'pending_pickup';
 
@@ -182,6 +185,11 @@ export function TrackingScreen({
   } = useBookingRequests(business.id);
   const push = usePushNotifications(session, business.id);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialFilter ?? 'all');
+  // Pilihan Urutan Transaksi Aktif (brief 7 Des 2026) -- PER PERANGKAT
+  // (localStorage), tidak mengubah filter status di atas sama sekali --
+  // urutan+judul seksi dihitung dari hasil `filtered` di bawah (lihat
+  // groupedBookings), bukan mengganti `bookings` mentah.
+  const { mode: sortMode, setMode: setSortMode } = useActiveBookingsSortMode();
   const [searchQuery, setSearchQuery] = useState('');
   const [returnTarget, setReturnTarget] = useState<TrackingBooking | null>(null);
   const [fineTarget, setFineTarget] = useState<TrackingBooking | null>(null);
@@ -246,6 +254,13 @@ export function TrackingScreen({
 
     return matchesStatus && matchesSearch;
   });
+
+  // Pilihan Urutan Transaksi Aktif (brief 7 Des 2026) -- dihitung dari
+  // `filtered` (SUDAH menghormati filter status/cari yang sudah ada),
+  // `lateFeeMode` di sini adalah setting LIVE business (bukan snapshot
+  // per booking), SAMA dengan label StatCard/FilterButton "Terlambat" di
+  // atas.
+  const groupedBookings = sortAndGroupActiveBookings(filtered, sortMode, lateFeeMode);
 
   const totalOverdue = bookings.filter((b) => b.is_overdue).length;
   // Brief 15 Nov 2026 (Bondowoso, demo): jaminan booking 'dipesan' belum
@@ -686,13 +701,27 @@ export function TrackingScreen({
               tone="warning"
             />
           </ScrollableRow>
-          <input
-            type="text"
-            placeholder="Cari nama / kode booking..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full sm:w-64 px-3 py-1.5 text-xs rounded-xl bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
-          />
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            {/* Pilihan Urutan Transaksi Aktif (brief 7 Des 2026) -- per
+                perangkat, tidak mempengaruhi filter status di atas. */}
+            <select
+              value={sortMode}
+              onChange={(e) => setSortMode(e.target.value as ActiveBookingSortMode)}
+              className="px-2.5 py-1.5 text-xs rounded-xl bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+              aria-label="Urutan transaksi aktif"
+            >
+              <option value="kembali">Kembali terdekat</option>
+              <option value="mulai">Mulai Sewa terdekat</option>
+              <option value="terbaru">Terbaru dicatat</option>
+            </select>
+            <input
+              type="text"
+              placeholder="Cari nama / kode booking..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="flex-1 sm:w-64 px-3 py-1.5 text-xs rounded-xl bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+            />
+          </div>
         </div>
         <p className="text-[11px] text-[#6E6853]">Toleransi telat vendor: {toleranceHours} jam.</p>
       </div>
@@ -709,26 +738,37 @@ export function TrackingScreen({
             Tidak ada transaksi pada filter ini.
           </div>
         ) : (
-          filtered.map((b) => (
-            <BookingCard
-              key={b.id}
-              session={session}
-              booking={b}
-              onShareWA={() => handleShareWA(b)}
-              onPrintInvoice={() => handlePrintInvoice(b)}
-              onPickup={() => setPickupTarget(b)}
-              onAddFine={() => setFineTarget(b)}
-              onReturn={() => setReturnTarget(b)}
-              onCancel={() => setCancelTarget(b)}
-              onReschedule={() => setRescheduleTarget({ booking: b, mode: b.is_pending_pickup ? 'ubah_jadwal' : 'perpanjang' })}
-              onUbahAlat={() => setUbahAlatTarget(b)}
-              onCatatPembayaran={() => setPaymentTarget(b)}
-              onAddExtraCharge={() => setExtraChargeTarget(b)}
-              onDeleteExtraCharge={(chargeId) => runAction(() => deleteExtraCharge(chargeId))}
-              onReminder={(kind) => setReminderTarget({ booking: b, kind })}
-              showReminderJadwalKembali={isDueTodayOrTomorrowInTz(b)}
-              rescheduleDeadlineDays={rescheduleDeadlineDays}
-            />
+          groupedBookings.map((group, groupIdx) => (
+            // Judul seksi (brief 7 Des 2026) -- key pakai index grup
+            // (judul bisa kosong untuk mode "Terbaru dicatat", bukan
+            // identifier unik). group.title === '' (mode terbaru) tidak
+            // merender judul apa pun (regresi aman terhadap tampilan lama).
+            <div key={groupIdx} className="space-y-4">
+              {group.title && (
+                <h3 className="text-[11px] font-bold text-[#6E6853] tracking-wide px-1">{group.title}</h3>
+              )}
+              {group.bookings.map((b) => (
+                <BookingCard
+                  key={b.id}
+                  session={session}
+                  booking={b}
+                  onShareWA={() => handleShareWA(b)}
+                  onPrintInvoice={() => handlePrintInvoice(b)}
+                  onPickup={() => setPickupTarget(b)}
+                  onAddFine={() => setFineTarget(b)}
+                  onReturn={() => setReturnTarget(b)}
+                  onCancel={() => setCancelTarget(b)}
+                  onReschedule={() => setRescheduleTarget({ booking: b, mode: b.is_pending_pickup ? 'ubah_jadwal' : 'perpanjang' })}
+                  onUbahAlat={() => setUbahAlatTarget(b)}
+                  onCatatPembayaran={() => setPaymentTarget(b)}
+                  onAddExtraCharge={() => setExtraChargeTarget(b)}
+                  onDeleteExtraCharge={(chargeId) => runAction(() => deleteExtraCharge(chargeId))}
+                  onReminder={(kind) => setReminderTarget({ booking: b, kind })}
+                  showReminderJadwalKembali={isDueTodayOrTomorrowInTz(b)}
+                  rescheduleDeadlineDays={rescheduleDeadlineDays}
+                />
+              ))}
+            </div>
           ))
         )}
       </div>
