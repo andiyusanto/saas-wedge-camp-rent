@@ -400,6 +400,9 @@ router.post('/bookings', async (req, res) => {
       : null;
 
   const { data: actorData } = await supabase.auth.getUser();
+  const actorName = actorData.user
+    ? await resolveActorName(supabase, businessId, actorData.user.id, actorData.user.email ?? actorData.user.id)
+    : 'tidak diketahui';
 
   // Cocokkan pelanggan existing via nomor WA (brief 23 Nov 2026) --
   // HANYA kalau klien tidak sudah memilih customer_id sendiri (staf
@@ -438,7 +441,7 @@ router.post('/bookings', async (req, res) => {
       ? { type: deposit.type, amount: deposit.type === 'uang' ? Number(deposit.amount) || 0 : null, note: deposit.note ?? null }
       : null,
     p_sale_items: mergedSaleItems,
-    p_actor_name: actorData.user?.email ?? actorData.user?.id ?? 'tidak diketahui',
+    p_actor_name: actorName,
     p_apply_customer_discount: apply_discount !== false,
     p_payment_plan: sanitizePaymentPlan(payment_plan),
     p_extra_charges: extraChargesList.length > 0 ? extraChargesList : null,
