@@ -509,7 +509,14 @@ export function HistoryScreen({
       )}
 
       {loading ? (
-        <p className="text-sm text-[#6E6853]">Memuat...</p>
+        // Skeleton mendekati tinggi tabel nyata -- mengurangi CLS
+        // (<main> 0.906 pada Cloudflare Web Analytics 8 Des 2026),
+        // dulu cuma satu baris teks lalu melompat jadi tabel penuh.
+        <div className="space-y-2 animate-pulse" aria-busy="true" aria-label="Memuat Riwayat">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className="bg-[#FBFAF4] rounded-2xl border border-[#DBD5C1] h-14" />
+          ))}
+        </div>
       ) : error ? (
         <p className="text-sm text-[#A8412E]">Gagal memuat: {error}</p>
       ) : filtered.length === 0 && visibleFilteredSales.length === 0 ? (

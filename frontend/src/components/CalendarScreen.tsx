@@ -467,7 +467,16 @@ export function CalendarScreen({
       )}
 
       {loading ? (
-        <p className="text-sm text-[#6E6853]">Memuat kalender...</p>
+        // Skeleton mendekati tinggi daftar alat nyata -- Kalender adalah
+        // layar pertama yang dilihat (bagian 4 CLAUDE.md), jadi lonjakan
+        // dari satu baris teks ke daftar penuh di sini kemungkinan
+        // kontributor terbesar skor CLS <main> 0.906 (Cloudflare Web
+        // Analytics 8 Des 2026).
+        <div className="space-y-3 animate-pulse" aria-busy="true" aria-label="Memuat kalender">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="bg-[#FBFAF4] rounded-2xl p-4 border border-[#DBD5C1] h-24" />
+          ))}
+        </div>
       ) : error ? (
         <p className="text-sm text-[#A8412E]">Gagal memuat kalender: {error}</p>
       ) : isPaketFilterActive ? null : filteredItems.length === 0 ? (

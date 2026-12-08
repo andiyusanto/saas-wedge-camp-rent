@@ -236,7 +236,29 @@ export function TrackingScreen({
   const [pickupPaymentTarget, setPickupPaymentTarget] = useState<ServiceOrderRow | null>(null);
   const [voidServiceOrderTarget, setVoidServiceOrderTarget] = useState<ServiceOrderRow | null>(null);
 
-  if (loading) return <p className="text-sm text-[#6E6853]">Memuat...</p>;
+  // Skeleton mendekati tinggi layout nyata (bukan cuma satu baris teks)
+  // supaya tidak ada lonjakan CLS besar saat data selesai dimuat --
+  // ditemukan lewat Cloudflare Web Analytics (CLS 0.906 pada <main>,
+  // 0.349 pada grid kartu statistik ini) 8 Des 2026.
+  if (loading) {
+    return (
+      <div className="space-y-4 animate-pulse" aria-busy="true" aria-label="Memuat Transaksi Aktif">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="bg-[#FBFAF4] p-4 rounded-2xl border border-[#DBD5C1] h-[88px]">
+              <div className="h-3 w-16 bg-[#E6E1D2] rounded mb-3" />
+              <div className="h-5 w-10 bg-[#E6E1D2] rounded mb-2" />
+              <div className="h-2 w-20 bg-[#E6E1D2] rounded" />
+            </div>
+          ))}
+        </div>
+        <div className="bg-[#FBFAF4] p-4 rounded-2xl border border-[#DBD5C1] h-12" />
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="bg-[#FBFAF4] p-4 rounded-2xl border border-[#DBD5C1] h-40" />
+        ))}
+      </div>
+    );
+  }
   if (error) return <p className="text-sm text-[#A8412E]">Gagal memuat: {error}</p>;
 
   const filtered = bookings.filter((b) => {
