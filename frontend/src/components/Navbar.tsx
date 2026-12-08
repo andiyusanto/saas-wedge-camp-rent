@@ -173,11 +173,14 @@ export function Navbar({
             {draftCount > 0 && (
               <button
                 onClick={onOpenDrafts}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#1E3429] hover:bg-[#15251D] border border-[#3A5C4A] text-[#F1EEE2] font-semibold text-xs transition active:scale-95"
+                className="relative flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-[#1E3429] hover:bg-[#15251D] border border-[#3A5C4A] text-[#F1EEE2] font-semibold text-xs transition active:scale-95"
                 title="Draf transaksi tersimpan"
               >
                 <ClipboardList className="w-4 h-4 text-[#A65C2A]" />
-                <span>Draf ({draftCount})</span>
+                <span className="hidden sm:inline">Draf ({draftCount})</span>
+                <span className="sm:hidden absolute -top-1.5 -right-1.5 min-w-[1.1rem] h-[1.1rem] px-1 flex items-center justify-center rounded-full bg-[#A65C2A] text-[#FBFAF4] text-[10px] font-bold leading-none">
+                  {draftCount}
+                </span>
               </button>
             )}
             {hasSaleItems && (
