@@ -871,7 +871,10 @@ export function NewBookingModal({
 
   // Barang Jual (habis pakai), v1 -- flat, TIDAK tergantung jumlah hari
   // (beda dari alat sewa di atas).
-  const selectedSaleEntries = Object.entries(saleQuantities).filter(([, qty]) => qty > 0);
+  const selectedSaleEntries = useMemo(
+    () => Object.entries(saleQuantities).filter(([, qty]) => qty > 0),
+    [saleQuantities],
+  );
   const saleItemsTotal = selectedSaleEntries.reduce((sum, [saleItemId, qty]) => {
     const saleItem = saleItems.find((s) => s.id === saleItemId);
     return saleItem ? sum + qty * saleItem.price : sum;
@@ -997,7 +1000,10 @@ export function NewBookingModal({
   // Biaya Lain (Bagian A Gelombang 3, migration 087) -- hanya baris
   // dengan nama DAN nominal terisi yang dihitung (baris kosong di
   // akhir, belum diisi, diabaikan -- pola sama Denda "Atur sendiri").
-  const validExtraCharges = extraCharges.filter((c) => c.name.trim() && Number(c.amount) > 0);
+  const validExtraCharges = useMemo(
+    () => extraCharges.filter((c) => c.name.trim() && Number(c.amount) > 0),
+    [extraCharges],
+  );
   const extraChargesTotal = validExtraCharges.reduce((sum, c) => sum + Number(c.amount), 0);
   // Dasar validasi DP/tombol "Bayar lunas" -- total sewa+barang-diskon
   // DITAMBAH biaya lain, supaya DP bisa menutup ongkir sekaligus.
@@ -1008,39 +1014,65 @@ export function NewBookingModal({
   // selectedSaleEntries/discountAmount), TIDAK ADA rumus baru. Jumlah
   // seluruh baris SELALU persis totalPrice (dibuktikan lewat test
   // transactionSummaryLines.test.ts, bukan diasumsikan di sini).
-  const summaryLines = buildTransactionSummaryLines({
-    items: selectedEntries
-      .map(([itemId, qty]) => {
-        const item = items.find((i) => i.id === itemId);
-        if (!item) return null;
-        return { name: item.name, quantity: qty, subtotal: qty * itemRentalPrice(item, days) };
-      })
-      .filter((l): l is NonNullable<typeof l> => l !== null),
-    bundles: explodedBundles.map((b) => ({
-      name: b.bundle.name,
-      quantity: b.qty,
-      subtotal: b.exploded.totalForAllInstances,
-      components: b.exploded.lines.map((l) => ({
-        name: items.find((i) => i.id === l.item_id)?.name ?? '(alat tidak dikenal)',
-        quantity: l.quantity,
-        subtotal: l.subtotal,
-      })),
-    })),
-    saleItems: selectedSaleEntries
-      .map(([saleItemId, qty]) => {
-        const saleItem = saleItems.find((s) => s.id === saleItemId);
-        if (!saleItem) return null;
-        return { name: saleItem.name, quantity: qty, subtotal: qty * saleItem.price };
-      })
-      .filter((l): l is NonNullable<typeof l> => l !== null),
-    discount:
-      discountAmount > 0 && selectedCustomerType
-        ? { label: `${selectedCustomerType.name} ${selectedCustomerType.discount_percent}%`, amount: discountAmount }
-        : null,
-    voucher: voucherDiscountAmount > 0 ? { amount: voucherDiscountAmount } : null,
-    manualDiscount: manualDiscountAmount > 0 ? { amount: manualDiscountAmount, reason: manualDiscountReasonTrimmed || '-' } : null,
-    extraCharges: validExtraCharges.map((c) => ({ name: c.name.trim(), amount: Number(c.amount) })),
-  });
+  // Dibungkus useMemo (perbaikan INP 8 Des 2026, Cloudflare Web Analytics
+  // -- Presentation Delay 976ms/792ms pada input NewBookingModal) --
+  // sebelumnya rekonstruksi array ini (map/filter atas selectedEntries/
+  // explodedBundles/selectedSaleEntries) jalan ulang di SETIAP render
+  // komponen, termasuk saat mengetik di field yang tidak mempengaruhi
+  // angka ini sama sekali (nama penyewa, dsb). Dependensi persis variabel
+  // yang dipakai di dalam -- TIDAK mengubah nilai yang dihasilkan sama
+  // sekali (dibuktikan test suite transactionSummaryLines.test.ts/
+  // pricingParity.test.ts tetap hijau, murni memoisasi).
+  const summaryLines = useMemo(
+    () =>
+      buildTransactionSummaryLines({
+        items: selectedEntries
+          .map(([itemId, qty]) => {
+            const item = items.find((i) => i.id === itemId);
+            if (!item) return null;
+            return { name: item.name, quantity: qty, subtotal: qty * itemRentalPrice(item, days) };
+          })
+          .filter((l): l is NonNullable<typeof l> => l !== null),
+        bundles: explodedBundles.map((b) => ({
+          name: b.bundle.name,
+          quantity: b.qty,
+          subtotal: b.exploded.totalForAllInstances,
+          components: b.exploded.lines.map((l) => ({
+            name: items.find((i) => i.id === l.item_id)?.name ?? '(alat tidak dikenal)',
+            quantity: l.quantity,
+            subtotal: l.subtotal,
+          })),
+        })),
+        saleItems: selectedSaleEntries
+          .map(([saleItemId, qty]) => {
+            const saleItem = saleItems.find((s) => s.id === saleItemId);
+            if (!saleItem) return null;
+            return { name: saleItem.name, quantity: qty, subtotal: qty * saleItem.price };
+          })
+          .filter((l): l is NonNullable<typeof l> => l !== null),
+        discount:
+          discountAmount > 0 && selectedCustomerType
+            ? { label: `${selectedCustomerType.name} ${selectedCustomerType.discount_percent}%`, amount: discountAmount }
+            : null,
+        voucher: voucherDiscountAmount > 0 ? { amount: voucherDiscountAmount } : null,
+        manualDiscount: manualDiscountAmount > 0 ? { amount: manualDiscountAmount, reason: manualDiscountReasonTrimmed || '-' } : null,
+        extraCharges: validExtraCharges.map((c) => ({ name: c.name.trim(), amount: Number(c.amount) })),
+      }),
+    [
+      selectedEntries,
+      items,
+      days,
+      explodedBundles,
+      selectedSaleEntries,
+      saleItems,
+      discountAmount,
+      selectedCustomerType,
+      voucherDiscountAmount,
+      manualDiscountAmount,
+      manualDiscountReasonTrimmed,
+      validExtraCharges,
+    ],
+  );
 
   const remainingPayment = Math.max(0, totalPriceWithExtraCharges - (Number(dpPaid) || 0));
 
