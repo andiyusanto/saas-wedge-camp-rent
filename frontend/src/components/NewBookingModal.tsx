@@ -311,16 +311,49 @@ export function NewBookingModal({
   // tidak dipakai. Reset tiap modal dibuka/pelanggan berganti (lihat
   // didInitForOpenSessionRef dan handler pilih pelanggan di bawah).
   const [selectedVoucherId, setSelectedVoucherId] = useState<string | null>(null);
-  const { available: availableVouchers } = useCustomerVouchers(selectedCustomer?.id ?? null);
-  // Default TERCENTANG (brief) -- begitu voucher tersedia untuk pelanggan
-  // yang baru dipilih dan belum ada pilihan staf, otomatis pilih yang
-  // pertama. Staf tetap bisa melepas centangnya sendiri sesudahnya (tidak
-  // dipaksa ulang selama availableVouchers[0].id masih sama).
+  const { available: availableVouchers, loading: voucherLoading } = useCustomerVouchers(
+    selectedCustomer?.id ?? null
+  );
+  // Default TERCENTANG (brief), tapi HANYA SEKALI per EPISODE pelanggan
+  // terpilih (bug ditemukan 8 Des 2026: tanpa ref ini, efek jalan lagi
+  // begitu staf melepas centang -- onChange set null -> kondisi
+  // "!selectedVoucherId && ada voucher" langsung terpenuhi lagi -> voucher
+  // SELALU terpakai). Episode baru dimulai setiap kali customer id
+  // SUNGGUHAN berbeda dari sebelumnya (voucherPrevCustomerIdRef) --
+  // termasuk kembali ke pelanggan yang SAMA setelah sempat pindah ke
+  // pelanggan lain (brief eksplisit: "Ganti ke pelanggan lain yang punya
+  // voucher -> auto-centang lagi"), bukan cuma "sekali per id selamanya
+  // dalam satu sesi modal".
+  //
+  // voucherSawLoadingRef menunggu SATU siklus loading true->false sebelum
+  // memutuskan -- begitu selectedCustomer berubah, useCustomerVouchers
+  // SET customerId baru tapi `loading`/`available` di render yang sama
+  // masih membawa nilai LAMA (closure efek ini dan efek internal hook itu
+  // sama-sama dibekukan di render yang sama, state loading=true belum
+  // sempat ter-flush ke render baru) -- memutuskan di render itu akan
+  // memakai daftar voucher pelanggan SEBELUMNYA (race ditemukan+diperbaiki
+  // 8 Des 2026 lewat Playwright: checkbox tidak pernah tercentang untuk
+  // pelanggan dengan voucher sungguhan).
+  const voucherPrevCustomerIdRef = useRef<string | null>(null);
+  const voucherDecidedForEpisodeRef = useRef(false);
+  const voucherSawLoadingRef = useRef(false);
   useEffect(() => {
-    if (!selectedVoucherId && availableVouchers.length > 0) {
-      setSelectedVoucherId(availableVouchers[0].id);
+    const customerId = selectedCustomer?.id ?? null;
+    if (voucherPrevCustomerIdRef.current !== customerId) {
+      voucherPrevCustomerIdRef.current = customerId;
+      voucherDecidedForEpisodeRef.current = false;
+      voucherSawLoadingRef.current = false;
     }
-  }, [availableVouchers, selectedVoucherId]);
+  }, [selectedCustomer]);
+  useEffect(() => {
+    if (voucherLoading) {
+      voucherSawLoadingRef.current = true;
+      return;
+    }
+    if (!voucherSawLoadingRef.current || voucherDecidedForEpisodeRef.current) return;
+    voucherDecidedForEpisodeRef.current = true;
+    setSelectedVoucherId(availableVouchers.length > 0 ? availableVouchers[0].id : null);
+  }, [availableVouchers, selectedCustomer, voucherLoading]);
   // Rincian di atas "Total Tagihan Sewa" (brief 1 Des 2026) -- direset
   // tiap modal dibuka (lihat didInitForOpenSessionRef di bawah), BUKAN
   // dipertahankan lintas sesi buka-tutup (komponen ini tidak unmount,
@@ -2453,19 +2486,25 @@ export function NewBookingModal({
                 parity-tested dengan RPC). Alasan WAJIB kalau nominal > 0. */}
             <div className="space-y-2 bg-[#F1EEE2] p-3 rounded-xl border border-[#DBD5C1]">
               <p className="font-semibold text-[#26302B] text-xs">Potongan Harga Manual (opsional)</p>
-              <div className="flex gap-2 items-center">
-                <MoneyInput
-                  value={manualDiscountAmountInput}
-                  onChange={setManualDiscountAmountInput}
-                  className="w-32 px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
-                />
-                <input
-                  type="text"
-                  value={manualDiscountReason}
-                  onChange={(e) => setManualDiscountReason(e.target.value)}
-                  placeholder="Alasan (wajib kalau diisi)"
-                  className="flex-1 px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
-                />
+              <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                <div className="w-full sm:w-32 min-w-0">
+                  <label className="text-[11px] text-[#6E6853] block mb-0.5 sm:hidden">Nominal</label>
+                  <MoneyInput
+                    value={manualDiscountAmountInput}
+                    onChange={setManualDiscountAmountInput}
+                    className="w-full px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
+                  />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <label className="text-[11px] text-[#6E6853] block mb-0.5 sm:hidden">Alasan</label>
+                  <input
+                    type="text"
+                    value={manualDiscountReason}
+                    onChange={(e) => setManualDiscountReason(e.target.value)}
+                    placeholder="Alasan (wajib kalau diisi)"
+                    className="w-full min-w-0 px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
+                  />
+                </div>
               </div>
               {manualDiscountRequested > 0 && (
                 <div className="flex gap-2 flex-wrap items-center">
