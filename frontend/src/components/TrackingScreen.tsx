@@ -701,13 +701,13 @@ export function TrackingScreen({
               tone="warning"
             />
           </ScrollableRow>
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
             {/* Pilihan Urutan Transaksi Aktif (brief 7 Des 2026) -- per
                 perangkat, tidak mempengaruhi filter status di atas. */}
             <select
               value={sortMode}
               onChange={(e) => setSortMode(e.target.value as ActiveBookingSortMode)}
-              className="px-2.5 py-1.5 text-xs rounded-xl bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+              className="w-full sm:w-auto min-w-0 px-2.5 py-1.5 text-xs rounded-xl bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
               aria-label="Urutan transaksi aktif"
             >
               <option value="kembali">Kembali terdekat</option>
@@ -719,7 +719,7 @@ export function TrackingScreen({
               placeholder="Cari nama / kode booking..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="flex-1 sm:w-64 px-3 py-1.5 text-xs rounded-xl bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+              className="w-full sm:w-64 min-w-0 px-3 py-1.5 text-xs rounded-xl bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
             />
           </div>
         </div>
