@@ -2447,7 +2447,13 @@ export function NewBookingModal({
               </div>
               <div>
                 <label className="block font-semibold text-[#6E6853] mb-1">Sisa Bayar Saat Ambil</label>
-                <div className="px-3 py-2 rounded-lg bg-[#FAF0EE] border border-[#A8412E]/30 text-[#A8412E] font-extrabold text-sm">
+                <div
+                  className={
+                    remainingPayment > 0
+                      ? 'px-3 py-2 rounded-lg bg-[#FAF0EE] border border-[#A8412E]/30 text-[#A8412E] font-extrabold text-sm'
+                      : 'px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-extrabold text-sm'
+                  }
+                >
                   {formatIDR(remainingPayment)}
                 </div>
               </div>
