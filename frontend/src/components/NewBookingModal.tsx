@@ -1454,6 +1454,16 @@ export function NewBookingModal({
           discountAmount: body.discount_amount,
           voucherDiscountAmount: body.voucher_discount_amount,
           manualDiscountAmount: body.manual_discount_amount,
+          // Biaya Lain (migration 087) -- bug 8 Des 2026: baris ini DULU
+          // hilang total dari generateWhatsAppReceipt() di sini (satu-
+          // satunya titik yang lupa), padahal Nota A4/struk thermal/
+          // gambar Bagikan Nota (dibangun belakangan dari fetch Riwayat/
+          // Transaksi Aktif, bukan dari state form ini) sudah benar --
+          // akibatnya Total Tagihan di struk WA langsung-setelah-Simpan
+          // lebih kecil dari yang sungguhan tersimpan. validExtraCharges
+          // adalah array yang SAMA PERSIS dikirim ke body POST /bookings
+          // di atas (snapshot form saat Simpan ditekan).
+          extraCharges: validExtraCharges.map((c) => ({ name: c.name.trim(), amount: Number(c.amount) })),
         });
         window.open(getWhatsAppShareUrl(customerPhone, receiptText), '_blank');
       } catch {
