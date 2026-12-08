@@ -570,7 +570,7 @@ function VideoClip({
             <img src={clip.poster} alt="" className="absolute inset-0 w-full h-full object-cover" />
           ) : (
             <div className="absolute inset-0 bg-gradient-to-b from-[#2B4739] to-[#1E3429] flex flex-col items-center justify-center gap-2 px-3">
-              <img src="/logo.svg" alt="" className="w-8 h-8 opacity-70" />
+              <img src="/logo.svg" alt="" width={32} height={32} className="w-8 h-8 opacity-70" />
               {label && <span className="text-[11px] text-white/60 text-center">{label}</span>}
             </div>
           )}
@@ -667,7 +667,7 @@ export function LandingPage() {
           <div className="flex items-center gap-4 sm:gap-6">
             <a href="/" className="flex items-center gap-2.5">
               <div className="w-10 h-10 rounded-xl bg-[#F1EEE2] flex items-center justify-center shrink-0">
-                <img src="/logo.svg" alt="" className="w-7 h-7" />
+                <img src="/logo.svg" alt="" width={28} height={28} className="w-7 h-7" />
               </div>
               <span className="hidden min-[420px]:inline text-xl font-bold">Sewalog</span>
             </a>
@@ -1007,7 +1007,7 @@ export function LandingPage() {
       <footer className="bg-[#1E3429] border-t border-[#3A5C4A] text-[#DBD5C1] text-xs">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-7 flex flex-col items-center gap-2 text-center">
           <div className="flex items-center gap-2 text-[#FBFAF4] font-bold text-sm">
-            <img src="/logo.svg" alt="" className="w-5 h-5" />
+            <img src="/logo.svg" alt="" width={20} height={20} className="w-5 h-5" />
             Sewalog
           </div>
           <p>Tools operasional rental alat kamping &amp; outdoor · Seluruh Indonesia</p>
