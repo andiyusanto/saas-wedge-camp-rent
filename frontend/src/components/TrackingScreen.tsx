@@ -1638,7 +1638,7 @@ function BookingCard({
               </strong>
             </div>
             <div className="flex justify-between text-[11px]">
-              <span className="text-[#6E6853]">Janji Kembali:</span>
+              <span className="text-[#6E6853]">Tanggal Kembali:</span>
               <strong className={`font-bold ${b.is_overdue ? 'text-[#A8412E]' : 'text-[#26302B]'}`}>{formatDateIndo(b.end_date)}</strong>
             </div>
             {/* "Diambil" (brief 23 Nov 2026) -- CUMA tampil kalau TANGGAL
