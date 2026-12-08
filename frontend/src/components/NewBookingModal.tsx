@@ -43,6 +43,7 @@ import {
   type TransactionSummaryLine,
 } from '../utils/formatters';
 import { useCustomerVouchers } from '../hooks/useCustomerVouchers';
+import { mapBookingSubmitError } from '../utils/bookingSubmitErrors';
 
 // Paket Alat Tahap 1 (brief 15 Nov 2026, migration 064) — satu paket
 // "dipecah" jadi booking_items per komponen TEPAT di sini (sebelum POST
@@ -951,14 +952,34 @@ export function NewBookingModal({
   // member vs voucher (staf bisa override lewat checkbox masing-masing --
   // melepas salah satu membuat perbandingan ini otomatis memilih yang
   // lain, tanpa kontrol "pilih manual" terpisah).
+  //
+  // voucherConflictActive menandai momen KEDUANYA sedang diminta
+  // (checkbox member menyala + voucher tercentang) padahal rental ini
+  // tidak menggabungkan -- bug ditemukan 8 Des 2026 lewat E2E: frontend
+  // sebelumnya tetap mengirim KEDUA sinyal (apply_discount=true DAN
+  // voucher_id terisi) ke create_booking_atomic walau discountAmount di
+  // atas sudah "diputuskan" di layar, sehingga RPC menolak transaksi
+  // dengan pesan Postgres mentah. discountAmount/voucherDiscountAmount di
+  // bawah ini SUDAH jadi representasi yang benar untuk dikirim (pemenang
+  // > 0, yang kalah 0) -- payload submit WAJIB memakai nilai ini (bukan
+  // applyDiscount/selectedVoucherId mentah) supaya pengiriman payload
+  // selalu konsisten dengan apa yang ditampilkan di layar.
+  const voucherConflictActive = !business.voucher_combine_with_member_discount && !!selectedVoucher && discountAmount > 0;
   let voucherDiscountAmount = rawVoucherAmount;
-  if (!business.voucher_combine_with_member_discount && selectedVoucher && discountAmount > 0) {
+  if (voucherConflictActive) {
     if (discountAmount >= rawVoucherAmount) {
       voucherDiscountAmount = 0;
     } else {
       discountAmount = 0;
     }
   }
+  // Pemenang konflik ini -- dipakai baik untuk payload submit maupun baris
+  // info UI di bawah "Voucher tersedia (N), terapkan?".
+  const voucherConflictWinner: 'member' | 'voucher' | null = voucherConflictActive
+    ? discountAmount > 0
+      ? 'member'
+      : 'voucher'
+    : null;
 
   // Potongan Harga Manual (Rp, brief 7 Des 2026, migration 092) --
   // diterapkan TERAKHIR (setelah diskon member + voucher), diklem lewat
@@ -1339,12 +1360,21 @@ export function NewBookingModal({
           // Pelanggan + Member/Diskon (brief 23 Nov 2026) -- RPC yang
           // membaca persen sungguhan dari customer_types, nilai ini cuma
           // menentukan APAKAH dicoba sama sekali (staf melepas centang =
-          // false).
-          apply_discount: applyDiscount,
+          // false). Kalau voucherConflictActive (member+voucher sama-sama
+          // diminta, rental tidak menggabungkan) -- WAJIB kirim cuma SATU
+          // sisi (bug 8 Des 2026: dulu applyDiscount mentah dikirim apa
+          // adanya di sini walau sudah "kalah" di layar, RPC menolak
+          // karena menerima KEDUA sinyal sekaligus). Checkbox-nya sendiri
+          // (applyDiscount state) TIDAK diubah -- staf tetap lihat
+          // centangnya menyala, cuma tidak ikut dikirim kalau kalah.
+          apply_discount: voucherConflictActive ? discountAmount > 0 : applyDiscount,
           // Voucher Pelanggan Setia (migration 090) -- ownership/status
           // divalidasi ULANG di dalam RPC, id di sini cuma penunjuk mana
-          // yang dipilih staf.
-          voucher_id: selectedVoucher ? selectedVoucherId : null,
+          // yang dipilih staf. Sama seperti di atas -- kalau kalah dalam
+          // konflik, voucher_id dikirim null (voucher TETAP tercentang di
+          // layar/tersedia untuk transaksi lain, cuma tidak dipakai di
+          // transaksi ini).
+          voucher_id: voucherConflictActive ? (voucherDiscountAmount > 0 ? selectedVoucherId : null) : selectedVoucher ? selectedVoucherId : null,
           // Potongan Harga Manual (Rp, migration 092) -- nominal
           // SUNGGUHAN diklem ULANG di dalam RPC (tidak dipercaya mentah
           // dari sini), alasan wajib kalau >0 (sudah divalidasi di form
@@ -1355,7 +1385,7 @@ export function NewBookingModal({
       });
     } catch (err) {
       setSubmitting(false);
-      setError((err as Error).message);
+      setError(mapBookingSubmitError((err as Error).message));
       return;
     }
     setSubmitting(false);
@@ -1656,8 +1686,10 @@ export function NewBookingModal({
                       className="accent-[#A65C2A]"
                     />
                     Voucher tersedia ({availableVouchers.length}), terapkan?
-                    {selectedVoucherId && !business.voucher_combine_with_member_discount && voucherDiscountAmount === 0 && rawVoucherAmount > 0 && (
-                      <span className="text-[#6E6853] font-normal">(diskon member lebih besar, voucher tidak dipakai)</span>
+                    {voucherConflictWinner && (
+                      <span className="text-[#6E6853] font-normal">
+                        (Dipakai yang lebih besar: {voucherConflictWinner === 'member' ? `Diskon ${selectedCustomerType?.name ?? 'Member'}` : 'Voucher Setia'})
+                      </span>
                     )}
                   </label>
                 )}
