@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { Search, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus, Package, ChevronDown, ChevronUp, X, Clock } from 'lucide-react';
 import { useAvailability } from '../hooks/useAvailability';
@@ -25,6 +25,39 @@ function writePaketCollapsed(collapsed: boolean) {
   } catch {
     // localStorage bisa gagal (private window, dll) -- aman diabaikan, cuma
     // berarti status lipat tidak diingat lintas sesi di perangkat itu.
+  }
+}
+
+// Jumlah baris skeleton saat Kalender memuat -- DIPERBAIKI 9 Des 2026
+// (Cloudflare Web Analytics, CLS residual 0.146): skeleton 8 Des sempat
+// pakai angka tetap (4 baris), yang tidak cocok untuk rental dengan jumlah
+// alat jauh lebih banyak/sedikit -- diganti mengingat jumlah alat TERAKHIR
+// per business di localStorage (pola usePrinterSettings.ts, try/catch),
+// fallback ke 4 kalau tidak ada/korup/pertama kali dibuka.
+const LAST_ITEM_COUNT_KEY = 'sewalog_kalender_last_item_count_v1';
+
+function readLastItemCount(businessId: string): number {
+  try {
+    const raw = localStorage.getItem(LAST_ITEM_COUNT_KEY);
+    if (!raw) return 4;
+    const parsed = JSON.parse(raw);
+    const n = parsed?.[businessId];
+    if (typeof n === 'number' && Number.isFinite(n) && n > 0) return Math.min(n, 12);
+    return 4;
+  } catch {
+    return 4;
+  }
+}
+
+function writeLastItemCount(businessId: string, count: number) {
+  try {
+    const raw = localStorage.getItem(LAST_ITEM_COUNT_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    const next = typeof parsed === 'object' && parsed !== null ? parsed : {};
+    next[businessId] = count;
+    localStorage.setItem(LAST_ITEM_COUNT_KEY, JSON.stringify(next));
+  } catch {
+    // localStorage bisa gagal -- aman diabaikan, skeleton jatuh balik ke 4 baris.
   }
 }
 
@@ -108,6 +141,11 @@ export function CalendarScreen({
 
   const { data, loading, error } = useAvailability(session, numDays, baseDate);
   const { bundles } = useBundles(businessId);
+
+  const [skeletonRowCount] = useState(() => readLastItemCount(businessId));
+  useEffect(() => {
+    if (data?.items) writeLastItemCount(businessId, data.items.length);
+  }, [businessId, data?.items]);
 
   const bundleAvailabilities = useMemo(() => {
     if (!data?.items) return [];
@@ -471,9 +509,11 @@ export function CalendarScreen({
         // layar pertama yang dilihat (bagian 4 CLAUDE.md), jadi lonjakan
         // dari satu baris teks ke daftar penuh di sini kemungkinan
         // kontributor terbesar skor CLS <main> 0.906 (Cloudflare Web
-        // Analytics 8 Des 2026).
+        // Analytics 8 Des 2026). Jumlah baris mengikuti jumlah alat
+        // TERAKHIR yang dimuat untuk business ini (bukan angka tetap 4,
+        // perbaikan CLS residual 0.146 9 Des 2026).
         <div className="space-y-3 animate-pulse" aria-busy="true" aria-label="Memuat kalender">
-          {[0, 1, 2, 3].map((i) => (
+          {Array.from({ length: skeletonRowCount }, (_, i) => (
             <div key={i} className="bg-[#FBFAF4] rounded-2xl p-4 border border-[#DBD5C1] h-24" />
           ))}
         </div>
