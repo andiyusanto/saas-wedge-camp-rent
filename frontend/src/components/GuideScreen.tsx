@@ -146,6 +146,7 @@ function SectionLink({ id, children }: { id: string; children: ReactNode }) {
 // Pesanan Online, Langganan, Panduan -- Setup/Catat Transaksi/Pasang di
 // Layar Utama bukan tab, ditaruh di posisi yang logis mengajarkan alurnya.
 const TOC: { id: string; num: string; title: string }[] = [
+  { id: 'g-faq', num: '0', title: 'Pertanyaan yang sering ditanya' },
   { id: 'g-setup', num: '1', title: 'Masuk & Setup Usaha' },
   { id: 'g-pasang', num: '1b', title: 'Pasang Sewalog di Layar Utama' },
   { id: 'g-kalender', num: '2', title: 'Kalender Ketersediaan' },
@@ -223,6 +224,102 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           ))}
         </div>
       </div>
+
+      <Section id="g-faq" num="0" title="Pertanyaan yang sering ditanya" kicker="Jawaban singkat untuk pertanyaan yang paling sering muncul.">
+        <p className="font-bold text-xs">Bagaimana melihat transaksi yang belum diambil atau sedang disewa?</p>
+        <Steps
+          items={[
+            <>Buka tab <Ui>Transaksi Aktif</Ui>.</>,
+            <>Tekan filter <Ui>Siap Diambil</Ui> untuk transaksi yang belum diambil pelanggan, atau filter{' '}
+              <Ui>Sedang Disewa</Ui> untuk yang sudah diambil dan masih berjalan.</>,
+            <>Angka di dalam kurung pada tiap filter menunjukkan jumlah transaksinya.</>,
+          ]}
+        />
+        <p className="text-xs">
+          Selengkapnya di <SectionLink id="g-transaksi-aktif">bagian 3, Transaksi Aktif</SectionLink>.
+        </p>
+
+        <p className="font-bold text-xs mt-3">Pelanggan mau ganti/tambah alat sebelum diambil?</p>
+        <Steps
+          items={[
+            <>Cari transaksinya di tab <Ui>Transaksi Aktif</Ui> — statusnya harus masih <Ui>Siap Diambil</Ui>.</>,
+            <>Tekan tombol <Ui>Ubah Alat</Ui> di kartu transaksi itu.</>,
+            <>Tambah, kurangi jumlah, atau hapus alat. Minimal satu alat harus tetap tersisa.</>,
+            <>Tekan <Ui>Simpan</Ui>, lalu <Ui>Kirim Rincian Baru via WA</Ui> ke pelanggan.</>,
+          ]}
+        />
+        <p className="text-xs">
+          Selengkapnya di <SectionLink id="g-transaksi-aktif">bagian 3, Transaksi Aktif</SectionLink>.
+        </p>
+
+        <p className="font-bold text-xs mt-3">Pelanggan mau melunasi sisa pembayaran?</p>
+        <Steps
+          items={[
+            <>Cari transaksinya di tab <Ui>Transaksi Aktif</Ui>.</>,
+            <>Tekan <Ui>Catat Pembayaran</Ui>, lalu pakai tombol cepat <Ui>Lunasi sisa</Ui> atau isi nominalnya sendiri.</>,
+            <>Kalau pelanggan baru mau bayar tepat saat ambil atau kembalikan barang, centang <Ui>Lunasi sekarang</Ui>{' '}
+              di dialog <Ui>Tandai Barang Diambil</Ui> atau <Ui>Proses Pengembalian</Ui> — tidak perlu buka{' '}
+              <Ui>Catat Pembayaran</Ui> terpisah.</>,
+          ]}
+        />
+        <p className="text-xs">
+          Selengkapnya di <SectionLink id="g-transaksi-aktif">bagian 3, Transaksi Aktif</SectionLink>, bagian Pelunasan.
+        </p>
+
+        <p className="font-bold text-xs mt-3">Cara mencatat penjualan tanpa sewa (mis. refill gas)?</p>
+        <Steps
+          items={[
+            <>Tekan <Ui>Jual Barang</Ui> di bagian atas layar — tombol ini cuma muncul kalau usahamu sudah punya
+              minimal satu Barang Jual yang aktif.</>,
+            <>Cari barang atau jasa yang mau dijual, atur jumlahnya, lalu pilih cara bayar.</>,
+            <>Belum ada di daftar? Tambahkan dulu lewat <Ui>Katalog &amp; Stok Alat</Ui>, bagian Barang Jual — kalau
+              barangnya tidak punya stok (misalnya jasa cuci), centang <Ui>Jasa (tanpa stok)</Ui> saat menambahkannya.</>,
+          ]}
+        />
+        <p className="text-xs">
+          Selengkapnya di <SectionLink id="g-katalog">bagian 5, Katalog &amp; Stok Alat</SectionLink>.
+        </p>
+
+        <p className="font-bold text-xs mt-3">Cara mengetik harga dan nominal uang?</p>
+        <Steps
+          items={[
+            <>Ketik angkanya langsung, boleh pakai titik pemisah ribuan — misalnya ketik "25.000", otomatis
+              terformat sambil mengetik dan tersimpan sebagai angka yang benar (25000).</>,
+            <>Kalau nominal yang kamu ketik kecil (1–999), muncul peringatan kecil menanyakan apakah maksudnya
+              angka itu dikali seribu — ini cuma pengingat, tidak menghalangi kamu menyimpan nominal itu kalau
+              memang benar segitu.</>,
+          ]}
+        />
+
+        <p className="font-bold text-xs mt-3">Kenapa denda telat Rp0?</p>
+        <Steps
+          items={[
+            <>Buka kartu transaksinya di <Ui>Transaksi Aktif</Ui> — di bawah <Ui>Perkiraan denda telat saat ini</Ui>{' '}
+              selalu ada keterangan singkat kenapa.</>,
+            <>Kalau keterangannya soal tarif hari lanjutan alat itu Rp0, isi tarifnya di <Ui>Katalog &amp; Stok
+              Alat</Ui> — atau pakai kartu <Ui>Skema Sewa Kamu</Ui> di Kelola Usaha, yang punya tombol untuk mengisi
+              otomatis tarif lewat paket ke semua alat sekaligus.</>,
+            <>Kalau keterangannya bilang usaha ini diatur mode <Ui>Tanpa denda</Ui>, dendanya memang sengaja Rp0 —
+              ganti <Ui>Cara Hitung Denda Telat</Ui> di Kelola Usaha kalau mau diaktifkan lagi.</>,
+          ]}
+        />
+        <p className="text-xs">
+          Selengkapnya di <SectionLink id="g-transaksi-aktif">bagian 3, Transaksi Aktif</SectionLink>, bagian Cara
+          dihitung denda keterlambatan.
+        </p>
+
+        <p className="font-bold text-xs mt-3">Cara mengatur sewa per hari, per malam, atau paket?</p>
+        <Steps
+          items={[
+            <>Buka <Ui>Kelola Usaha</Ui>, lalu cari kartu <Ui>Skema Sewa Kamu</Ui> di bagian paling atas.</>,
+            <>Pilih salah satu: Per hari, Per malam, atau Paket N hari — lalu tekan <Ui>Simpan Skema</Ui>.</>,
+          ]}
+        />
+        <Note>Kartu ini hanya terlihat dan bisa diatur oleh pemilik usaha.</Note>
+        <p className="text-xs">
+          Selengkapnya di <SectionLink id="g-kelola-usaha">bagian 7, Kelola Usaha</SectionLink>.
+        </p>
+      </Section>
 
       <Section id="g-setup" num="1" title="Masuk & Setup Usaha" kicker="Langkah pertama saat pertama kali membuka Sewalog.">
         <p>
@@ -312,204 +409,235 @@ export function GuideScreen({ businessName }: { businessName: string }) {
         </Note>
       </Section>
 
-      <Section id="g-transaksi-aktif" num="3" title="Transaksi Aktif" kicker="Daftar transaksi aktif — status pengambilan barang, jaminan yang ditahan, dan dua jenis denda dipisah eksplisit.">
-        <p>Empat kartu ringkasan di atas: Sewa Terlambat, Jaminan Ditahan, Sedang Disewa, dan Tunggakan Denda. Bisa difilter per status transaksi di bawahnya.</p>
+      <Section id="g-transaksi-aktif" num="3" title="Transaksi Aktif" kicker="Daftar transaksi yang masih berjalan — dari belum diambil sampai selesai dikembalikan.">
+        <p>
+          Empat kartu ringkasan di atas: Sewa Terlambat, Jaminan Ditahan, Sedang Disewa, dan Tunggakan Denda. Tekan
+          filter di bawahnya untuk melihat transaksi per status, misalnya <Ui>Siap Diambil</Ui> (belum diambil
+          pelanggan) atau <Ui>Sedang Disewa</Ui> (sudah diambil, masih berjalan).
+        </p>
         <Note>
-          Jaminan untuk transaksi <Ui>Siap Diambil</Ui> belum sungguhan diterima (barang+identitas belum diserahkan)
-          — tampil netral "Rencana saat ambil", BUKAN "Ditahan", dan TIDAK ikut dihitung di kartu{' '}
-          <Ui>Jaminan Ditahan</Ui>. Baru berubah jadi "Ditahan" setelah dikonfirmasi lewat dialog saat{' '}
-          <Ui>Tandai Barang Diambil</Ui> ditekan.
+          Jaminan untuk transaksi <Ui>Siap Diambil</Ui> belum sungguhan diterima. Barang dan identitasnya belum
+          diserahkan pelanggan. Jadi tampilannya netral, "Rencana saat ambil", bukan "Ditahan" — dan belum ikut
+          dihitung di kartu <Ui>Jaminan Ditahan</Ui>. Tampilannya baru berubah jadi "Ditahan" setelah dikonfirmasi
+          lewat dialog <Ui>Tandai Barang Diambil</Ui>.
         </Note>
-        <p className="font-bold text-xs mt-2">Alur satu transaksi</p>
+
+        <p className="font-bold text-xs mt-2">Cara memproses satu transaksi dari ambil sampai kembali</p>
         <Steps
           items={[
             <>
-              Saat pelanggan mengambil barang: tekan <Ui>Tandai Barang Diambil</Ui> — muncul dialog pengingat
-              jaminan, wajib dicentang sebelum lanjut (bisa ganti jenis jaminan kalau pelanggan bawa yang beda, mis.
-              SIM bukan KTP, atau pilih jaminan kalau transaksinya belum punya sama sekali).
+              Saat pelanggan mengambil barang, tekan <Ui>Tandai Barang Diambil</Ui>. Muncul dialog pengingat jaminan —
+              centang dulu sebelum lanjut. Di dialog ini kamu juga bisa ganti jenis jaminan kalau pelanggan membawa
+              yang beda. Contoh: pelanggan membawa SIM, padahal rencananya KTP. Kalau transaksinya belum punya
+              jaminan sama sekali, pilih jenisnya di sini.
             </>,
-            <>Saat barang dikembalikan: tekan <Ui>Kembalikan</Ui> — kalkulator denda keterlambatan otomatis menyarankan nominal sesuai tanggal jatuh tempo, dan jaminan bisa langsung dilepas dari layar yang sama.</>,
-            <>Kalau ada kerusakan/kehilangan alat: tekan <Ui>Tambah Denda</Ui> kapan saja sebelum transaksi selesai — dipisah dari denda keterlambatan, karena keduanya bisa muncul bersamaan dalam satu transaksi.</>,
+            <>
+              Saat barang dikembalikan, tekan <Ui>Proses Pengembalian</Ui>. Kalkulator denda keterlambatan langsung
+              menyarankan nominalnya sesuai tanggal jatuh tempo, dan jaminan bisa dilepas dari layar yang sama.
+            </>,
+            <>
+              Kalau alatnya rusak atau hilang, tekan <Ui>Tambah Denda</Ui> kapan saja sebelum transaksi selesai.
+              Denda ini terpisah dari denda keterlambatan — keduanya bisa muncul bersamaan dalam satu transaksi.
+            </>,
           ]}
         />
         <Note>
-          Di dialog <Ui>Tandai Barang Diambil</Ui>, ada juga tombol opsional untuk memotret/memilih foto penyewa —
-          cukup foto wajah/setengah badan untuk bukti siapa yang bawa barang kalau ada sengketa jaminan nanti.{' '}
-          <strong>Jangan foto KTP/dokumen identitas apa pun</strong> — Sewalog sengaja tidak pernah menyimpan itu.
-          Kalau unggahnya gagal (mis. koneksi lambat), transaksi tetap bisa dilanjutkan tanpa foto — tidak
-          menghalangi proses Ambil. Foto yang sudah ada sebelumnya tidak hilang kalau tidak dipilih foto baru.
+          Dialog <Ui>Tandai Barang Diambil</Ui> juga punya tombol opsional untuk memotret atau memilih foto penyewa.
+          Cukup foto wajah atau setengah badan, sebagai bukti siapa yang membawa barang kalau nanti ada sengketa
+          jaminan. <strong>Jangan foto KTP atau dokumen identitas apa pun</strong> — Sewalog tidak menyimpan itu.
+          Kalau fotonya gagal diunggah, misalnya karena koneksi lambat, transaksi tetap bisa dilanjutkan tanpa foto.
+          Foto yang sudah ada sebelumnya tidak hilang kalau kamu tidak memilih foto baru.
         </Note>
         <Note>
           Denda keterlambatan dan denda kerusakan/kehilangan sengaja ditampilkan sebagai dua angka terpisah, tidak
-          digabung — supaya pemilik bisa langsung tahu penyebabnya tanpa membuka rincian lebih dulu.
+          digabung. Pemilik usaha bisa langsung tahu penyebabnya tanpa membuka rincian lebih dulu.
         </Note>
-        <Note>
-          Tarif denda keterlambatan mengikuti harga per hari alatnya (<SectionLink id="g-katalog">bagian 5</SectionLink>), bukan cuma tarif hari pertama —
-          kalau alatmu punya harga per hari yang lebih murah untuk sewa lama, telat dihitung pakai tarif hari
-          berikutnya sesuai pola itu. Contoh: sewa 2 hari lalu telat 1 hari, dendanya pakai tarif hari ke-3 alat itu,
-          bukan tarif hari ke-1. Alat dengan harga tetap tidak berubah perhitungannya. Dihitung per alat (rinciannya
-          tampil di layar <Ui>Kembalikan</Ui>), tetap menghormati toleransi telat usaha (<SectionLink id="g-setup">bagian 1</SectionLink>) sebelum mulai
+
+        <p className="font-bold text-xs mt-2">Cara dihitung denda keterlambatan</p>
+        <p>
+          Tarif denda keterlambatan mengikuti harga per hari alatnya (<SectionLink id="g-katalog">bagian 5</SectionLink>),
+          bukan cuma tarif hari pertama. Kalau alatmu punya harga per hari yang lebih murah untuk sewa lama, telat
+          dihitung pakai tarif hari berikutnya sesuai pola itu. Contoh: sewa 2 hari lalu telat 1 hari — dendanya pakai
+          tarif hari ke-3 alat itu, bukan tarif hari ke-1. Alat dengan harga tetap (tidak bertingkat) dihitung seperti
+          biasa, tidak berubah. Dendanya dihitung per alat, rinciannya tampil di layar <Ui>Proses Pengembalian</Ui>.
+          Toleransi telat usaha (<SectionLink id="g-setup">bagian 1</SectionLink>) tetap dihormati sebelum mulai
           dihitung, dan nominalnya tetap bisa diubah manual sebelum disimpan.
-        </Note>
+        </p>
         <LateFeeIllustration />
         <Note>
-          Di layar <Ui>Kembalikan</Ui>, saran denda keterlambatan bisa ditekan <Ui>Bebaskan denda</Ui> (mis. kalau
-          pelanggan sudah mengabari telat duluan) — nominalnya jadi Rp0, lalu alasan WAJIB diisi (ada 3 pilihan cepat
-          atau tulis bebas). Bisa dibatalkan sebelum disimpan (kembali ke saran semula). Denda kerusakan/kehilangan
-          TIDAK ikut terpengaruh. Pembebasan tercatat di kartu Riwayat ("Denda telat dibebaskan (Rp X) — alasan") dan
-          kolom <Ui>Denda Dibebaskan</Ui> di Laporan — TIDAK muncul di struk/Nota pelanggan.
+          Di layar <Ui>Proses Pengembalian</Ui>, saran denda keterlambatan bisa ditekan <Ui>Bebaskan denda</Ui>.
+          Contoh: pelanggan sudah mengabari telat duluan. Nominalnya jadi Rp0, lalu alasan harus diisi — ada 3 pilihan
+          cepat atau bisa tulis sendiri. Masih bisa dibatalkan sebelum disimpan, kembali ke saran semula. Denda
+          kerusakan/kehilangan tidak ikut terpengaruh oleh pembebasan ini. Pembebasan tercatat di kartu Riwayat
+          ("Denda telat dibebaskan (Rp X) — alasan") dan kolom <Ui>Denda Dibebaskan</Ui> di Laporan — tidak muncul
+          di struk atau Nota yang dilihat pelanggan.
         </Note>
         <Note>
-          Kalau <Ui>Perkiraan denda telat saat ini</Ui> menunjukkan Rp0 padahal transaksinya sudah lewat batas,
-          selalu ada keterangan singkat di bawahnya kenapa — mis. "Cara Hitung Denda Telat diatur Tanpa denda
+          Kalau <Ui>Perkiraan denda telat saat ini</Ui> menunjukkan Rp0 padahal transaksinya sudah lewat batas, ada
+          keterangan singkat di bawahnya yang menjelaskan kenapa. Contoh: "Cara Hitung Denda Telat diatur Tanpa denda
           otomatis", "Tarif lewat paket alat ini Rp0 (diatur saat transaksi dicatat)", atau "Nominal Rp/jam belum
-          diisi". Keterangan ini dibaca dari pengaturan yang tersimpan SAAT transaksi itu dicatat (bukan pengaturan
-          yang berlaku sekarang) — supaya tidak membingungkan kalau sejak itu pengaturannya sudah diubah.
+          diisi". Keterangan ini dibaca dari pengaturan yang berlaku saat transaksi itu dicatat, bukan pengaturan
+          yang berlaku sekarang — supaya tidak membingungkan kalau pengaturannya sudah berubah sejak itu.
         </Note>
         <Note>
-          Untuk transaksi dengan lebih dari satu alat, denda kerusakan/kehilangan bisa ditautkan ke alat spesifik
-          mana yang kena (muncul sebagai pilihan dropdown di <Ui>Tambah Denda</Ui> dan di layar <Ui>Kembalikan</Ui>)
-          — nama alatnya lalu ikut tampil di rincian denda, struk WA, dan Nota Sewa. Untuk transaksi satu alat,
-          penautan ini otomatis, tidak perlu dipilih manual.
+          Untuk transaksi dengan lebih dari satu alat, denda kerusakan/kehilangan bisa ditautkan ke alat tertentu —
+          pilih dari dropdown di <Ui>Tambah Denda</Ui> atau di layar <Ui>Proses Pengembalian</Ui>. Nama alatnya lalu
+          ikut tampil di rincian denda, struk WA, dan Nota Sewa. Untuk transaksi dengan satu alat, penautan ini
+          otomatis, tidak perlu dipilih manual.
         </Note>
         <Note>
-          Batas waktu pengembalian dihitung dari jam <Ui>Tandai Barang Diambil</Ui> ditekan (jam pengambilan barang
-          sungguhan, muncul sebagai baris "Diambil: ..." di kartu transaksi) — bukan dari jam transaksi pertama kali
-          dicatat. Untuk booking yang dipesan duluan lalu diambil beberapa hari kemudian, ini memastikan toleransi
-          telat dihitung dari jam ambil yang benar, bukan jam pesan.
+          Batas waktu pengembalian dihitung dari jam <Ui>Tandai Barang Diambil</Ui> ditekan — jam pengambilan barang
+          yang sungguhan, muncul sebagai baris "Diambil: ..." di kartu transaksi. Bukan dari jam transaksi pertama
+          kali dicatat. Jadi untuk transaksi yang dipesan duluan lalu baru diambil beberapa hari kemudian, toleransi
+          telat tetap dihitung dari jam ambil yang benar, bukan jam pesan.
         </Note>
         <Note>
-          Boleh menekan <Ui>Tandai Barang Diambil</Ui> SEBELUM tanggal Mulai Sewa (pelanggan ambil lebih awal) — stok
-          malam tambahan itu ikut dicek otomatis, sama seperti transaksi normal. Kalau muncul pesan{' '}
-          <em>"Alat ... tidak cukup pada ..."</em>, artinya alat itu sudah dipakai transaksi lain pada malam
-          tersebut — transaksi TETAP berstatus <Ui>Siap Diambil</Ui> (tidak ada yang berubah/hilang), coba lagi nanti
-          atau tanyakan ke pelanggan apa bisa ambil di tanggal Mulai Sewa aslinya.
+          Kamu boleh menekan <Ui>Tandai Barang Diambil</Ui> sebelum tanggal <Ui>Mulai Sewa</Ui>, misalnya kalau
+          pelanggan ambil lebih awal. Stok malam tambahan itu ikut dicek otomatis, sama seperti transaksi biasa.
+          Kalau muncul pesan <em>"Alat ... tidak cukup pada ..."</em>, artinya alat itu sudah dipakai transaksi lain
+          pada malam tersebut. Transaksinya tetap berstatus <Ui>Siap Diambil</Ui>, tidak ada yang berubah atau
+          hilang — coba lagi nanti, atau tanyakan ke pelanggan apakah bisa ambil di tanggal Mulai Sewa aslinya.
         </Note>
+
+        <p className="font-bold text-xs mt-2">Cara mengubah tanggal ambil atau kembali</p>
         <p>
-          Transaksi bisa <Ui>Dibatalkan</Ui> kapan saja sebelum selesai — jaminan yang ditahan otomatis dilepas begitu
-          dibatalkan.
-        </p>
-        <p className="font-bold text-xs mt-2">Ubah Jadwal &amp; Perpanjang</p>
-        <p>
-          Tombol <Ui>Ubah Jadwal</Ui> (transaksi <Ui>Siap Diambil</Ui>, boleh ganti tanggal ambil DAN kembali) atau{' '}
-          <Ui>Perpanjang</Ui> (transaksi <Ui>Aktif</Ui>, cuma tanggal kembali yang bisa dimajukan) di tiap kartu
-          transaksi. Stok tanggal baru dicek otomatis, dan kalau jumlah hari berubah, total harga dihitung ulang dari
-          tarif alat SAAT transaksi ini dibuat (bukan harga katalog sekarang) — tetap bisa diubah manual kalau perlu.
-          Perpanjang otomatis menggeser batas telat, jadi pelanggan yang minta tambah hari sebelum terlambat tidak
-          kena denda. Kalau pelanggan sedang berdiskon, total baru ikut dipotong persen yang SAMA seperti saat
-          transaksi ini dibuat (bukan jenis pelanggan yang berlaku sekarang, kalau sudah diubah).
+          Tekan <Ui>Ubah Jadwal</Ui> kalau transaksinya masih <Ui>Siap Diambil</Ui> — tanggal ambil dan kembali
+          boleh berubah dua-duanya. Tekan <Ui>Perpanjang</Ui> kalau transaksinya <Ui>Sedang Disewa</Ui> — hanya
+          tanggal kembali yang bisa dimajukan. Dua tombol ini ada di tiap kartu transaksi. Stok tanggal baru dicek
+          otomatis. Kalau jumlah harinya berubah, total harga dihitung ulang dari tarif alat saat transaksi ini
+          dibuat (bukan harga katalog sekarang) — tetap bisa diubah manual kalau perlu. <Ui>Perpanjang</Ui> otomatis
+          menggeser batas telat, jadi pelanggan yang minta tambah hari sebelum terlambat tidak kena denda. Kalau
+          pelanggan sedang berdiskon, total barunya ikut dipotong persen yang sama dengan saat transaksi ini dibuat
+          — bukan jenis pelanggan yang berlaku sekarang, kalau sudah diubah belakangan.
         </p>
         <RescheduleVsExtendIllustration />
         <Note>
-          Owner bisa atur <Ui>Ubah Jadwal paling lambat H-berapa</Ui> di Kelola Usaha — ini CUMA PERINGATAN, bukan
-          penolakan. Mengubah jadwal setelah batas ini lewat tetap bisa dilakukan oleh owner maupun karyawan, asal
-          kolom <Ui>Alasan perubahan</Ui> diisi. Aturan ini tidak berlaku untuk Perpanjang (barang sudah diambil).
-          Semua perubahan tercatat di <Ui>Riwayat Perubahan Jadwal</Ui> di kartu transaksi, lengkap dengan siapa,
-          kapan, dan alasannya — lalu ada tombol <Ui>Kirim Jadwal Baru via WA</Ui> untuk kabari pelanggan.
+          Pemilik usaha bisa atur <Ui>Ubah Jadwal paling lambat H-berapa</Ui> di Kelola Usaha. Ini cuma peringatan,
+          bukan penolakan. Mengubah jadwal setelah batas ini lewat tetap bisa dilakukan, baik oleh pemilik maupun
+          karyawan — asal kolom <Ui>Alasan perubahan</Ui> diisi. Aturan ini tidak berlaku untuk <Ui>Perpanjang</Ui>,
+          karena barangnya sudah diambil. Semua perubahan tercatat di <Ui>Riwayat Perubahan Jadwal</Ui> pada kartu
+          transaksi, lengkap dengan siapa, kapan, dan alasannya. Ada juga tombol <Ui>Kirim Jadwal Baru via WA</Ui>{' '}
+          untuk mengabari pelanggan.
         </Note>
-        <p className="font-bold text-xs mt-2">Ubah Alat</p>
+
+        <p className="font-bold text-xs mt-2">Pelanggan mau ganti atau tambah alat sebelum diambil?</p>
         <p>
-          Tombol <Ui>Ubah Alat</Ui> (transaksi <Ui>Siap Diambil</Ui> saja — tanggal tidak ikut berubah di sini)
-          untuk menambah, mengurangi jumlah, atau menghapus alat sebelum barang diambil. Alat yang sudah ada tetap
-          pakai harga saat transaksi dibuat, alat baru pakai harga katalog sekarang, dan stok dicek ulang otomatis.
-          Minimal satu alat harus tersisa — kalau mau membatalkan seluruh pesanan, pakai tombol <Ui>Batalkan</Ui>.
-          Semua perubahan tercatat di <Ui>Riwayat Ubah Alat</Ui>, lalu ada tombol{' '}
-          <Ui>Kirim Rincian Baru via WA</Ui> untuk kabari pelanggan.
+          Tekan <Ui>Ubah Alat</Ui>. Tombol ini cuma muncul untuk transaksi <Ui>Siap Diambil</Ui> — tanggalnya tidak
+          ikut berubah di sini. Pakai untuk menambah, mengurangi jumlah, atau menghapus alat sebelum barang diambil.
+          Alat yang sudah ada tetap pakai harga saat transaksi dibuat, alat baru pakai harga katalog sekarang, dan
+          stoknya dicek ulang otomatis. Minimal satu alat harus tetap tersisa — kalau mau membatalkan seluruh
+          pesanan, pakai tombol <Ui>Batalkan</Ui> sebagai gantinya. Semua perubahan tercatat di{' '}
+          <Ui>Riwayat Ubah Alat</Ui>, lalu ada tombol <Ui>Kirim Rincian Baru via WA</Ui> untuk mengabari pelanggan.
         </p>
         <Note>
           Transaksi berisi paket (<SectionLink id="g-katalog">bagian 5</SectionLink>) tampil terkelompok di{' '}
-          <Ui>Ubah Alat</Ui> di bawah judul "Paket X" — selama tidak disentuh, label paketnya tetap ada. Mengubah
-          jumlah atau menghapus salah satu baris komponen melepas label paket untuk SISA baris di grup itu juga
-          (bukan cuma baris yang diubah), tapi harga baris lain yang tidak disentuh tidak ikut berubah. Alat baru
-          yang ditambah lewat Ubah Alat tidak pernah ikut jadi bagian paket.
+          <Ui>Ubah Alat</Ui>, di bawah judul "Paket X". Selama tidak disentuh, paketnya tetap tampil sebagai satu
+          kelompok. Kalau kamu mengubah jumlah atau menghapus salah satu baris komponennya, kelompok itu dilepas —
+          sisa barisnya ikut lepas juga, bukan cuma baris yang diubah. Harga baris lain yang tidak disentuh tetap
+          sama, tidak ikut berubah. Alat baru yang ditambah lewat <Ui>Ubah Alat</Ui> tidak pernah ikut jadi bagian
+          paket.
         </Note>
         <Note>
-          Kotak <Ui>Cari alat</Ui> dan <Ui>Cari barang jual</Ui> di <Ui>Ubah Alat</Ui> (barang jual cuma muncul
-          kalau lebih dari 5) ikut aturan yang sama: alat/barang yang sudah dicentang tetap kelihatan walau tidak
-          cocok kata kunci, dan menekan Enter di kotak cari tidak akan menutup/menyimpan form secara tidak sengaja.
+          Di <Ui>Ubah Alat</Ui> ada kotak <Ui>Cari alat</Ui> dan <Ui>Cari barang jual</Ui> (yang kedua cuma muncul
+          kalau barang jualnya lebih dari 5 jenis). Alat atau barang yang sudah dicentang tetap kelihatan walau
+          tidak cocok dengan kata kuncinya. Menekan Enter di kotak cari ini tidak akan menutup atau menyimpan
+          formnya secara tidak sengaja.
         </Note>
-        <Note>
+
+        <p className="font-bold text-xs mt-2">Cara mencetak atau mengirim nota</p>
+        <p>
           Tombol <Ui>Cetak Nota</Ui> di tiap kartu transaksi membuka versi nota yang bisa langsung dicetak atau
-          disimpan sebagai PDF lewat dialog print browser (pilih tujuan "Simpan sebagai PDF") — tidak perlu aplikasi
+          disimpan sebagai PDF lewat dialog print browser — pilih tujuan "Simpan sebagai PDF", tidak perlu aplikasi
           tambahan. Di jendela yang sama ada juga tombol <Ui>Cetak Struk</Ui> untuk printer struk kecil (thermal) —
           lihat <SectionLink id="g-cetak-thermal">bagian 3b</SectionLink>.
-        </Note>
+        </p>
         <Note>
           Struk WA dan Nota Sewa untuk transaksi berisi paket menampilkan "Paket X ×N" sebagai satu baris ringkas,
           dengan rincian alat penyusunnya di bawahnya — bukan daftar alat lepas tanpa pengelompokan.
         </Note>
 
-        <p className="font-bold text-xs mt-2">Biaya Lain (ongkir, dsb)</p>
+        <p className="font-bold text-xs mt-2">Kalau ada biaya tambahan di luar harga sewa</p>
         <p>
-          Tekan <Ui>+ Biaya lain</Ui> di kartu transaksi, atau isi langsung di <Ui>Catat Transaksi</Ui>/dialog{' '}
-          <Ui>Proses Pengembalian</Ui>, untuk menambah biaya di luar harga sewa (mis. <Ui>Ongkir antar</Ui>,{' '}
-          <Ui>Ongkir jemput</Ui>, atau nama bebas lewat <Ui>Lainnya</Ui>) — nominal bebas, maksimal 5 baris per
-          transaksi. Biaya ini TERPISAH dari harga sewa: Ubah Jadwal/Perpanjang/Ubah Alat dan diskon pelanggan tidak
-          pernah menyentuhnya, tapi tetap ikut dijumlahkan ke <Ui>Sisa Tagihan</Ui> dan struk.
+          Tekan <Ui>+ Biaya lain</Ui> di kartu transaksi, atau isi langsung di <Ui>Catat Transaksi</Ui> maupun
+          dialog <Ui>Proses Pengembalian</Ui>. Dipakai untuk biaya seperti <Ui>Ongkir antar</Ui>,{' '}
+          <Ui>Ongkir jemput</Ui>, atau nama bebas lewat <Ui>Lainnya</Ui>. Nominalnya bebas, maksimal 5 baris per
+          transaksi. Biaya ini terpisah dari harga sewa — <Ui>Ubah Jadwal</Ui>, <Ui>Perpanjang</Ui>,{' '}
+          <Ui>Ubah Alat</Ui>, dan diskon pelanggan tidak pernah menyentuhnya. Tapi tetap ikut dijumlahkan ke{' '}
+          <Ui>Sisa Tagihan</Ui> dan ke struk.
         </p>
         <Note>
-          Hapus biaya lain boleh dilakukan owner maupun karyawan SELAMA transaksi belum Selesai/Dibatalkan — setelah
-          itu cuma owner yang bisa menghapusnya (pola sama Batalkan transaksi tertutup).
+          Hapus biaya lain boleh dilakukan pemilik maupun karyawan selama transaksinya belum{' '}
+          <Ui>Selesai</Ui>/<Ui>Dibatalkan</Ui>. Setelah itu, cuma pemilik usaha yang bisa menghapusnya — sama
+          seperti aturan membatalkan transaksi yang sudah tertutup, lihat bagian Batalkan di bawah.
         </Note>
 
-        <p className="font-bold text-xs mt-2">Pelunasan (melunasi DP)</p>
+        <p className="font-bold text-xs mt-2">Pelanggan mau melunasi sisa pembayaran?</p>
         <p>
-          <Ui>Sisa Tagihan</Ui> di tiap kartu sekarang menghitung sewa + barang jual + denda + biaya lain dikurangi
-          yang sudah dibayar — kalau negatif (lebih bayar, mis. setelah Ubah Alat mengurangi total setelah pelanggan
-          sudah bayar), tampil sebagai <Ui>Lebih Bayar</Ui> (bukan "LUNAS") supaya tidak kelupaan
-          dikembalikan/dikoreksi.
+          <Ui>Sisa Tagihan</Ui> di tiap kartu menghitung sewa + barang jual + denda + biaya lain, dikurangi yang
+          sudah dibayar. Kalau hasilnya negatif, artinya pelanggan bayar lebih dari seharusnya — misalnya setelah{' '}
+          <Ui>Ubah Alat</Ui> mengurangi total padahal pelanggan sudah bayar. Kondisi ini tampil sebagai{' '}
+          <Ui>Lebih Bayar</Ui>, bukan "LUNAS", supaya tidak lupa dikembalikan atau dikoreksi.
         </p>
         <Steps
           items={[
-            <>Tekan <Ui>Catat Pembayaran</Ui> di kartu transaksi (muncul kalau sisa belum 0) — isi nominal (ada
-              tombol cepat "Lunasi sisa"), cara bayar, catatan opsional. Karyawan boleh memakai ini.</>,
-            <>Atau centang <Ui>Lunasi sekarang</Ui> langsung di dialog <Ui>Tandai Barang Diambil</Ui> (sisa saat itu
-              baru sewa+barang jual, denda belum ada) atau di dialog <Ui>Proses Pengembalian</Ui> SETELAH denda
-              diisi (sisa sudah termasuk denda).</>,
+            <>
+              Tekan <Ui>Catat Pembayaran</Ui> di kartu transaksi — tombol ini muncul kalau sisanya belum 0. Isi
+              nominalnya (ada tombol cepat <Ui>Lunasi sisa</Ui>), cara bayar, dan catatan opsional. Pemilik dan
+              karyawan bisa memakai tombol ini.
+            </>,
+            <>
+              Atau, kalau pelanggan baru mau bayar tepat saat ambil atau kembalikan barang, centang{' '}
+              <Ui>Lunasi sekarang</Ui> langsung di dialog <Ui>Tandai Barang Diambil</Ui> (sisanya baru dari sewa
+              dan barang jual, denda belum ada) atau di dialog <Ui>Proses Pengembalian</Ui> setelah dendanya diisi
+              (sisanya sudah termasuk denda) — tidak perlu buka <Ui>Catat Pembayaran</Ui> terpisah.
+            </>,
           ]}
         />
         <Note>
-          Pembayaran tidak bisa melebihi sisa tagihan — sistem menolaknya. Riwayat pembayaran (termasuk DP awal)
-          bisa dilihat di Nota (<Ui>Cetak Nota</Ui>) bersama status LUNAS/Sisa/Lebih Bayar.
+          Pembayaran tidak bisa melebihi sisa tagihan — sistem akan menolaknya. Riwayat pembayaran, termasuk DP awal,
+          bisa dilihat di Nota (tombol <Ui>Cetak Nota</Ui>) bersama status LUNAS/Sisa/Lebih Bayar.
         </Note>
         <Note>
           Kalau transaksi ini berasal dari Pesanan Online yang memilih <Ui>Rencana Bayar</Ui> (<SectionLink id="g-etalase">bagian 8</SectionLink>),
-          cara bayar di dialog pembayaran manapun otomatis terisi sesuai rencana itu — tetap bisa diganti kalau
+          cara bayar di dialog pembayaran manapun otomatis terisi sesuai rencana itu. Tetap bisa diganti kalau
           pelanggan akhirnya bayar dengan cara lain.
         </Note>
 
-        <p className="font-bold text-xs mt-2">Batalkan (bukan hapus)</p>
+        <p className="font-bold text-xs mt-2">Kalau pelanggan mau batalkan transaksi</p>
         <p>
-          Tidak ada hapus permanen transaksi di Sewalog — <Ui>Batalkan</Ui> cuma mengubah status, riwayatnya tetap
-          ada (siapa, kapan, alasan). Karyawan bisa membatalkan transaksi <Ui>Siap Diambil</Ui>/<Ui>Sedang Disewa</Ui>{' '}
-          seperti biasa. <strong>Pemilik usaha</strong> juga bisa membatalkan transaksi yang SUDAH{' '}
-          <Ui>Selesai</Ui>/<Ui>Terlambat</Ui> (lewat <Ui>Riwayat Transaksi</Ui>, <SectionLink id="g-riwayat">bagian 6</SectionLink>) untuk kasus salah input — alasan WAJIB diisi untuk ini.
+          Tidak ada hapus permanen transaksi di Sewalog. Tombol <Ui>Batalkan</Ui> cuma mengubah status — riwayatnya
+          tetap ada, lengkap dengan siapa, kapan, dan alasannya. Transaksi bisa dibatalkan kapan saja sebelum
+          selesai, dan jaminan yang ditahan otomatis dilepas begitu dibatalkan. Karyawan bisa membatalkan transaksi{' '}
+          <Ui>Siap Diambil</Ui>/<Ui>Sedang Disewa</Ui> seperti biasa. <strong>Pemilik usaha</strong> juga bisa
+          membatalkan transaksi yang sudah <Ui>Selesai</Ui>/<Ui>Terlambat</Ui> — lewat{' '}
+          <Ui>Riwayat Transaksi</Ui> (<SectionLink id="g-riwayat">bagian 6</SectionLink>), untuk kasus salah input.
+          Alasan harus diisi khusus untuk pembatalan jenis ini.
         </p>
         <Note>
-          Membatalkan transaksi yang sudah ada pembayarannya TIDAK menghapus pembayaran itu — setelah dibatalkan,
-          dialog menawarkan 3 pilihan: <Ui>Kembalikan semua</Ui> (owner), <Ui>Kembalikan sebagian</Ui> (owner,
-          sisanya otomatis hangus), atau <Ui>DP hangus</Ui> (owner MAUPUN karyawan, alasan wajib). Boleh juga ditutup
-          tanpa memutuskan ("Lewati") — bisa diselesaikan belakangan dari <Ui>Riwayat Transaksi</Ui>, tombol{' '}
-          <Ui>Selesaikan</Ui>. Kalau belum diselesaikan sama sekali, uang itu tetap terhitung diterima di Laporan
-          (tidak dianggap hangus diam-diam).
+          Membatalkan transaksi yang sudah ada pembayarannya tidak menghapus pembayaran itu. Setelah dibatalkan,
+          dialognya menawarkan 3 pilihan: <Ui>Kembalikan semua</Ui> (pemilik usaha), <Ui>Kembalikan sebagian</Ui>{' '}
+          (pemilik usaha, sisanya otomatis dianggap hangus), atau <Ui>DP hangus</Ui> (pemilik dan karyawan
+          sama-sama bisa, alasan harus diisi). Boleh juga ditutup tanpa memutuskan dulu lewat tombol "Lewati" — bisa
+          diselesaikan belakangan dari <Ui>Riwayat Transaksi</Ui>, lewat tombol <Ui>Selesaikan</Ui>. Kalau belum
+          diselesaikan sama sekali, uangnya tetap terhitung diterima di Laporan — tidak dianggap hangus diam-diam.
         </Note>
 
-        <p className="font-bold text-xs mt-2">Ingatkan via WhatsApp</p>
+        <p className="font-bold text-xs mt-2">Cara mengingatkan pelanggan lewat WhatsApp</p>
         <p>
-          Dua tombol pengingat muncul di kartu transaksi — HANYA kalau nomor WA penyewa terisi. <Ui>Ingatkan via WA</Ui>{' '}
-          (merah) muncul untuk transaksi yang sudah <strong>Terlambat</strong>: menekannya membuka pratinjau pesan +
-          centang <Ui>Sertakan perkiraan denda</Ui> (default aktif, disembunyikan kalau usahamu pakai mode{' '}
-          <Ui>Tanpa denda</Ui> atau perkiraan dendanya memang Rp0) — lalu tombol <Ui>Buka WhatsApp</Ui> membuka chat
-          dengan pesan yang sudah terisi. <Ui>Ingatkan Jadwal Kembali</Ui> (putih) muncul untuk transaksi{' '}
-          <strong>Sedang Disewa</strong> yang batas kembalinya hari ini atau besok — isinya cuma pengingat jadwal,
-          TANPA menyebut denda sama sekali.
+          Dua tombol pengingat muncul di kartu transaksi, hanya kalau nomor WA penyewanya terisi. Tombol{' '}
+          <Ui>Ingatkan via WA</Ui> (merah) muncul untuk transaksi yang sudah <strong>Terlambat</strong>. Menekannya
+          membuka pratinjau pesan, dengan centang <Ui>Sertakan perkiraan denda</Ui> (aktif secara default —
+          disembunyikan kalau usahamu pakai mode <Ui>Tanpa denda</Ui>, atau kalau perkiraan dendanya memang Rp0).
+          Tombol <Ui>Buka WhatsApp</Ui> lalu membuka chat dengan pesan yang sudah terisi. Tombol{' '}
+          <Ui>Ingatkan Jadwal Kembali</Ui> (putih) muncul untuk transaksi <strong>Sedang Disewa</strong> yang batas
+          kembalinya hari ini atau besok — isinya cuma pengingat jadwal, tanpa menyebut denda sama sekali.
         </p>
         <Note>
-          Sewalog tidak bisa memastikan pesan WA ini benar-benar terkirim (tidak ada cara memeriksa itu dari luar
-          WhatsApp) — begitu tombol <Ui>Buka WhatsApp</Ui> ditekan, kartu transaksi mencatat baris kecil "WA
-          pengingat dibuka {'{'}waktu{'}'} oleh {'{'}nama{'}'}" (bukan "terkirim"), supaya tim tahu siapa yang sudah
-          menghubungi pelanggan tanpa mengklaim lebih dari yang sebenarnya diketahui. Riwayat lengkap (kalau sudah
-          diingatkan lebih dari sekali) bisa dilipat/dibuka di bawah baris itu.
+          Sewalog tidak bisa memastikan pesan WA ini benar-benar terkirim — tidak ada cara memeriksa itu dari luar
+          WhatsApp. Begitu tombol <Ui>Buka WhatsApp</Ui> ditekan, kartu transaksi mencatat baris kecil "WA pengingat
+          dibuka {'{'}waktu{'}'} oleh {'{'}nama{'}'}", bukan "terkirim" — supaya tim tahu siapa yang sudah
+          menghubungi pelanggan, tanpa mengklaim lebih dari yang sebenarnya diketahui. Riwayat lengkap, kalau sudah
+          diingatkan lebih dari sekali, bisa dilipat atau dibuka di bawah baris itu.
         </Note>
       </Section>
 
@@ -598,141 +726,194 @@ export function GuideScreen({ businessName }: { businessName: string }) {
       </Section>
 
       <Section id="g-catat" num="4" title="Catat Transaksi Sewa" kicker="Form input cepat, dipakai sambil melayani pelanggan yang menunggu.">
+        <p className="font-bold text-xs">Cara mencatat transaksi baru</p>
         <Steps
           items={[
-            <>Tekan <Ui>Catat Transaksi</Ui> di navbar (selalu terlihat, tidak perlu berpindah tab dulu).</>,
-            <>Ketik nama penyewa — kalau pernah sewa sebelumnya, daftar saran pelanggan lama muncul otomatis (dicari dari nama, HP, atau alamat, jadi bisa ketik salah satu yang paling diingat). Tiap saran menampilkan HP dan alamat sekaligus supaya mudah dibedakan kalau ada nama yang sama. Pilih salah satu untuk mengisi HP/Alamat sekaligus, atau lanjut ketik biasa untuk pelanggan baru.</>,
-            <>Isi nomor WhatsApp penyewa (kalau belum otomatis terisi). Opsional: tekan <Ui>Foto Wajah / Setengah Badan</Ui> untuk ambil foto singkat penyewa dari kamera.</>,
-            <>Cari alat lewat kotak pencarian (nama, varian, ukuran, atau warna) kalau katalog sudah banyak, lalu centang satu atau lebih alat — bisa multi-item dalam satu transaksi. Varian/ukuran/warna alat (kalau diisi) ditampilkan di bawah nama alat supaya tidak salah pilih antar varian yang mirip.</>,
-            <>Pilih <Ui>Mulai Sewa</Ui> &amp; <Ui>Tanggal Kembali</Ui>. Total harga terhitung otomatis, termasuk harga per hari kalau alatnya punya tarif lebih murah untuk sewa lama (lihat <SectionLink id="g-katalog">bagian 5</SectionLink>).</>,
-            <>Pilih jenis jaminan (KTP/SIM/STNK/Paspor/Uang/Lainnya) — kalau pilih <Ui>Uang</Ui>, jumlah deposit WAJIB diisi lebih dari
-            Rp0 (ditolak kalau kosong, di form maupun server). Jenis jaminan lain tidak wajib isi jumlah. Lalu tekan <Ui>Simpan &amp; Terbitkan Nota</Ui>.</>,
+            <>Tekan <Ui>Catat Transaksi</Ui> di navbar — tombol ini selalu terlihat, tidak perlu pindah tab dulu.</>,
+            <>
+              Ketik nama penyewa. Kalau pelanggan ini pernah sewa sebelumnya, daftar saran pelanggan lama muncul
+              otomatis — dicari dari nama, HP, atau alamat, jadi kamu bisa ketik salah satu yang paling diingat.
+              Tiap saran menampilkan HP dan alamat sekaligus, supaya mudah dibedakan kalau ada nama yang sama. Pilih
+              salah satu untuk langsung mengisi HP dan Alamat, atau lanjut ketik biasa untuk pelanggan baru.
+            </>,
+            <>
+              Isi nomor WhatsApp penyewa, kalau belum otomatis terisi. Opsional: tekan{' '}
+              <Ui>Foto Wajah / Setengah Badan</Ui> untuk ambil foto singkat penyewa dari kamera.
+            </>,
+            <>
+              Cari alat lewat kotak pencarian (nama, varian, ukuran, atau warna) kalau katalogmu sudah banyak, lalu
+              centang satu atau lebih alat — bisa lebih dari satu alat dalam satu transaksi. Varian, ukuran, atau
+              warna alat, kalau diisi, ditampilkan di bawah nama alat supaya tidak salah pilih antar varian yang
+              mirip.
+            </>,
+            <>
+              Pilih <Ui>Mulai Sewa</Ui> dan <Ui>Tanggal Kembali</Ui>. Total harga terhitung otomatis, termasuk harga
+              per hari kalau alatnya punya tarif lebih murah untuk sewa lama (lihat{' '}
+              <SectionLink id="g-katalog">bagian 5</SectionLink>).
+            </>,
+            <>
+              Pilih jenis jaminan: KTP, SIM, STNK, Paspor, Uang, atau Lainnya. Kalau pilih <Ui>Uang</Ui>, jumlah
+              depositnya harus diisi lebih dari Rp0 — kalau dikosongkan, sistem menolaknya. Jenis jaminan lain tidak
+              wajib isi jumlah. Lalu tekan <Ui>Simpan &amp; Terbitkan Nota</Ui>.
+            </>,
           ]}
         />
         <Note>
-          Memilih pelanggan lama dari daftar saran menautkan transaksi baru ke data pelanggan yang sama (bukan bikin
-          baris baru) — muncul catatan kecil "Pernah sewa Nx" sebagai konfirmasi. Kalau salah satu field diedit manual
-          setelah memilih, pilihan itu otomatis dilepas dan dianggap pelanggan baru saat disimpan.
-        </Note>
-        <Note>
-          Kolom <Ui>Uang muka / dibayar sekarang</Ui> &amp; <Ui>Cara Bayar DP</Ui> opsional — isi kalau pelanggan
-          sudah bayar sebagian atau lunas saat transaksi dicatat. Di bawahnya ada tombol cepat: <Ui>Bayar lunas (Rp
-          X)</Ui> kalau belum diisi sama sekali (langsung menyamakan DP dengan Total Harga saat ini), atau{' '}
-          <Ui>Samakan dengan total (Rp X)</Ui> kalau sudah ada isian tapi belum pas — keduanya menampilkan nominal
-          Total Harga SAAT itu, bukan angka tetap, jadi tetap benar walau alat yang dipilih berubah setelahnya.
-          Begitu sudah pas, tombolnya berubah jadi teks <Ui>✓ Lunas</Ui>. DP TIDAK BOLEH melebihi Total Harga
-          (ditolak kalau dipaksakan saat Simpan) — kalau Total Harga berubah (alat ditambah/dikurangi) SETELAH DP
-          disamakan, muncul peringatan sesuai arahnya: "Total berubah, DP belum menutup total" (DP jadi kurang) atau
-          "Dibayar melebihi total. Samakan dengan total dulu." (DP jadi lebih, mis. alat dikurangi) — tekan tombolnya
-          lagi untuk menyamakan ke nilai yang baru. Sisa tagihannya nanti dilunasi lewat <Ui>Catat Pembayaran</Ui> di
-          Transaksi Aktif — lihat <SectionLink id="g-transaksi-aktif">bagian 3</SectionLink>, bagian Pelunasan.
+          Memilih pelanggan lama dari daftar saran menautkan transaksi baru ke data pelanggan yang sama — bukan
+          membuat baris baru. Muncul catatan kecil "Pernah sewa Nx" sebagai konfirmasi. Kalau salah satu field
+          diedit manual setelah memilih, pilihan itu otomatis dilepas dan dianggap pelanggan baru saat disimpan.
         </Note>
         <Note>
           Kalau muncul pesan <em>"Alat ... tidak cukup pada ... (sisa 0, diminta N)"</em> saat Simpan, artinya stok
-          alat itu baru saja habis diambil kasir lain tepat sebelum kamu — BUKAN kesalahan input kamu. Transaksi ini
-          sengaja TIDAK tersimpan sama sekali (bukan separuh tersimpan), supaya stok tidak pernah dobel-dipesan.
-          Kurangi jumlah alatnya, pilih tanggal lain, atau cek Kalender Ketersediaan (<SectionLink id="g-kalender">bagian 2</SectionLink>) dulu sebelum coba
-          Simpan lagi.
+          alat itu baru saja habis diambil kasir lain, tepat sebelum kamu — bukan kesalahan input kamu. Transaksi
+          ini sengaja tidak tersimpan sama sekali, bukan tersimpan separuh, supaya stok tidak pernah dobel-dipesan.
+          Kurangi jumlah alatnya, pilih tanggal lain, atau cek Kalender Ketersediaan (<SectionLink id="g-kalender">bagian 2</SectionLink>) dulu, sebelum
+          coba Simpan lagi.
         </Note>
         <Note>
-          Untuk transaksi yang langsung <Ui>Sedang Disewa</Ui> (ambil hari ini, bukan dipesan dulu) dan tidak pilih
-          jaminan sama sekali — muncul kotak centang tambahan "Konfirmasi: tidak ada jaminan untuk transaksi ini",
-          wajib dicentang sebelum bisa disimpan, supaya tidak kelupaan tanpa sadar.
+          Untuk transaksi yang langsung <Ui>Sedang Disewa</Ui> (ambil hari ini, bukan dipesan dulu) dan kamu tidak
+          pilih jaminan sama sekali, muncul kotak centang tambahan "Konfirmasi: tidak ada jaminan untuk transaksi
+          ini" — wajib dicentang sebelum bisa disimpan, supaya tidak kelupaan.
         </Note>
-        <Note>
-          Catatan Identitas Jaminan (opsional) cukup jenis &amp; nama saja, mis. "KTP a.n. Budi" — JANGAN tulis nomor
-          KTP/SIM/dokumen lain. Sewalog sengaja tidak pernah menyimpan nomor identitas semacam itu.
-        </Note>
-        <Note>
-          Foto penyewa sengaja bukan foto KTP/dokumen — cukup wajah/setengah badan, untuk bukti siapa yang mengambil
-          barang kalau ada sengketa jaminan nanti, tanpa menyimpan data sensitif seperti NIK. Muncul sebagai foto
-          bulat kecil di samping nama pelanggan pada kartu transaksi di layar Transaksi Aktif (<SectionLink id="g-transaksi-aktif">bagian 3</SectionLink>).
-        </Note>
-        <Note>
-          Struk transaksi bisa langsung dikirim ke pelanggan lewat tombol <Ui>Kirim Struk WA</Ui> di layar Transaksi
-          Aktif (<SectionLink id="g-transaksi-aktif">bagian 3</SectionLink>) — tidak perlu ketik ulang rincian secara manual. Ada juga tombol <Ui>Cetak Nota</Ui> di
-          sebelahnya untuk versi cetak/PDF (lihat <SectionLink id="g-transaksi-aktif">bagian 3</SectionLink>).
-        </Note>
-        <Note>
-          Kalau punya paket (<SectionLink id="g-katalog">bagian 5</SectionLink>), bagian <Ui>Pilih Paket</Ui>
-          muncul di atas daftar alat satuan — centang paket, atur jumlah paketnya, lalu tetap bisa menambah alat
-          lain di luar paket itu lewat daftar alat biasa di bawahnya (dua baris terpisah kalau alatnya sama,
-          harganya memang beda). Tidak butuh salah satu komponen paket? Kurangi atau hapus barisnya di rincian
-          paket sebelum Simpan — muncul info "Isi paket diubah", harga paket berkurang persis sebesar porsi alat
-          yang dikurangi/dihapus itu, komponen lain tetap harga semula. Punya lebih dari 5 paket? Kotak{' '}
-          <Ui>Cari paket</Ui> muncul otomatis — bisa cari lewat nama paketnya ATAU nama salah satu alat di
-          dalamnya (mis. ketik "tenda" untuk menemukan paket yang salah satu isinya tenda). Paket yang sudah
+
+        <p className="font-bold text-xs mt-2">Cara mengisi jaminan dan foto penyewa dengan aman</p>
+        <p>
+          Catatan Identitas Jaminan bersifat opsional, dan cukup berisi jenis dan nama saja. Contoh: "KTP a.n. Budi".
+          <strong> Jangan tulis nomor KTP, SIM, atau dokumen lain</strong> — Sewalog tidak pernah menyimpan nomor
+          identitas semacam itu.
+        </p>
+        <p>
+          Foto penyewa juga sengaja bukan foto KTP atau dokumen — cukup wajah atau setengah badan, sebagai bukti
+          siapa yang mengambil barang kalau ada sengketa jaminan nanti, tanpa menyimpan data sensitif seperti NIK.
+          Foto ini muncul sebagai foto bulat kecil di samping nama pelanggan, pada kartu transaksi di{' '}
+          <SectionLink id="g-transaksi-aktif">Transaksi Aktif (bagian 3)</SectionLink>.
+        </p>
+
+        <p className="font-bold text-xs mt-2">Cara mengirim atau mencetak struk setelah transaksi tersimpan</p>
+        <p>
+          Struk transaksi bisa langsung dikirim ke pelanggan lewat tombol <Ui>Kirim Struk WA</Ui> di{' '}
+          <SectionLink id="g-transaksi-aktif">Transaksi Aktif (bagian 3)</SectionLink> — tidak perlu mengetik ulang
+          rincian secara manual. Ada juga tombol <Ui>Cetak Nota</Ui> di sebelahnya untuk versi cetak atau PDF
+          (lihat <SectionLink id="g-transaksi-aktif">bagian 3</SectionLink>).
+        </p>
+
+        <p className="font-bold text-xs mt-2">Kalau usahamu punya paket atau barang jual</p>
+        <p>
+          Kalau punya paket (<SectionLink id="g-katalog">bagian 5</SectionLink>), bagian <Ui>Pilih Paket</Ui>{' '}
+          muncul di atas daftar alat satuan. Centang paketnya, atur jumlahnya, dan kamu tetap bisa menambah alat
+          lain di luar paket itu lewat daftar alat biasa di bawahnya — dua baris terpisah kalau alatnya sama, karena
+          harganya memang beda. Tidak butuh salah satu komponen paket? Kurangi atau hapus barisnya di rincian paket
+          sebelum Simpan — muncul info "Isi paket diubah", dan harga paketnya berkurang persis sebesar porsi alat
+          yang dikurangi atau dihapus itu. Komponen lain tetap harga semula. Punya lebih dari 5 paket? Kotak{' '}
+          <Ui>Cari paket</Ui> muncul otomatis — bisa cari lewat nama paketnya, atau lewat nama salah satu alat di
+          dalamnya. Contoh: ketik "tenda" untuk menemukan paket yang salah satu isinya tenda. Paket yang sudah
           dicentang tetap kelihatan walau tidak cocok kata kunci, supaya tidak hilang dari pandangan sebelum Simpan.
-        </Note>
-        <Note>
+        </p>
+        <p>
           Kalau punya Barang Jual (<SectionLink id="g-katalog">bagian 5</SectionLink>), bagian lipat{' '}
-          <Ui>Tambahan: barang jual</Ui> muncul di bagian bawah form — harganya flat (tidak tergantung jumlah hari
-          sewa), langsung dijumlahkan ke Total Harga. Stok otomatis berkurang saat Simpan, dan kembali otomatis
-          kalau transaksi ini dibatalkan nanti. Lebih dari 5 barang jual? Kotak <Ui>Cari barang jual</Ui> muncul
-          otomatis, sama aturan kotak Cari Paket — barang yang sudah dipilih tetap kelihatan walau tidak cocok.
-        </Note>
-        <Note>
-          <Ui>Mulai Sewa</Ui> ≠ <Ui>Diambil</Ui>: <Ui>Mulai Sewa</Ui> adalah tanggal masa sewa mulai dihitung (dipakai
-          untuk harga &amp; denda telat). Kalau barang SUNGGUHAN diambil lebih awal dari itu (mis. malam sebelumnya,
-          toleransi perjalanan), tanggal/jam pengambilan sungguhan muncul sebagai baris terpisah "Diambil: ..." di
-          kartu transaksi, struk, dan Nota — malam pengambilan itu sendiri tetap GRATIS (tidak menambah hari sewa),
-          tapi stoknya otomatis ikut terkunci sejak malam itu juga (supaya tidak dobel-dipesan).
-        </Note>
-        <Note>
+          <Ui>Tambahan: barang jual</Ui> muncul di bagian bawah form. Harganya flat, tidak tergantung jumlah hari
+          sewa, dan langsung dijumlahkan ke Total Harga. Stoknya otomatis berkurang saat Simpan, dan kembali
+          otomatis kalau transaksi ini dibatalkan nanti. Lebih dari 5 barang jual? Kotak <Ui>Cari barang jual</Ui>{' '}
+          muncul otomatis, aturannya sama seperti kotak Cari Paket — barang yang sudah dipilih tetap kelihatan walau
+          tidak cocok kata kunci.
+        </p>
+
+        <p className="font-bold text-xs mt-2">Kalau pelanggan mengambil barang lebih awal dari Mulai Sewa</p>
+        <p>
+          <Ui>Mulai Sewa</Ui> dan <Ui>Diambil</Ui> bukan hal yang sama. <Ui>Mulai Sewa</Ui> adalah tanggal masa sewa
+          mulai dihitung, dan dipakai untuk harga serta denda telat. Kalau barangnya sungguhan diambil lebih awal
+          dari itu — contoh: malam sebelumnya, untuk toleransi perjalanan — tanggal dan jam pengambilan sungguhan
+          muncul sebagai baris terpisah "Diambil: ..." di kartu transaksi, struk, dan Nota. Malam pengambilan itu
+          sendiri tetap gratis, tidak menambah hari sewa, tapi stoknya otomatis ikut terkunci sejak malam itu juga,
+          supaya tidak dobel-dipesan.
+        </p>
+        <p>
           Kalau <Ui>Mulai Sewa</Ui> dipilih di masa depan (bukan hari ini), muncul kotak centang{' '}
-          <Ui>Alat diambil sekarang</Ui> — centang kalau pelanggan sungguhan membawa barangnya SEKARANG juga (bukan
-          nanti di tanggal Mulai Sewa). Transaksi langsung berstatus <Ui>Sedang Disewa</Ui> (sama seperti walk-in
-          biasa, jaminan &amp; Lunasi Sekarang ikut muncul), dan stok langsung terkunci mulai hari ini. Hanya bisa
-          dipakai kalau Mulai Sewa maksimal <strong>2 hari</strong> dari hari ini (lebih dari itu, catat sebagai
-          pesanan biasa dulu, lalu tekan <Ui>Tandai Barang Diambil</Ui> belakangan di Transaksi Aktif — lihat{' '}
-          <SectionLink id="g-transaksi-aktif">bagian 3</SectionLink>) — kalau tepat di batas 2 hari, muncul teks kecil
-          "Stok terkunci mulai hari ini" sebagai pengingat.
-        </Note>
-        <Note>
-          Cara tanggal ambil &amp; kembali dihitung jadi "berapa hari" tergantung pengaturan{' '}
-          <Ui>Cara Hitung Durasi Sewa</Ui> di tab Kelola Usaha (<SectionLink id="g-kelola-usaha">bagian 7</SectionLink>) — default <strong>per malam</strong> (ambil
-          Sabtu, kembali Minggu = 1 hari, tanggal ambil &amp; kembali tidak boleh sama). Kalau usahamu pakai{' '}
-          <strong>per hari kalender</strong>, tanggal ambil &amp; kembali boleh sama (dihitung 1 hari) dan Sabtu-Minggu
-          jadi 2 hari.
-        </Note>
-        <Note>
-          Begitu Minimal/Maksimal hari (<SectionLink id="g-kelola-usaha">bagian 7</SectionLink>) diisi, tanggal
-          kembali terisi otomatis saat tanggal mulai dipilih — tidak perlu menghitung sendiri. Kalau keduanya diisi,
-          otomatis mengisi ke Minimal dulu (bisa diubah manual sampai Maksimal); kalau cuma Maksimal yang diisi,
-          tetap otomatis ke Maksimal.
-        </Note>
-        <Note>
-          Kalau pelanggan yang dipilih punya jenis (<SectionLink id="g-pelanggan">bagian 4b</SectionLink>, mis.
-          "Member"), tanda "Member -10%" muncul otomatis dan diskonnya langsung mengurangi Total Tagihan Sewa —
-          centang bisa dilepas kalau mau batalkan diskon untuk transaksi ini saja. Pelanggan yang ditandai{' '}
-          <Ui>Waspada</Ui> menampilkan banner peringatan beserta catatannya, bukan penghalang (transaksi tetap bisa
-          dilanjutkan).
-        </Note>
-        <Note>
-          Sebelum Simpan, muncul rincian per baris (alat, paket, barang jual, diskon) tepat di atas kotak{' '}
-          <Ui>Total Tagihan Sewa</Ui> — jumlahnya selalu persis sama dengan Total (sudah termasuk pembulatan alokasi
-          harga paket & diskon). Kalau lebih dari 3 baris, di HP ditampilkan 3 baris dulu + tombol{' '}
-          <Ui>Lihat rincian (+N lainnya)</Ui> (di layar lebar, semua baris langsung tampil tanpa tombol). Baris paket
-          bisa ditekan untuk melihat/menyembunyikan rincian komponennya. Di bawah kotak Total ada juga baris ringkas
-          lama sewa & rentang tanggal (mis. "1 hari · 13-12-2026 – 14-12-2026"). Tidak ada alat/paket/barang jual
-          dipilih sama sekali? Bagian rincian ini tidak muncul.
-        </Note>
-        <Note>
-          <strong>Draf &amp; keranjang.</strong> Isian form disimpan otomatis di PERANGKAT ini (bukan dikirim ke
-          server) begitu kamu mulai mengisi — kalau formnya ditutup tanpa tekan Simpan (mis. pelanggan masih
-          mempertimbangkan alat lain), isiannya tidak hilang. Tombol <Ui>Draf (N)</Ui> muncul di navbar begitu ada
-          draf tersimpan — buka untuk melihat daftarnya (nama, jumlah alat, total sementara, kapan dibuat), lalu{' '}
+          <Ui>Alat diambil sekarang</Ui>. Centang ini kalau pelanggan sungguhan membawa barangnya sekarang juga,
+          bukan nanti di tanggal Mulai Sewa. Transaksinya langsung berstatus <Ui>Sedang Disewa</Ui>, sama seperti
+          walk-in biasa — jaminan dan <Ui>Lunasi Sekarang</Ui> ikut muncul, dan stoknya langsung terkunci mulai hari
+          ini. Kotak ini hanya bisa dipakai kalau Mulai Sewa maksimal <strong>2 hari</strong> dari hari ini. Lebih
+          dari itu, catat dulu sebagai pesanan biasa, lalu tekan <Ui>Tandai Barang Diambil</Ui> belakangan di{' '}
+          <SectionLink id="g-transaksi-aktif">Transaksi Aktif (bagian 3)</SectionLink>. Kalau tepat di batas 2 hari,
+          muncul teks kecil "Stok terkunci mulai hari ini" sebagai pengingat.
+        </p>
+
+        <p className="font-bold text-xs mt-2">Cara dihitung lama sewa dan tanggal kembali</p>
+        <p>
+          Cara tanggal ambil dan kembali dihitung jadi "berapa hari" tergantung pengaturan{' '}
+          <Ui>Cara Hitung Durasi Sewa</Ui> di <SectionLink id="g-kelola-usaha">Kelola Usaha (bagian 7)</SectionLink>.
+          Defaultnya <strong>per malam</strong>: ambil Sabtu, kembali Minggu dihitung 1 hari, dan tanggal ambil
+          dengan kembali tidak boleh sama. Kalau usahamu pakai <strong>per hari kalender</strong>, tanggal ambil dan
+          kembali boleh sama (dihitung 1 hari), dan Sabtu ke Minggu jadi 2 hari.
+        </p>
+        <p>
+          Begitu Minimal atau Maksimal hari (<SectionLink id="g-kelola-usaha">bagian 7</SectionLink>) diisi,
+          tanggal kembali terisi otomatis saat tanggal mulai dipilih — tidak perlu menghitung sendiri. Kalau
+          keduanya diisi, tanggal kembali otomatis mengisi ke Minimal dulu, lalu masih bisa diubah manual sampai
+          Maksimal. Kalau cuma Maksimal yang diisi, tanggal kembali otomatis mengisi ke Maksimal.
+        </p>
+
+        <p className="font-bold text-xs mt-2">Kalau pelanggan punya diskon Member/Mitra, atau ditandai Waspada</p>
+        <p>
+          Kalau pelanggan yang dipilih punya jenis (lihat <SectionLink id="g-pelanggan">bagian 4b</SectionLink>),
+          misalnya "Member", tanda "Member -10%" muncul otomatis dan diskonnya langsung mengurangi Total Tagihan
+          Sewa. Centang ini bisa dilepas kalau mau membatalkan diskon untuk transaksi ini saja. Pelanggan yang
+          ditandai <Ui>Waspada</Ui> menampilkan banner peringatan beserta catatannya — ini cuma peringatan, bukan
+          penghalang, transaksinya tetap bisa dilanjutkan.
+        </p>
+
+        <p className="font-bold text-xs mt-2">Cara membaca rincian harga sebelum Simpan</p>
+        <p>
+          Sebelum Simpan, muncul rincian per baris — alat, paket, barang jual, diskon — tepat di atas kotak{' '}
+          <Ui>Total Tagihan Sewa</Ui>. Jumlahnya selalu persis sama dengan Total, sudah termasuk pembulatan alokasi
+          harga paket dan diskon. Kalau rinciannya lebih dari 3 baris, di HP cuma 3 baris pertama yang tampil,
+          ditambah tombol <Ui>Lihat rincian (+N lainnya)</Ui> — di layar lebar, semua baris langsung tampil tanpa
+          tombol. Baris paket bisa ditekan untuk melihat atau menyembunyikan rincian komponennya. Di bawah kotak
+          Total ada juga baris ringkas lama sewa dan rentang tanggal. Contoh: "1 hari · 13-12-2026 – 14-12-2026".
+          Kalau tidak ada alat, paket, atau barang jual yang dipilih sama sekali, bagian rincian ini tidak muncul.
+        </p>
+
+        <p className="font-bold text-xs mt-2">Kalau form ditutup sebelum Simpan (Draf)</p>
+        <p>
+          Isian form disimpan otomatis di <strong>perangkat ini</strong>, bukan dikirim ke server, begitu kamu mulai
+          mengisi. Kalau formnya ditutup tanpa menekan Simpan — misalnya karena pelanggan masih mempertimbangkan
+          alat lain — isiannya tidak hilang. Tombol <Ui>Draf (N)</Ui> muncul di navbar begitu ada draf tersimpan.
+          Buka untuk melihat daftarnya (nama, jumlah alat, total sementara, kapan dibuat), lalu tekan{' '}
           <Ui>Lanjutkan</Ui> untuk membuka draf itu lagi persis seperti terakhir diisi, atau <Ui>Hapus</Ui> satu per
-          satu. Maksimal 10 draf per usaha — draf paling lama otomatis dibuang kalau penuh. Draf kedaluwarsa sendiri
-          setelah 3 hari. <strong>Draf BELUM mengunci stok alat</strong> — ketersediaan tetap baru dicek saat tombol
-          Simpan ditekan, sama seperti biasa. Saat draf dilanjutkan, alat/paket/barang jual yang sudah dinonaktifkan
-          sejak draf dibuat otomatis dibuang (muncul info), harga dihitung ulang dari harga katalog SAAT INI (bukan
-          harga lama yang tersimpan di draf), dan kalau tanggalnya sudah lewat, harus dipilih ulang. Foto pelanggan
-          TIDAK ikut tersimpan di draf (perlu diambil ulang kalau diperlukan). Di HP (layar sempit), muncul juga bar
-          ringkas "🛒 N alat · M paket · Rp total" menempel di atas form begitu ada alat/paket/barang jual yang
-          dipilih — ketuk untuk langsung digulir ke bagian pilih alat. Logout menghapus SEMUA draf di perangkat ini
-          (termasuk milik usaha lain kalau device dipakai gantian) — untuk jaga privasi data pelanggan di HP
-          bersama.
+          satu. Maksimal 10 draf per usaha — draf paling lama otomatis dibuang kalau sudah penuh. Draf juga
+          kedaluwarsa sendiri setelah 3 hari.
+        </p>
+        <Note>
+          <strong>Draf belum mengunci stok alat.</strong> Ketersediaan tetap baru dicek saat tombol Simpan ditekan,
+          sama seperti biasa. Saat draf dilanjutkan, alat, paket, atau barang jual yang sudah dinonaktifkan sejak
+          draf dibuat otomatis dibuang dari draf itu (muncul info), dan harganya dihitung ulang dari harga katalog
+          saat ini, bukan harga lama yang tersimpan di draf. Kalau tanggalnya sudah lewat, harus dipilih ulang. Foto
+          pelanggan tidak ikut tersimpan di draf — perlu diambil ulang kalau diperlukan.
+        </Note>
+        <Note>
+          Di HP (layar sempit), muncul bar ringkas "🛒 N alat · M paket · Rp total" menempel di atas form, begitu
+          ada alat, paket, atau barang jual yang dipilih — ketuk untuk langsung digulir ke bagian pilih alat. Logout
+          menghapus semua draf di perangkat ini, termasuk milik usaha lain kalau perangkatnya dipakai gantian —
+          supaya data pelanggan tetap aman di HP yang dipakai bersama.
+        </Note>
+
+        <p className="font-bold text-xs mt-2">Cara melunasi DP sebagian atau sekaligus</p>
+        <p>
+          Kolom <Ui>Uang muka / dibayar sekarang</Ui> dan <Ui>Cara Bayar DP</Ui> bersifat opsional — isi kalau
+          pelanggan sudah bayar sebagian atau lunas saat transaksi dicatat. Di bawahnya ada tombol cepat:{' '}
+          <Ui>Bayar lunas (Rp X)</Ui> kalau kolomnya belum diisi sama sekali (langsung menyamakan DP dengan Total
+          Harga saat ini), atau <Ui>Samakan dengan total (Rp X)</Ui> kalau sudah ada isian tapi belum pas. Kedua
+          tombol ini menampilkan nominal Total Harga yang berlaku saat itu, bukan angka tetap, jadi tetap benar
+          walau alat yang dipilih berubah setelahnya. Begitu nominalnya sudah pas, tombolnya berubah jadi teks{' '}
+          <Ui>✓ Lunas</Ui>.
+        </p>
+        <Note>
+          DP tidak boleh melebihi Total Harga — kalau dipaksakan, Simpan akan ditolak. Kalau Total Harga berubah
+          setelah DP disamakan, misalnya karena alat ditambah atau dikurangi, muncul peringatan sesuai arahnya:
+          "Total berubah, DP belum menutup total" kalau DP jadi kurang, atau "Dibayar melebihi total. Samakan
+          dengan total dulu." kalau DP jadi lebih. Tekan tombolnya lagi untuk menyamakan ke nilai yang baru. Sisa
+          tagihannya nanti dilunasi lewat <Ui>Catat Pembayaran</Ui> di{' '}
+          <SectionLink id="g-transaksi-aktif">Transaksi Aktif (bagian 3)</SectionLink>, bagian Pelunasan.
         </Note>
       </Section>
 
