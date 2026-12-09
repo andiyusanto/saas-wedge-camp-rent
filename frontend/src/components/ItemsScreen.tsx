@@ -957,7 +957,15 @@ export function ItemsScreen({
       ) : catalogTab === 'barang_jual' ? (
         <BarangJualScreen businessId={businessId} writable={writable} session={session} />
       ) : loading ? (
-        <p className="text-sm text-[#6E6853]">Memuat...</p>
+        // Skeleton kartu alat -- perbaikan CLS 0.858 9 Des 2026 (Cloudflare
+        // Web Analytics), pola sama CalendarScreen.tsx 8 Des: sebelumnya
+        // satu baris teks "Memuat..." tanpa tinggi cadangan, melompat jadi
+        // grid kartu penuh begitu data datang.
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-pulse" aria-busy="true" aria-label="Memuat katalog">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="bg-[#FBFAF4] rounded-2xl p-4 border border-[#DBD5C1] h-40" />
+          ))}
+        </div>
       ) : filtered.length === 0 ? (
         <div className="bg-[#FBFAF4] rounded-2xl p-8 border border-[#DBD5C1] text-center text-[#6E6853] text-sm">
           Belum ada alat yang cocok. Tambahkan dulu di atas.
