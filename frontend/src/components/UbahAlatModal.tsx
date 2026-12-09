@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { X, Wrench, Search, Send, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
 import { useItems } from '../hooks/useItems';
@@ -110,6 +110,11 @@ export function UbahAlatModal({
   // Kotak cari Barang Jual (brief 30 Nov 2026) -- belum ada kotak cari
   // di sini sebelumnya, ditambahkan sekarang (pola sama NewBookingModal.tsx).
   const [saleSearchQuery, setSaleSearchQuery] = useState('');
+  // Dipakai HANYA sebagai dependency filter list, bukan di <input
+  // value=...> -- perbaikan INP 9 Des 2026 (Cloudflare Web Analytics,
+  // 256ms di kotak cari modal ini), pola sama NewBookingModal.tsx.
+  const deferredItemSearchQuery = useDeferredValue(itemSearchQuery);
+  const deferredSaleSearchQuery = useDeferredValue(saleSearchQuery);
   const [reason, setReason] = useState('');
   const [overrideTotal, setOverrideTotal] = useState(false);
   const [totalPrice, setTotalPrice] = useState('0');
@@ -144,11 +149,11 @@ export function UbahAlatModal({
     // seperti sebelumnya (nama/kategori/varian), lihat utils/search.ts.
     return filterKeepingSelected(
       pickerItems,
-      itemSearchQuery,
+      deferredItemSearchQuery,
       (item) => [item.name, item.category, item.variant],
       (item) => (quantities[rowKey(item.id, null)] ?? 0) > 0,
     );
-  }, [pickerItems, itemSearchQuery, quantities]);
+  }, [pickerItems, deferredItemSearchQuery, quantities]);
 
   // Baris paket (bundle_instance_id != null), dikelompokkan per instance
   // -- ditampilkan terpisah dari daftar alat biasa di bawah.
@@ -185,16 +190,16 @@ export function UbahAlatModal({
     () =>
       filterKeepingSelected(
         saleItemsPicker,
-        saleSearchQuery,
+        deferredSaleSearchQuery,
         (saleItem) => [saleItem.name],
         (saleItem) => (saleQuantities[saleItem.id] ?? 0) > 0,
       ),
-    [saleItemsPicker, saleSearchQuery, saleQuantities],
+    [saleItemsPicker, deferredSaleSearchQuery, saleQuantities],
   );
   const saleSearchHasMatches = useMemo(() => {
-    if (!saleSearchQuery.trim()) return true;
-    return saleItemsPicker.some((saleItem) => matchesSearchQuery([saleItem.name], saleSearchQuery));
-  }, [saleItemsPicker, saleSearchQuery]);
+    if (!deferredSaleSearchQuery.trim()) return true;
+    return saleItemsPicker.some((saleItem) => matchesSearchQuery([saleItem.name], deferredSaleSearchQuery));
+  }, [saleItemsPicker, deferredSaleSearchQuery]);
 
   // Bug Andi 16 Nov 2026: `initialisedFor` sebelumnya TIDAK PERNAH direset
   // saat modal ditutup -- membuka ulang booking YANG SAMA setelah Simpan

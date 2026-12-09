@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { X, Calendar, Plus, CheckCircle2, User, ShieldCheck, History, Search, Camera, Image, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
@@ -410,6 +410,20 @@ export function NewBookingModal({
   // punya field untuk ini sama sekali -- sengaja, lihat brief).
   const [bundleSearchQuery, setBundleSearchQuery] = useState('');
   const [saleSearchQuery, setSaleSearchQuery] = useState('');
+  // Dipakai HANYA sebagai dependency filter list (bukan di <input value=...>,
+  // yang tetap harus baca state asli supaya kotak cari tetap responsif
+  // seketika) -- perbaikan INP 9 Des 2026 (Cloudflare Web Analytics, 664ms
+  // di kotak cari alat): daftar alat/paket/barang jual TIDAK divirtualisasi
+  // dan baris-barisnya belum di-React.memo (ditunda ke Januari), jadi tiap
+  // keystroke lama memicu render ulang penuh + hitung ulang harga per
+  // baris. useDeferredValue membiarkan React menunda render ulang list itu
+  // (bukan menunda apa yang tampil di kotak ketikan) tanpa timer debounce
+  // terpisah -- kalau user langsung Enter/Simpan, React tetap menyelesaikan
+  // nilai deferred ke nilai terbaru sebelum commit berikutnya, jadi tidak
+  // ada hasil basi yang bisa lolos ke submit.
+  const deferredItemSearchQuery = useDeferredValue(itemSearchQuery);
+  const deferredBundleSearchQuery = useDeferredValue(bundleSearchQuery);
+  const deferredSaleSearchQuery = useDeferredValue(saleSearchQuery);
   const [depositType, setDepositType] = useState<DepositType>('ktp');
   const [depositNote, setDepositNote] = useState('');
   const [depositAmount, setDepositAmount] = useState('');
@@ -818,11 +832,11 @@ export function NewBookingModal({
     // unit test, jadi tidak ada hasil lama yang hilang).
     return filterKeepingSelected(
       items,
-      itemSearchQuery,
+      deferredItemSearchQuery,
       (item) => [item.name, item.category, item.variant, item.size, item.color],
       (item) => (quantities[item.id] ?? 0) > 0,
     );
-  }, [items, itemSearchQuery, quantities]);
+  }, [items, deferredItemSearchQuery, quantities]);
 
   const selectedBundleEntries = useMemo(
     () => Object.entries(bundleQuantities).filter(([, qty]) => qty > 0),
@@ -839,11 +853,11 @@ export function NewBookingModal({
     () =>
       filterKeepingSelected(
         bundles,
-        bundleSearchQuery,
+        deferredBundleSearchQuery,
         (bundle) => [bundle.name, ...bundle.bundle_items.map((bi) => items.find((i) => i.id === bi.item_id)?.name)],
         (bundle) => (bundleQuantities[bundle.id] ?? 0) > 0,
       ),
-    [bundles, bundleSearchQuery, items, bundleQuantities],
+    [bundles, deferredBundleSearchQuery, items, bundleQuantities],
   );
 
   // Dipecah SEKALI di sini (bukan di handleSubmit/receipt masing-masing)
@@ -885,11 +899,11 @@ export function NewBookingModal({
     () =>
       filterKeepingSelected(
         saleItems,
-        saleSearchQuery,
+        deferredSaleSearchQuery,
         (saleItem) => [saleItem.name],
         (saleItem) => (saleQuantities[saleItem.id] ?? 0) > 0,
       ),
-    [saleItems, saleSearchQuery, saleQuantities],
+    [saleItems, deferredSaleSearchQuery, saleQuantities],
   );
 
   // Koreksi koordinator poin 4: pesan "Tidak ada ... yang cocok" harus
@@ -898,15 +912,15 @@ export function NewBookingModal({
   // cuma karena baris terpilih dipaksa tampil) -- dicek terpisah dari
   // daftar "some()" ke SELURUH bundles/saleItems, bukan cuma yang tampil.
   const bundleSearchHasMatches = useMemo(() => {
-    if (!bundleSearchQuery.trim()) return true;
+    if (!deferredBundleSearchQuery.trim()) return true;
     return bundles.some((bundle) =>
-      matchesSearchQuery([bundle.name, ...bundle.bundle_items.map((bi) => items.find((i) => i.id === bi.item_id)?.name)], bundleSearchQuery),
+      matchesSearchQuery([bundle.name, ...bundle.bundle_items.map((bi) => items.find((i) => i.id === bi.item_id)?.name)], deferredBundleSearchQuery),
     );
-  }, [bundles, bundleSearchQuery, items]);
+  }, [bundles, deferredBundleSearchQuery, items]);
   const saleSearchHasMatches = useMemo(() => {
-    if (!saleSearchQuery.trim()) return true;
-    return saleItems.some((saleItem) => matchesSearchQuery([saleItem.name], saleSearchQuery));
-  }, [saleItems, saleSearchQuery]);
+    if (!deferredSaleSearchQuery.trim()) return true;
+    return saleItems.some((saleItem) => matchesSearchQuery([saleItem.name], deferredSaleSearchQuery));
+  }, [saleItems, deferredSaleSearchQuery]);
 
   const rentalBruto =
     selectedEntries.reduce((sum, [itemId, qty]) => {
