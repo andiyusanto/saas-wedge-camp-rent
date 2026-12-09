@@ -732,9 +732,9 @@ export function TrackingScreen({
               className="w-full sm:w-auto min-w-0 px-2.5 py-1.5 text-xs rounded-xl bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
               aria-label="Urutan transaksi aktif"
             >
-              <option value="kembali">Kembali terdekat</option>
-              <option value="mulai">Mulai Sewa terdekat</option>
-              <option value="terbaru">Terbaru dicatat</option>
+              <option value="kembali">Urutkan: Kembali terdekat</option>
+              <option value="mulai">Urutkan: Mulai Sewa terdekat</option>
+              <option value="terbaru">Urutkan: Terbaru dicatat</option>
             </select>
             <input
               type="text"
