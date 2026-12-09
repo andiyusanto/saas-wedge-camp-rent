@@ -109,6 +109,17 @@ export function useBusiness(session: Session | null, authLoading: boolean) {
   const [role, setRole] = useState<MemberRole | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // User id TERAKHIR yang hasil fetch-nya sudah tersimpan di business/role
+  // di atas (null = belum pernah fetch sama sekali, atau fetch terakhir
+  // untuk "tidak ada session"). Dipakai di bawah untuk mendeteksi momen
+  // LOGIN SEGAR (layar login sudah terbuka, session berubah dari null ke
+  // user baru) -- tanpa ini, render pertama setelah session berubah masih
+  // membawa `loading=false`/`business=null` SISA dari sebelum login (gate
+  // `!session` di refresh() lama), bikin OnboardingScreen kelihatan 1
+  // frame sebelum effect di bawah sempat refresh ulang untuk user baru
+  // ini. Beda kasus dari fix Tugas 1 (authLoading, race getSession()) --
+  // ini soal transisi session null->ada SETELAH authLoading sudah settle.
+  const [fetchedForUserId, setFetchedForUserId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!supabase || !session) {
@@ -116,6 +127,7 @@ export function useBusiness(session: Session | null, authLoading: boolean) {
       setRole(null);
       setError(null);
       setLoading(false);
+      setFetchedForUserId(null);
       return;
     }
 
@@ -141,6 +153,7 @@ export function useBusiness(session: Session | null, authLoading: boolean) {
       setRole(null);
       setError(queryError.message);
       setLoading(false);
+      setFetchedForUserId(session.user.id);
       return;
     }
 
@@ -163,7 +176,17 @@ export function useBusiness(session: Session | null, authLoading: boolean) {
     }
 
     setLoading(false);
+    setFetchedForUserId(session.user.id);
   }, [session]);
+
+  // Belum settled untuk session SAAT INI selama user id-nya belum cocok
+  // dengan fetch terakhir yang tersimpan -- lihat komentar fetchedForUserId
+  // di atas. `loading` mentah dari refresh() TIDAK diubah sama sekali
+  // (dibaca di tempat lain lewat businessLoading seperti biasa); ini
+  // cuma gate TAMBAHAN yang dipakai App.tsx bareng businessLoading.
+  const settledForSession = session === null
+    ? fetchedForUserId === null
+    : fetchedForUserId === session.user.id;
 
   useEffect(() => {
     // Tunggu useAuth() selesai resolve sesi dulu (getSession() async) --
@@ -233,5 +256,5 @@ export function useBusiness(session: Session | null, authLoading: boolean) {
     return { error: null };
   }
 
-  return { business, role, loading, error, refresh, updateBusiness };
+  return { business, role, loading: loading || !settledForSession, error, refresh, updateBusiness };
 }
