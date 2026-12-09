@@ -313,7 +313,7 @@ function App() {
     error: businessError,
     refresh: refreshBusiness,
     updateBusiness,
-  } = useBusiness(session);
+  } = useBusiness(session, authLoading);
   // Gelombang 2 Bagian B (Google Maps, brief 1 Des 2026) -- fetch ringan
   // sekali per business, dipakai TrackingScreen/HistoryScreen (dan modal
   // di dalamnya) untuk mengisi ReceiptData.mapsUrl saat membangun Nota.

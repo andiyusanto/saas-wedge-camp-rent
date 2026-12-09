@@ -104,7 +104,7 @@ export type CustomLateFeeTierInput = { after_hours: number; percent: number };
 
 export type MemberRole = 'owner' | 'karyawan';
 
-export function useBusiness(session: Session | null) {
+export function useBusiness(session: Session | null, authLoading: boolean) {
   const [business, setBusiness] = useState<Business | null>(null);
   const [role, setRole] = useState<MemberRole | null>(null);
   const [loading, setLoading] = useState(true);
@@ -166,8 +166,20 @@ export function useBusiness(session: Session | null) {
   }, [session]);
 
   useEffect(() => {
+    // Tunggu useAuth() selesai resolve sesi dulu (getSession() async) --
+    // kalau refresh() dipanggil selagi authLoading masih true, session
+    // masih null SEMENTARA (bukan "memang belum login"), dan cabang
+    // `!session` di atas langsung men-set loading=false dengan
+    // business=null. Itu membuat gate `!business` di App.tsx sempat
+    // lolos SEBELUM authLoading berubah+session asli terpasang di render
+    // yang sama, menampilkan OnboardingScreen sekejap (~1 frame) pada
+    // akun yang SUDAH login -- ditemukan dari kedipan di video demo.
+    // Menunda effect ini sampai authLoading selesai membuat `loading`
+    // tetap di nilai awal true (bukan false-lalu-true lagi) di seluruh
+    // jendela itu, jadi gate `businessLoading && !business` tetap blank.
+    if (authLoading) return;
     refresh();
-  }, [refresh]);
+  }, [refresh, authLoading]);
 
   // RLS (owner_update_own_business, migration 018) menolak update kalau
   // pemanggil bukan owner — pesan error dari Supabase yang muncul di UI
