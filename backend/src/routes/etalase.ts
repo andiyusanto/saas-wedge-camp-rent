@@ -26,6 +26,24 @@ const router = Router();
 // aset "Open Graph / share image").
 const FALLBACK_OG_IMAGE = 'https://sewalog.com/og-image.png';
 
+// Favicon/ikon tab (brief 9 Des 2026) — halaman Etalase/status pesanan
+// SEBELUMNYA tidak punya <link rel="icon"> sama sekali, browser
+// menampilkan globe polos. Fallback HARUS URL ABSOLUT (bukan path
+// relatif "/favicon.svg") karena halaman ini dilayani dari domain
+// toko.sewalog.com/custom domain backend, bukan domain frontend app —
+// path relatif akan 404 di domain yang beda itu. Dipakai domain
+// sewalog.com (landing) yang SAMA dengan FALLBACK_OG_IMAGE di atas —
+// sudah terbukti stabil/live, dan asetnya identik dengan
+// frontend/public/favicon.svg (byte-sama, diverifikasi diff).
+export const FALLBACK_FAVICON = 'https://sewalog.com/favicon.svg';
+
+// Logo vendor di R2 berformat WebP — didukung sebagai favicon oleh
+// Chrome/Firefox/Safari modern. Fallback ke logo Sewalog kalau vendor
+// belum punya logo sama sekali.
+export function faviconUrl(logoUrl: string | null | undefined): string {
+  return logoUrl || FALLBACK_FAVICON;
+}
+
 export type PublicItem = {
   id: string;
   name: string;
@@ -538,6 +556,7 @@ function renderStatusNotFound(): string {
 <meta name="referrer" content="no-referrer" />
 <meta name="robots" content="noindex,nofollow" />
 <title>Pesanan tidak ditemukan — Sewalog</title>
+<link rel="icon" href="${escapeHtml(FALLBACK_FAVICON)}" />
 </head>
 <body style="font-family:system-ui,sans-serif;background:#F1EEE2;color:#26302B;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center;">
 <div>
@@ -814,6 +833,7 @@ function renderStatusPage(data: BookingRequestStatus, req: import('express').Req
 <meta name="referrer" content="no-referrer" />
 <meta name="robots" content="noindex,nofollow" />
 <title>Status Pesanan — Sewalog</title>
+<link rel="icon" href="${escapeHtml(faviconUrl(data.logo_url))}" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Sewalog" />
 <meta property="og:title" content="Status pesanan di ${escapeHtml(data.business_name)}" />
@@ -958,6 +978,7 @@ function renderNotFound(): string {
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="robots" content="noindex" />
 <title>Halaman tidak ditemukan — Sewalog</title>
+<link rel="icon" href="${escapeHtml(FALLBACK_FAVICON)}" />
 </head>
 <body style="font-family:system-ui,sans-serif;background:#F1EEE2;color:#26302B;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center;">
 <div>
@@ -1391,6 +1412,7 @@ export function renderPage(
 <meta name="description" content="${escapeHtml(description)}" />
 <meta name="robots" content="index, follow" />
 <link rel="canonical" href="${escapeHtml(pageUrl)}" />
+<link rel="icon" href="${escapeHtml(faviconUrl(page.logo_url))}" />
 
 <meta property="og:type" content="website" />
 <meta property="og:url" content="${escapeHtml(pageUrl)}" />
