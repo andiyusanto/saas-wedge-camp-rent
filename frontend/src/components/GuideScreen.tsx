@@ -1878,7 +1878,10 @@ export function GuideScreen({ businessName }: { businessName: string }) {
         <p>
           Pembayaran dikonfirmasi <strong>manual lewat WhatsApp</strong>, bukan otomatis — tombol <Ui>Konfirmasi
           Bayar via WA</Ui> di tab ini membuka chat ke Sewalog. Info rekening pembayaran (kalau sudah tersedia) dan
-          riwayat pembayaran yang sudah tercatat juga ada di tab ini.
+          riwayat pembayaran yang sudah tercatat juga ada di tab ini. Begitu harga diumumkan, kartu <Ui>Bayar
+          Langganan</Ui> muncul — pilih paket Bulanan/Tahunan, lalu pakai tombol <Ui>Salin nominal</Ui>/<Ui>Salin
+          nomor rekening</Ui> untuk transfer dan <Ui>Kirim bukti via WhatsApp</Ui> untuk mengirim bukti transfer
+          sekaligus info paket yang dipilih ke Sewalog.
         </p>
         <p>
           Ada tiga tingkat harga: <strong>Pendiri</strong> (untuk yang gabung atau ikut wawancara paling lambat 31

@@ -8,9 +8,10 @@ import { usePricing } from '../hooks/usePricing';
 import { useReferrals } from '../hooks/useReferrals';
 import { useBusinessReview, type ConsentType } from '../hooks/useBusinessReview';
 import { SubscriptionReceiptModal } from './SubscriptionReceiptModal';
-import { SUBSCRIPTION_CONFIG, isFounderEligible, resolvePriceTier, type BillingPeriod } from '../lib/subscriptionConfig';
+import { SUBSCRIPTION_CONFIG, PERIOD_DAYS, isFounderEligible, resolvePriceTier, type BillingPeriod } from '../lib/subscriptionConfig';
 import { getWhatsAppShareUrl, formatIDR, formatDateIndo, todayStr, addDaysStr } from '../utils/formatters';
 import { REFERRAL_STATUS_LABEL } from '../lib/referralLabels';
+import { copyToClipboard } from '../utils/clipboard';
 
 // Link ajakan (brief 24 Nov 2026, diperbaiki setelah review koordinator
 // 24 Nov 2026) -- domain LANDING (bukan langsung app.sewalog.com), TANPA
@@ -81,6 +82,9 @@ export function LanggananScreen({
   const [receiptTarget, setReceiptTarget] = useState<SubscriptionPayment | null>(null);
   const [period, setPeriod] = useState<BillingPeriod>('monthly');
   const [copied, setCopied] = useState(false);
+  const [copiedAmount, setCopiedAmount] = useState(false);
+  const [copiedAccount, setCopiedAccount] = useState(false);
+  const [copiedAccountInfo, setCopiedAccountInfo] = useState(false);
   const [claimingId, setClaimingId] = useState<string | null>(null);
   const [reviewText, setReviewText] = useState('');
   const [reviewRating, setReviewRating] = useState<number | null>(null);
@@ -131,6 +135,19 @@ export function LanggananScreen({
       : `Halo Sewalog, saya mau konfirmasi pembayaran langganan untuk usaha "${businessName}".`,
   );
 
+  // Pesan khusus "Kirim bukti via WhatsApp" (kartu Bayar Langganan) --
+  // beda dari waUrl di atas (tombol umum di kartu Info Pembayaran):
+  // eksplisit minta lampirkan bukti transfer, nomor tujuan SAMA
+  // (SUBSCRIPTION_CONFIG.supportWhatsApp, satu-satunya nomor WA resmi
+  // Sewalog yang sudah dipakai di app ini untuk konfirmasi langganan).
+  const waProofUrl =
+    price !== null
+      ? getWhatsAppShareUrl(
+          SUBSCRIPTION_CONFIG.supportWhatsApp,
+          `Halo Sewalog, saya sudah transfer untuk usaha "${businessName}" — paket ${PERIOD_LABEL[period]} (${formatIDR(price)}). Saya lampirkan bukti transfernya.`,
+        )
+      : null;
+
   const hasBankInfo = SUBSCRIPTION_CONFIG.bankName && SUBSCRIPTION_CONFIG.bankAccountNumber;
 
   return (
@@ -175,72 +192,140 @@ export function LanggananScreen({
           <p className="text-sm text-[#6E6853]">Memuat status langganan...</p>
         )}
 
-        {announced ? (
-          <div className="border-t border-[#E6E1D2] pt-3 space-y-2">
-            <div className="flex items-center gap-1.5 bg-[#F1EEE2] border border-[#DBD5C1] rounded-xl p-1 w-fit">
-              {(['monthly', 'yearly'] as const).map((p) => (
-                <button
-                  key={p}
-                  onClick={() => setPeriod(p)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                    period === p ? 'bg-[#2B4739] text-white shadow-sm' : 'text-[#6E6853]'
-                  }`}
-                >
-                  {PERIOD_LABEL[p]}
-                </button>
-              ))}
-            </div>
-            <div>
-              {/* Brief 24 Nov 2026: angka BESAR = harga yang benar-benar
-                  berlaku untuk rental ini (39rb Pendiri / 49rb Perkenalan)
-                  -- harga Normal 69rb HANYA baris kecil pembanding di
-                  bawah, TIDAK pernah dicoret (bisa terkesan harga coret
-                  palsu) kalau yang berlaku memang Normal itu sendiri. */}
-              <p className="text-xs text-[#6E6853]">
-                Harga untukmu
-                {tier === 'founder' && <span className="font-semibold text-[#2B4739]"> (Pendiri)</span>}
-                {tier === 'perkenalan' && <span className="font-semibold text-[#2B4739]"> (Perkenalan)</span>}
-              </p>
-              <p className="text-2xl font-extrabold text-[#2B4739] leading-tight">
-                {formatIDR(price as number)}
-                <span className="text-sm font-semibold text-[#6E6853]">/{period === 'monthly' ? 'bulan' : 'tahun'}</span>
-              </p>
-              {tier && tier !== 'normal' && (
-                <p className="text-[11px] text-[#6E6853] mt-0.5">
-                  Harga normal {formatIDR(pricing!.normal[period])}/{period === 'monthly' ? 'bulan' : 'tahun'}.
-                </p>
-              )}
-              {tier === 'founder' && (
-                <p className="text-xs text-[#6E6853] mt-1">
-                  {subscription?.founderPriceUntil
-                    ? `Berlaku sampai ${formatDateIndo(subscription.founderPriceUntil)}. Setelah 12 bulan, harga kamu tetap ${formatIDR(pricing!.perkenalan.monthly)}/bulan selama langganan tidak terputus.`
-                    : `Berlaku 12 bulan sejak pembayaran pertama. Setelah itu, harga kamu tetap ${formatIDR(pricing!.perkenalan.monthly)}/bulan selama langganan tidak terputus.`}
-                </p>
-              )}
-              {tier === 'perkenalan' && !subscription?.perkenalanLockedForever && subscription?.perkenalanPriceUntil && (
-                <p className="text-xs text-[#6E6853] mt-1">
-                  Berlaku sampai {formatDateIndo(subscription.perkenalanPriceUntil)}, setelah itu{' '}
-                  {formatIDR(pricing!.normal[period])}/{period === 'monthly' ? 'bulan' : 'tahun'}.
-                </p>
-              )}
-              {tier === 'perkenalan' && subscription?.perkenalanLockedForever && (
-                <p className="text-xs text-[#6E6853] mt-1">
-                  Harga ini berlaku selama langganan tidak pernah terputus lebih dari masa tenggang.
-                </p>
-              )}
-            </div>
-            <p className="text-xs text-[#6E6853] leading-relaxed">
-              Pembayaran dikonfirmasi manual lewat WhatsApp, bukan otomatis. Paket tahunan lebih hemat — pertimbangkan
-              kalau sudah yakin lanjut.
-            </p>
-          </div>
-        ) : (
+        {!announced && (
           <p className="text-xs text-[#6E6853] leading-relaxed border-t border-[#E6E1D2] pt-3">
-            Sewalog gratis sampai 31 Desember 2026. Harga setelahnya belum diputuskan — akan diumumkan sebelum
-            tanggal itu. Pembayaran dikonfirmasi manual lewat WhatsApp, bukan otomatis.
+            Sewalog gratis sampai 31 Desember 2026. Harga setelahnya baru diumumkan mulai 13 Desember 2026 —
+            sebelum tanggal itu, tab ini belum menampilkan angka apa pun. Pembayaran dikonfirmasi manual lewat
+            WhatsApp, bukan otomatis.
           </p>
         )}
       </div>
+
+      {/* Kartu "Bayar Langganan" -- EMBARGO: tidak dirender sama sekali
+          sebelum PRICING_ANNOUNCE_AT_ISO (`announced`/`tier`/`pricing`/
+          `price` semuanya null/false sebelum itu lewat usePricing()),
+          konsisten dengan disiplin embargo yang sama di tempat lain
+          (lihat komentar panjang di atas & subscriptionConfig.ts). Kartu
+          "Info Pembayaran" di bawah TETAP tampil sebelum embargo (bank +
+          Salin nomor rekening boleh terlihat lebih awal, cuma ANGKA
+          TAGIHAN & tingkat harga yang digerbang). */}
+      {announced && tier && pricing && price !== null && (
+        <div className="bg-[#FBFAF4] p-4 sm:p-5 rounded-2xl border border-[#DBD5C1] shadow-xs space-y-3">
+          <h3 className="text-sm font-bold text-[#26302B] flex items-center gap-2">
+            <CreditCard className="w-4 h-4 text-[#2B4739]" />
+            <span>Bayar Langganan</span>
+          </h3>
+
+          <div className="flex items-center gap-1.5 bg-[#F1EEE2] border border-[#DBD5C1] rounded-xl p-1 w-fit">
+            {(['monthly', 'yearly'] as const).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setPeriod(p)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  period === p ? 'bg-[#2B4739] text-white shadow-sm' : 'text-[#6E6853]'
+                }`}
+              >
+                {PERIOD_LABEL[p]}
+              </button>
+            ))}
+          </div>
+
+          <div className="bg-[#F1EEE2] border border-[#DBD5C1] rounded-xl p-3 space-y-2">
+            <p className="text-xs font-bold text-[#26302B]">Yang perlu dibayar</p>
+            {/* Brief 24 Nov 2026: angka BESAR = harga yang benar-benar
+                berlaku untuk rental ini (39rb Pendiri / 49rb Perkenalan)
+                -- harga Normal 69rb HANYA baris kecil pembanding di
+                bawah, TIDAK pernah dicoret (bisa terkesan harga coret
+                palsu) kalau yang berlaku memang Normal itu sendiri. */}
+            <p className="text-xs text-[#6E6853]">
+              Paket {PERIOD_LABEL[period]}
+              {tier === 'founder' && <span className="font-semibold text-[#2B4739]"> · Pendiri</span>}
+              {tier === 'perkenalan' && <span className="font-semibold text-[#2B4739]"> · Perkenalan</span>}
+            </p>
+            <p className="text-2xl font-extrabold text-[#2B4739] leading-tight">
+              {formatIDR(price)}
+              <span className="text-sm font-semibold text-[#6E6853]">/{period === 'monthly' ? 'bulan' : 'tahun'}</span>
+            </p>
+            {tier !== 'normal' && (
+              <p className="text-[11px] text-[#6E6853]">
+                Harga normal {formatIDR(pricing.normal[period])}/{period === 'monthly' ? 'bulan' : 'tahun'}.
+              </p>
+            )}
+            {tier === 'founder' && (
+              <p className="text-xs text-[#6E6853]">
+                {subscription?.founderPriceUntil
+                  ? `Berlaku sampai ${formatDateIndo(subscription.founderPriceUntil)}. Setelah 12 bulan, harga kamu tetap ${formatIDR(pricing.perkenalan.monthly)}/bulan selama langganan tidak terputus.`
+                  : `Berlaku 12 bulan sejak pembayaran pertama. Setelah itu, harga kamu tetap ${formatIDR(pricing.perkenalan.monthly)}/bulan selama langganan tidak terputus.`}
+              </p>
+            )}
+            {tier === 'perkenalan' && !subscription?.perkenalanLockedForever && subscription?.perkenalanPriceUntil && (
+              <p className="text-xs text-[#6E6853]">
+                Berlaku sampai {formatDateIndo(subscription.perkenalanPriceUntil)}, setelah itu{' '}
+                {formatIDR(pricing.normal[period])}/{period === 'monthly' ? 'bulan' : 'tahun'}.
+              </p>
+            )}
+            {tier === 'perkenalan' && subscription?.perkenalanLockedForever && (
+              <p className="text-xs text-[#6E6853]">
+                Harga ini berlaku selama langganan tidak pernah terputus lebih dari masa tenggang.
+              </p>
+            )}
+            <p className="text-xs text-[#6E6853]">
+              Masa aktif bertambah {PERIOD_DAYS[period]} hari setelah pembayaran dikonfirmasi.
+            </p>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={async () => {
+                  const ok = await copyToClipboard(String(price));
+                  if (ok) {
+                    setCopiedAmount(true);
+                    setTimeout(() => setCopiedAmount(false), 2000);
+                  }
+                }}
+                className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#DBD5C1] bg-white hover:bg-[#F1EEE2] text-[#26302B] text-xs font-semibold transition"
+              >
+                {copiedAmount ? <Check className="w-3.5 h-3.5 text-[#2B4739]" /> : <Copy className="w-3.5 h-3.5 text-[#6E6853]" />}
+                {copiedAmount ? 'Tersalin' : 'Salin nominal'}
+              </button>
+              {hasBankInfo && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ok = await copyToClipboard(SUBSCRIPTION_CONFIG.bankAccountNumber as string);
+                    if (ok) {
+                      setCopiedAccount(true);
+                      setTimeout(() => setCopiedAccount(false), 2000);
+                    }
+                  }}
+                  className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#DBD5C1] bg-white hover:bg-[#F1EEE2] text-[#26302B] text-xs font-semibold transition"
+                >
+                  {copiedAccount ? <Check className="w-3.5 h-3.5 text-[#2B4739]" /> : <Copy className="w-3.5 h-3.5 text-[#6E6853]" />}
+                  {copiedAccount ? 'Tersalin' : 'Salin nomor rekening'}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {!isDemoAccount && waProofUrl && (
+            <a
+              href={waProofUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#2B4739] hover:bg-[#1E3429] text-white font-bold text-sm shadow-sm transition active:scale-95"
+            >
+              <MessageCircle className="w-4 h-4" />
+              Kirim bukti via WhatsApp
+            </a>
+          )}
+
+          <p className="text-xs text-[#6E6853] leading-relaxed">
+            Pembayaran dikonfirmasi manual lewat WhatsApp, bukan otomatis. Paket tahunan lebih hemat — pertimbangkan
+            kalau sudah yakin lanjut.
+          </p>
+        </div>
+      )}
 
       {!isDemoAccount && (
         <div className="bg-[#FBFAF4] p-4 sm:p-5 rounded-2xl border border-[#DBD5C1] shadow-xs space-y-3">
@@ -425,9 +510,23 @@ export function LanggananScreen({
             <p>
               <span className="text-[#6E6853]">Bank:</span> <span className="font-semibold">{SUBSCRIPTION_CONFIG.bankName}</span>
             </p>
-            <p>
+            <p className="flex items-center gap-2">
               <span className="text-[#6E6853]">No. Rekening:</span>{' '}
               <span className="font-semibold">{SUBSCRIPTION_CONFIG.bankAccountNumber}</span>
+              <button
+                type="button"
+                onClick={async () => {
+                  const ok = await copyToClipboard(SUBSCRIPTION_CONFIG.bankAccountNumber as string);
+                  if (ok) {
+                    setCopiedAccountInfo(true);
+                    setTimeout(() => setCopiedAccountInfo(false), 2000);
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[#DBD5C1] bg-white hover:bg-[#F1EEE2] text-[10px] font-semibold text-[#26302B] transition"
+              >
+                {copiedAccountInfo ? <Check className="w-3 h-3 text-[#2B4739]" /> : <Copy className="w-3 h-3 text-[#6E6853]" />}
+                {copiedAccountInfo ? 'Tersalin' : 'Salin'}
+              </button>
             </p>
             <p>
               <span className="text-[#6E6853]">Atas Nama:</span>{' '}
@@ -445,7 +544,12 @@ export function LanggananScreen({
           <img src={SUBSCRIPTION_CONFIG.qrisImageUrl} alt="QRIS pembayaran Sewalog" className="w-40 h-40 object-contain mx-auto" />
         )}
 
-        {!isDemoAccount && (
+        {/* Sebelum embargo, ini satu-satunya tombol WA di layar (kartu
+            "Bayar Langganan" belum dirender, pricing belum tahu). Setelah
+            diumumkan, tombol "Kirim bukti via WhatsApp" di kartu "Bayar
+            Langganan" di atas lebih spesifik (sudah bawa paket+nominal)
+            jadi tombol generik ini disembunyikan supaya tidak dobel. */}
+        {!isDemoAccount && !announced && (
           <a
             href={waUrl}
             target="_blank"
