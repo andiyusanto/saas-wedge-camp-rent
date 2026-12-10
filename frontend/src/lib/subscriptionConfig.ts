@@ -8,16 +8,16 @@ export const SUBSCRIPTION_CONFIG = {
   // vendor TIDAK BOLEH menyebut nama "Andi" sama sekali (review -c1),
   // selalu "Hubungi Sewalog".
   supportWhatsApp: '089649454000',
-  // Rekening PT MARKABAM NOTODESUN DIGITAL MASIH DALAM PROSES PENGAJUAN
-  // (dikonfirmasi Andi, 31 Okt 2026, lihat research/subscription-brief-
-  // 2026-10.md) — SENGAJA null, BUKAN diisi placeholder seperti "Bank
-  // XXX 000" yang kelihatan seperti rekening sungguhan. Halaman
-  // Langganan HARUS menampilkan kalimat "Info rekening pembayaran
-  // segera diumumkan — hubungi Sewalog lewat WA" kalau nilai ini masih
-  // null, bukan menyembunyikan field atau menampilkan data kosong yang
-  // terlihat seperti bug.
-  bankName: null as string | null,
-  bankAccountNumber: null as string | null,
+  // Rekening PT MARKABAM NOTODESUN DIGITAL (keputusan Andi 10 Des 2026:
+  // pembayaran langganan lewat transfer bank manual ke rekening PT,
+  // WuzzPay ditunda -- lihat CLAUDE.md bagian 6 status WuzzPay). Kalau
+  // field ini null (mis. rekening diganti dan belum diisi ulang),
+  // halaman Langganan HARUS menampilkan kalimat "Info rekening
+  // pembayaran segera diumumkan — hubungi Sewalog lewat WA", bukan
+  // menyembunyikan field atau menampilkan data kosong yang terlihat
+  // seperti bug.
+  bankName: 'BCA' as string | null,
+  bankAccountNumber: '7205482555' as string | null,
   bankAccountHolder: 'PT MARKABAM NOTODESUN DIGITAL',
   qrisImageUrl: null as string | null,
 } as const;
@@ -77,15 +77,16 @@ export const PERKENALAN_CUTOFF_ISO = '2027-12-31T23:59:59+07:00';
 // Sebelum tanggal ini, app belum boleh menampilkan angka harga ATAU
 // status tingkat apa pun sama sekali (review -c1: bisa membocorkan
 // rencana harga sebelum pengumuman resmi). Tetap tampilkan kalimat
-// "harga diumumkan sebelum 20 Desember" yang sudah ada. Dibandingkan
+// "harga diumumkan sebelum 13 Desember" yang sudah ada. Dibandingkan
 // lewat Date lokal browser biasa (bukan helper WIB-eksplisit) —
 // disetujui -c1 2 Nov 2026: angka yang tampil di app cuma
 // display/saran, jam tangan browser yang salah tidak bisa membuat
 // pembayaran sungguhan lebih murah karena satu-satunya jalur tulis
 // (record_subscription_payment) selalu diisi admin setelah verifikasi
-// manual transfer. Tanggal diupdate 24 Nov 2026 ke 20 Des 2026 (brief
-// Post 31, pengumuman resmi), sebelumnya 4 Des 2026 placeholder lama.
-export const PRICING_ANNOUNCE_AT_ISO = '2026-12-20T00:00:00+07:00';
+// manual transfer. Tanggal dimajukan 10 Des 2026 ke 13 Des 2026 WIB
+// (keputusan Andi: WuzzPay ditunda, bayar lewat transfer manual,
+// pengumuman dipercepat), sebelumnya 20 Des 2026 (brief Post 31).
+export const PRICING_ANNOUNCE_AT_ISO = '2026-12-13T00:00:00+07:00';
 
 export function pricingAnnounced(now: Date = new Date()): boolean {
   return now.getTime() >= new Date(PRICING_ANNOUNCE_AT_ISO).getTime();

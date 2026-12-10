@@ -49,7 +49,7 @@ const METHOD_LABEL: Record<string, string> = {
 // Tiga tingkat harga final (Pendiri/Perkenalan/Normal, lihat
 // lib/subscriptionConfig.ts & migration 074) TIDAK BOLEH ditampilkan
 // sama sekali (angka ATAU status tingkat) sebelum PRICING_ANNOUNCE_AT_ISO
-// (20 Des 2026) — keputusan Andi, supaya tidak membocorkan skema sebelum
+// (13 Des 2026) — keputusan Andi, supaya tidak membocorkan skema sebelum
 // pengumuman resmi. Sebelum itu tetap tampilkan teks "harga diumumkan".
 // Angka rupiah-nya sendiri diambil lewat usePricing() (GET /api/pricing)
 // -- TIDAK ADA konstanta harga di bundle frontend sama sekali (review
@@ -103,7 +103,7 @@ export function LanggananScreen({
   // waktu server WIB), bukan dihitung di klien -- `pricing` null berarti
   // belum diumumkan (dan bukan admin), TIDAK BOLEH ditampilkan sama
   // sekali (angka ATAU status tingkat), supaya tidak membocorkan skema
-  // harga sebelum pengumuman resmi 20 Des 2026.
+  // harga sebelum pengumuman resmi 13 Des 2026.
   const { pricing, announced } = usePricing(session);
 
   // Periode yang SEDANG dibayar mulai dari hari setelah active_until

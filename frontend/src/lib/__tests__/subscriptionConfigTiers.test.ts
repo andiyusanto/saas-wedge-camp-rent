@@ -187,17 +187,17 @@ test('Non-Pendiri belum pernah bayar sama sekali -> saran perkenalan sebelum bat
 });
 
 // Embargo harga (review koordinator 24 Nov 2026): kode ini mungkin
-// sudah di-deploy SEBELUM 20 Des 2026 -- LanggananScreen.tsx menggerbang
+// sudah di-deploy SEBELUM 13 Des 2026 -- LanggananScreen.tsx menggerbang
 // SELURUH angka harga (dan status tingkat) di belakang pricingAnnounced(),
 // jadi fungsi murni ini adalah SATU-SATUNYA titik yang menentukan kapan
 // angka boleh tampil. Alat Admin (AdminPaymentModal.tsx) SENGAJA TIDAK
 // ikut digerbang -- cuma Andi yang melihatnya, perlu saran nominal
 // kapan pun untuk mencatat pembayaran manual.
-test('pricingAnnounced: false sebelum 20 Des 2026 WIB, true persis di/setelah batas', () => {
-  assert.equal(pricingAnnounced(new Date('2026-12-19T23:59:59+07:00')), false);
+test('pricingAnnounced: false sebelum 13 Des 2026 WIB, true persis di/setelah batas', () => {
+  assert.equal(pricingAnnounced(new Date('2026-12-12T23:59:59+07:00')), false);
   assert.equal(pricingAnnounced(new Date('2026-11-01T00:00:00+07:00')), false);
   assert.equal(pricingAnnounced(new Date(PRICING_ANNOUNCE_AT_ISO)), true);
-  assert.equal(pricingAnnounced(new Date('2026-12-20T00:00:01+07:00')), true);
+  assert.equal(pricingAnnounced(new Date('2026-12-13T00:00:01+07:00')), true);
   assert.equal(pricingAnnounced(new Date('2027-01-01T00:00:00+07:00')), true);
 });
 

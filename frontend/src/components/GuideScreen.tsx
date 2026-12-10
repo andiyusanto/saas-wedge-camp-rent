@@ -1858,7 +1858,7 @@ export function GuideScreen({ businessName }: { businessName: string }) {
       {/* TODO 4 Des 2026: update bagian ini begitu harga berlangganan resmi diumumkan -- JANGAN diubah sebelum tanggal itu. */}
       <Section id="g-langganan" num="9" title="Langganan" kicker="Status masa aktif usahamu, tingkat harga, dan cara konfirmasi pembayaran — belum dikenakan biaya sampai 31 Desember 2026.">
         <p>
-          Sewalog <strong>gratis sampai 31 Desember 2026</strong>. Harga sesudahnya baru diumumkan mulai 20 Desember
+          Sewalog <strong>gratis sampai 31 Desember 2026</strong>. Harga sesudahnya baru diumumkan mulai 13 Desember
           2026 — sebelum tanggal itu, tab ini belum menampilkan angka apa pun untuk usaha yang belum pernah
           berlangganan.
         </p>
