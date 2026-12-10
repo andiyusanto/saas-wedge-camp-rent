@@ -40,7 +40,7 @@ const FAQ_ITEMS: { question: string; answer: string }[] = [
   {
     question: 'Apakah Sewalog berbayar?',
     answer:
-      'Sewalog gratis sampai 31 Desember 2026. Harga setelah masa uji coba belum ditentukan, dan akan kami umumkan sebelum promo berakhir. Tidak ada tagihan otomatis, jadi kamu bebas memutuskan mau lanjut atau tidak.',
+      'Sewalog gratis sampai 31 Desember 2026. Setelah itu ada 3 harga: daftar sebelum 31 Des 2026 dapat Rp39.000/bulan (12 bulan pertama, lalu Rp49.000/bulan seterusnya asal langganan tidak berhenti); mulai berlangganan di 2027 dapat Rp49.000/bulan selama 12 bulan lalu Rp69.000/bulan; mulai 2028 langsung Rp69.000/bulan. Bayar tahunan cukup bayar 10 bulan, fitur semua sama, dan tidak ada tagihan otomatis.',
   },
   {
     question: 'Bagaimana cara mulai pakai Sewalog?',
@@ -581,6 +581,85 @@ function VideoClip({
   );
 }
 
+type PricingTier = {
+  name: string;
+  highlighted: boolean;
+  monthly: string;
+  yearly: string;
+  note: string;
+  badge?: string;
+};
+
+const PRICING_TIERS: PricingTier[] = [
+  {
+    name: 'Pendiri',
+    highlighted: true,
+    monthly: 'Rp39.000/bulan',
+    yearly: 'atau Rp390.000/tahun',
+    note: '12 bulan pertama. Setelah itu Rp49.000/bulan selamanya, asal langganan tidak berhenti.',
+    badge: 'Daftar sebelum 31 Desember 2026',
+  },
+  {
+    name: 'Perkenalan',
+    highlighted: false,
+    monthly: 'Rp49.000/bulan',
+    yearly: 'atau Rp490.000/tahun',
+    note: '12 bulan pertama kalau mulai berlangganan di 2027. Setelah itu Rp69.000/bulan.',
+  },
+  {
+    name: 'Normal',
+    highlighted: false,
+    monthly: 'Rp69.000/bulan',
+    yearly: 'atau Rp690.000/tahun',
+    note: 'Mulai 2028.',
+  },
+];
+
+function PricingSection({ referralCode }: { referralCode: string | null }) {
+  return (
+    <section id="harga" className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+      <h2 className="reveal text-2xl font-bold text-[#26302B] mb-1.5">Harga</h2>
+      <p className="reveal text-sm text-[#6E6853] mb-5 max-w-lg">
+        Gratis sampai 31 Desember 2026. Harga di bawah berlaku sesudahnya, tergantung kapan kamu mulai berlangganan.
+      </p>
+      <div className="reveal grid grid-cols-1 sm:grid-cols-3 sm:items-start gap-4 mb-5">
+        {PRICING_TIERS.map((tier) => (
+          <div
+            key={tier.name}
+            className={
+              tier.highlighted
+                ? 'bg-[#FBFAF4] rounded-2xl border-2 border-[#2B4739] shadow-md p-5 flex flex-col gap-2 relative'
+                : 'bg-[#FBFAF4] rounded-2xl border border-[#DBD5C1] shadow-xs p-5 flex flex-col gap-2'
+            }
+          >
+            {tier.badge && (
+              <span className="inline-flex self-start items-center bg-[#2B4739] text-white text-xs font-semibold px-2.5 py-1 rounded-full mb-1">
+                {tier.badge}
+              </span>
+            )}
+            <h3 className="text-base font-bold text-[#26302B]">{tier.name}</h3>
+            <p className="text-2xl font-extrabold text-[#26302B]">{tier.monthly}</p>
+            <p className="text-sm text-[#6E6853]">{tier.yearly}</p>
+            <p className="text-sm text-[#6E6853] mt-1">{tier.note}</p>
+            {tier.highlighted && (
+              <a
+                href={daftarUrl('landing-harga', referralCode)}
+                className="inline-flex items-center justify-center mt-3 bg-[#A65C2A] hover:bg-[#9E5524] active:scale-95 transition text-white font-semibold px-5 py-3 rounded-xl shadow-md"
+              >
+                Daftar Gratis
+              </a>
+            )}
+          </div>
+        ))}
+      </div>
+      <p className="reveal text-sm text-[#6E6853]">
+        Semua fitur sama di tiap tingkat · Bayar tahunan = 10 bulan · Gratis sampai 31 Desember 2026 · Tidak ada
+        tagihan otomatis · Bayar lewat transfer bank
+      </p>
+    </section>
+  );
+}
+
 function DemoVideoSection() {
   if (!VIDEO_CLIPS.demo.src) return null;
 
@@ -674,6 +753,12 @@ export function LandingPage() {
             <a href="/blog/" className="text-sm font-medium text-[#DBD5C1] hover:text-white hover:underline whitespace-nowrap">
               Tips Rental
             </a>
+            <a
+              href="#harga"
+              className="hidden sm:inline text-sm font-medium text-[#DBD5C1] hover:text-white hover:underline whitespace-nowrap"
+            >
+              Harga
+            </a>
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
             <a
@@ -723,6 +808,9 @@ export function LandingPage() {
               </a>
             </div>
             <p className="text-xs text-[#6E6853] mt-3">Gratis sampai 31 Desember 2026, tanpa kartu kredit.</p>
+            <p className="text-xs text-[#2B4739] font-medium mt-1">
+              Daftar sebelum 31 Desember 2026 untuk dapat harga Pendiri.
+            </p>
             {referralCode && (
               <p className="text-xs text-[#2B4739] font-medium mt-1.5">
                 Kamu diajak rental lain — kode {referralCode} otomatis terpakai saat daftar.
@@ -979,6 +1067,8 @@ export function LandingPage() {
             Lihat semua tips →
           </a>
         </section>
+
+        <PricingSection referralCode={referralCode} />
 
         <section className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
           <h2 className="reveal text-2xl font-bold text-[#26302B] mb-5">Pertanyaan yang Sering Ditanya</h2>

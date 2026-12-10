@@ -14,4 +14,4 @@
 
 - Wilayah layanan: seluruh Indonesia.
 - Produk ini adalah tools internal untuk pemilik/staf usaha rental (B2B), bukan marketplace publik untuk penyewa akhir.
-- Sewalog gratis sampai 31 Desember 2026. Harga setelah masa uji coba belum ditentukan dan akan diumumkan sebelum promo berakhir; tidak ada tagihan otomatis. Belum ada proses pembayaran online.
+- Sewalog gratis sampai 31 Desember 2026. Setelah itu ada 3 tingkat harga: daftar sebelum 31 Desember 2026 Rp39.000/bulan (Rp390.000/tahun) selama 12 bulan lalu Rp49.000/bulan seterusnya asal langganan tidak berhenti; mulai berlangganan sepanjang 2027 Rp49.000/bulan (Rp490.000/tahun) selama 12 bulan lalu Rp69.000/bulan; mulai 2028 langsung Rp69.000/bulan (Rp690.000/tahun). Semua fitur sama di tiap tingkat, bayar tahunan setara 10 bulan, tidak ada tagihan otomatis. Belum ada proses pembayaran online.
