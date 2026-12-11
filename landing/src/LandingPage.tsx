@@ -40,7 +40,7 @@ const FAQ_ITEMS: { question: string; answer: string }[] = [
   {
     question: 'Apakah Sewalog berbayar?',
     answer:
-      'Sewalog gratis sampai 31 Desember 2026. Setelah itu ada 3 harga: daftar sebelum 31 Des 2026 dapat Rp39.000/bulan (12 bulan pertama, lalu Rp49.000/bulan seterusnya asal langganan tidak berhenti); mulai berlangganan di 2027 dapat Rp49.000/bulan selama 12 bulan lalu Rp69.000/bulan; mulai 2028 langsung Rp69.000/bulan. Bayar tahunan cukup bayar 10 bulan, fitur semua sama, dan tidak ada tagihan otomatis.',
+      'Sewalog gratis sampai 31 Desember 2026. Setelah itu ada 3 harga: daftar sebelum 31 Des 2026 dapat Rp39.000/bulan (12 bulan pertama, lalu Rp49.000/bulan seterusnya, tetap berlaku walau sempat berhenti); mulai berlangganan di 2027 dapat Rp49.000/bulan selama 12 bulan lalu Rp69.000/bulan; mulai 2028 langsung Rp69.000/bulan. Bayar tahunan cukup bayar 10 bulan, fitur semua sama, dan tidak ada tagihan otomatis.',
   },
   {
     question: 'Bagaimana cara mulai pakai Sewalog?',
@@ -596,7 +596,7 @@ const PRICING_TIERS: PricingTier[] = [
     highlighted: true,
     monthly: 'Rp39.000/bulan',
     yearly: 'atau Rp390.000/tahun',
-    note: '12 bulan pertama. Setelah itu Rp49.000/bulan selamanya, asal langganan tidak berhenti.',
+    note: '12 bulan pertama. Setelah itu Rp49.000/bulan selamanya, tetap berlaku walau sempat berhenti.',
     badge: 'Daftar sebelum 31 Desember 2026',
   },
   {
