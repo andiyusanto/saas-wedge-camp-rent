@@ -1887,9 +1887,10 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           Ada tiga tingkat harga: <strong>Pendiri</strong> (untuk yang gabung atau ikut wawancara paling lambat 31
           Desember 2026), <strong>Perkenalan</strong> (untuk yang mulai berlangganan paling lambat 31 Desember 2027),
           dan <strong>Normal</strong> (sesudahnya). Tingkat Pendiri lanjut ke harga Perkenalan (bukan langsung Normal)
-          setelah 12 bulan pertama, dan kalau langganan tidak pernah terputus lebih dari masa tenggang, harga itu
-          berlaku <strong>selamanya</strong> — terputus dan berlangganan lagi membuatnya mengikuti jendela Perkenalan
-          yang masih berlaku seperti pelanggan baru. Angka pastinya tampil di tab ini begitu diumumkan.
+          setelah 12 bulan pertama, dan harga itu berlaku <strong>selamanya</strong> — TIDAK akan dicabut walau
+          langganan Pendiri sempat terputus dan dibayar lagi belakangan (beda dari tingkat Perkenalan biasa, yang
+          kuncinya hilang kalau terputus lebih dari masa tenggang lalu harus mengikuti jendela Perkenalan yang masih
+          berlaku seperti pelanggan baru). Angka pastinya tampil di tab ini begitu diumumkan.
         </p>
         <Note>Sama seperti Kelola Usaha, tab ini cuma terlihat dan bisa diakses oleh pemilik.</Note>
       </Section>

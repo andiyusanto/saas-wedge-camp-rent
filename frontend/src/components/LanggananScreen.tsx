@@ -255,8 +255,8 @@ export function LanggananScreen({
             {tier === 'founder' && (
               <p className="text-xs text-[#6E6853]">
                 {subscription?.founderPriceUntil
-                  ? `Berlaku sampai ${formatDateIndo(subscription.founderPriceUntil)}. Setelah 12 bulan, harga kamu tetap ${formatIDR(pricing.perkenalan.monthly)}/bulan selama langganan tidak terputus.`
-                  : `Berlaku 12 bulan sejak pembayaran pertama. Setelah itu, harga kamu tetap ${formatIDR(pricing.perkenalan.monthly)}/bulan selama langganan tidak terputus.`}
+                  ? `Berlaku sampai ${formatDateIndo(subscription.founderPriceUntil)}. Setelah itu, harga kamu tetap ${formatIDR(pricing.perkenalan.monthly)}/bulan SELAMANYA — tidak akan dicabut walau langganan kamu sempat terputus.`
+                  : `Berlaku 12 bulan sejak pembayaran pertama. Setelah itu, harga kamu tetap ${formatIDR(pricing.perkenalan.monthly)}/bulan SELAMANYA — tidak akan dicabut walau langganan kamu sempat terputus.`}
               </p>
             )}
             {tier === 'perkenalan' && !subscription?.perkenalanLockedForever && subscription?.perkenalanPriceUntil && (
@@ -267,7 +267,9 @@ export function LanggananScreen({
             )}
             {tier === 'perkenalan' && subscription?.perkenalanLockedForever && (
               <p className="text-xs text-[#6E6853]">
-                Harga ini berlaku selama langganan tidak pernah terputus lebih dari masa tenggang.
+                {subscription?.founderPriceUntil
+                  ? 'Harga Pendiri setelah tahun pertama — berlaku selamanya, tidak akan dicabut walau langganan kamu sempat terputus.'
+                  : 'Harga ini berlaku selama langganan tidak pernah terputus lebih dari masa tenggang.'}
               </p>
             )}
             <p className="text-xs text-[#6E6853]">

@@ -136,10 +136,11 @@ export function AdminScreen({ session }: { session: Session }) {
     search(query);
   }
 
-  // Koreksi manual kunci "Perkenalan 49rb selamanya" (migration 074,
-  // Opsi B) — data tersimpan, bukan dihitung ulang dari tanggal, jadi
-  // butuh jalur koreksi admin kalau ada kesalahan (mis. putus seharusnya
-  // tidak terdeteksi, atau sebaliknya).
+  // Koreksi manual kunci "Perkenalan 49rb selamanya" (migration 074 Opsi
+  // B untuk non-Pendiri; migration 094 untuk Pendiri -- kunci Pendiri
+  // TIDAK PERNAH dicabut otomatis walau putus, lihat catatan di bagian
+  // "Kunci 49rb Pendiri" di bawah) — data tersimpan, bukan dihitung ulang
+  // dari tanggal, jadi butuh jalur koreksi admin kalau ada kesalahan.
   async function handlePerkenalanLockedForeverToggle(businessId: string, locked: boolean) {
     if (!supabase) return;
     setFounderSavingId(businessId);
@@ -323,12 +324,25 @@ export function AdminScreen({ session }: { session: Session }) {
                   />
                 </label>
               </div>
-              {/* 3 tingkat harga Opsi B (migration 074) — kunci "Perkenalan
-                  49rb selamanya" DATA tersimpan, dicabut otomatis saat
-                  putus (lihat record_subscription_payment()), bisa
-                  dikoreksi manual di sini kalau perlu audit. */}
+              {/* 3 tingkat harga — kunci "Perkenalan 49rb selamanya" DATA
+                  tersimpan, bisa dikoreksi manual di sini kalau perlu
+                  audit. DUA ATURAN BERBEDA soal "putus" sejak migration
+                  094 (keputusan Andi 11 Des 2026): non-Pendiri
+                  (founder_price_until kosong) masih Opsi B lama --
+                  record_subscription_payment() MENCABUT kunci ini
+                  otomatis kalau langganannya putus lebih dari masa
+                  tenggang. Pendiri (founder_price_until terisi) kuncinya
+                  TIDAK PERNAH dicabut otomatis lagi, bahkan kalau putus --
+                  badge "Pendiri selamanya" di bawah menandai kasus ini
+                  secara eksplisit supaya admin tidak keliru menyamakan
+                  perilakunya dengan non-Pendiri. */}
               <div className="flex items-center gap-2 flex-wrap mt-1">
-                {row.perkenalan_locked_forever && (
+                {row.perkenalan_locked_forever && row.founder_price_until && (
+                  <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border bg-[#2B4739]/10 text-[#2B4739] border-[#2B4739]/30">
+                    Pendiri selamanya (tidak tercabut walau putus)
+                  </span>
+                )}
+                {row.perkenalan_locked_forever && !row.founder_price_until && (
                   <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border bg-[#A65C2A]/10 text-[#A65C2A] border-[#A65C2A]/30">
                     Perkenalan selamanya
                   </span>
