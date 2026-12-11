@@ -96,6 +96,9 @@ export function SaleInvoiceModal({
         </p>
       )}
       <div className="text-center mb-4">
+        {data.businessLogoUrl && (
+          <img src={data.businessLogoUrl} alt="" className="h-14 w-14 object-contain mx-auto mb-2" />
+        )}
         <h3 className="font-bold text-lg">{data.businessName}</h3>
         <p className="text-xs text-[#6E6853]">{data.serviceOrder ? 'Tanda Terima Jasa' : 'Nota Penjualan'}</p>
         {data.businessAddress && <p className="text-xs text-[#6E6853]">{data.businessAddress}</p>}
