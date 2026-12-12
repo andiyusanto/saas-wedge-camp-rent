@@ -8,7 +8,14 @@ import { usePricing } from '../hooks/usePricing';
 import { useReferrals } from '../hooks/useReferrals';
 import { useBusinessReview, type ConsentType } from '../hooks/useBusinessReview';
 import { SubscriptionReceiptModal } from './SubscriptionReceiptModal';
-import { SUBSCRIPTION_CONFIG, PERIOD_DAYS, isFounderEligible, resolvePriceTier, type BillingPeriod } from '../lib/subscriptionConfig';
+import {
+  SUBSCRIPTION_CONFIG,
+  PERIOD_DAYS,
+  isFounderEligible,
+  resolvePriceTier,
+  founderInterviewNoteVisible,
+  type BillingPeriod,
+} from '../lib/subscriptionConfig';
 import { getWhatsAppShareUrl, formatIDR, formatDateIndo, todayStr, addDaysStr } from '../utils/formatters';
 import { REFERRAL_STATUS_LABEL } from '../lib/referralLabels';
 import { copyToClipboard } from '../utils/clipboard';
@@ -309,6 +316,13 @@ export function LanggananScreen({
               )}
             </div>
           </div>
+
+          {tier !== 'founder' && founderInterviewNoteVisible() && (
+            <p className="text-[11px] text-[#6E6853]">
+              Pernah ikut wawancara Sewalog sebelum 31 Des 2026? Kirim DM dulu dari akun Instagram/TikTok yang dulu
+              diwawancara sebelum transfer, supaya kami tandai harga Pendiri.
+            </p>
+          )}
 
           {!isDemoAccount && waProofUrl && (
             <a
