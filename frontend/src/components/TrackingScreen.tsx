@@ -1580,6 +1580,8 @@ function BookingCard({
   const remaining = computeRemainingBalance(b.total_price, totalFines, b.dp_paid, extraChargesTotal);
   const [showHistory, setShowHistory] = useState(false);
   const [showReminderHistory, setShowReminderHistory] = useState(false);
+  const [showRescheduleHistory, setShowRescheduleHistory] = useState(false);
+  const [showItemChangeHistory, setShowItemChangeHistory] = useState(false);
 
   // Cara hitung denda telat (migration 063): mode 'tanpa_denda' DIPERHALUS
   // (keputusan Andi 15 Nov 2026) -- status DB telat/is_overdue TETAP sama
@@ -1881,11 +1883,21 @@ function BookingCard({
 
       {b.reschedule_history.length > 0 && (
         <div className="pt-3 mt-3 border-t border-[#E6E1D2]">
-          <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#6E6853] mb-2">
+          <button
+            onClick={() => setShowRescheduleHistory((v) => !v)}
+            className="flex items-center gap-1.5 text-[11px] font-bold text-[#6E6853] hover:text-[#26302B] transition"
+          >
             <CalendarClock className="w-3.5 h-3.5" />
-            <span>Riwayat Perubahan Jadwal ({b.reschedule_history.length})</span>
-          </p>
-          <ol className="space-y-1.5">
+            <span>
+              Riwayat Perubahan Jadwal ({b.reschedule_history.length})
+              {b.reschedule_history.some((h) => h.past_deadline) && rescheduleDeadlineDays != null && (
+                <span className="text-[#A65C2A]"> · lewat batas H-{rescheduleDeadlineDays}</span>
+              )}
+            </span>
+            {showRescheduleHistory ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+          {showRescheduleHistory && (
+          <ol className="mt-2 space-y-1.5">
             {b.reschedule_history.map((h, idx) => (
               <li key={idx} className="text-[11px] text-[#26302B] bg-[#F1EEE2] border border-[#DBD5C1] rounded-lg p-2">
                 <strong>{h.action === 'ubah_jadwal' ? 'Ubah jadwal' : 'Perpanjang'}</strong>
@@ -1900,16 +1912,22 @@ function BookingCard({
               </li>
             ))}
           </ol>
+          )}
         </div>
       )}
 
       {b.item_change_history.length > 0 && (
         <div className="pt-3 mt-3 border-t border-[#E6E1D2]">
-          <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#6E6853] mb-2">
+          <button
+            onClick={() => setShowItemChangeHistory((v) => !v)}
+            className="flex items-center gap-1.5 text-[11px] font-bold text-[#6E6853] hover:text-[#26302B] transition"
+          >
             <Wrench className="w-3.5 h-3.5" />
             <span>Riwayat Ubah Alat ({b.item_change_history.length})</span>
-          </p>
-          <ol className="space-y-1.5">
+            {showItemChangeHistory ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+          {showItemChangeHistory && (
+          <ol className="mt-2 space-y-1.5">
             {b.item_change_history.map((h, idx) => (
               <li key={idx} className="text-[11px] text-[#26302B] bg-[#F1EEE2] border border-[#DBD5C1] rounded-lg p-2">
                 <strong>Sebelum</strong>: {h.old_items.map((it) => `${it.name} ×${it.quantity}`).join(', ') || '(tidak ada)'}{' '}
@@ -1922,6 +1940,7 @@ function BookingCard({
               </li>
             ))}
           </ol>
+          )}
         </div>
       )}
 
