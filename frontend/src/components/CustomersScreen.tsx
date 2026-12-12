@@ -434,7 +434,7 @@ export function CustomersScreen({
       </div>
 
       {loading ? (
-        <p className="text-sm text-[#6E6853]">Memuat...</p>
+        <p className="text-sm text-[#6E6853] min-h-[480px]">Memuat...</p>
       ) : (
         <div className="space-y-2">
           {customers.map((c) => {
