@@ -2,16 +2,27 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { KeyRound } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
+import { translateAuthError, type AuthErrorLike } from '../utils/authErrors';
+
+function isExpiredSessionError(err: AuthErrorLike): boolean {
+  const code = (err.code ?? '').toLowerCase();
+  if (code === 'otp_expired' || code === 'session_not_found') return true;
+  const message = (err.message ?? '').toLowerCase();
+  return message.includes('expired') || message.includes('session') || message.includes('jwt');
+}
 
 export function ResetPasswordScreen({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [showRequestNewLink, setShowRequestNewLink] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!supabase) return;
+
+    setShowRequestNewLink(false);
 
     if (password !== confirmPassword) {
       setError('Password dan konfirmasi tidak sama.');
@@ -25,7 +36,8 @@ export function ResetPasswordScreen({ onDone }: { onDone: () => void }) {
 
     setSubmitting(false);
     if (updateError) {
-      setError(updateError.message);
+      setError(translateAuthError(updateError));
+      setShowRequestNewLink(isExpiredSessionError(updateError));
       return;
     }
 
@@ -74,6 +86,15 @@ export function ResetPasswordScreen({ onDone }: { onDone: () => void }) {
           </label>
 
           {error && <p className="text-sm text-[#A8412E]">{error}</p>}
+          {showRequestNewLink && (
+            <button
+              type="button"
+              onClick={onDone}
+              className="self-start text-xs font-bold text-[#2B4739] underline hover:text-[#1E3429] transition"
+            >
+              Minta link baru dari halaman Masuk
+            </button>
+          )}
 
           <button
             type="submit"

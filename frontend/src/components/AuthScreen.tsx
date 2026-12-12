@@ -4,6 +4,7 @@ import { Building2, Loader2, X } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { API_BASE_URL } from '../lib/api';
 import { getWhatsAppShareUrl } from '../utils/formatters';
+import { translateAuthError, isEmailNotConfirmedError, isInvalidCredentialsError } from '../utils/authErrors';
 
 // Nomor dari VITE_SUPPORT_WHATSAPP_NUMBER (lihat frontend/.env.example) --
 // pola sama GuideScreen.tsx/OnlineStoreScreen.tsx, BUKAN nomor baru.
@@ -124,6 +125,26 @@ function AuthForm({
   // Ajakan WA setelah daftar berhasil (brief 17 Nov 2026) -- dismissible,
   // state lokal saja, bukan persistensi apa pun.
   const [showWaNudge, setShowWaNudge] = useState(false);
+  // Kotak "cek email" setelah daftar sukses (brief 12 Des 2026, perbaikan
+  // kebocoran akun belum-konfirmasi) -- cuma dipakai kalau signUp() TIDAK
+  // langsung mengembalikan session (konfirmasi email aktif, jalur normal
+  // produksi). Kalau signUp() mengembalikan session (konfirmasi dimatikan),
+  // perilaku LAMA dipertahankan apa adanya -- signupDone tetap false.
+  const [signupDone, setSignupDone] = useState(false);
+  const [signedUpEmail, setSignedUpEmail] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [resendStatus, setResendStatus] = useState<string | null>(null);
+  // Error sign-in khusus yang butuh tombol aksi tambahan di bawah pesan
+  // (brief 12 Des 2026, terjemahan error auth) -- 'email_not_confirmed'
+  // menampilkan "Kirim ulang email", 'invalid_credentials' menampilkan
+  // link "Lupa password?". null = error biasa tanpa aksi tambahan.
+  const [signInErrorCode, setSignInErrorCode] = useState<'email_not_confirmed' | 'invalid_credentials' | null>(null);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setInterval(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -132,10 +153,20 @@ function AuthForm({
     setSubmitting(true);
     setError(null);
     setMessage(null);
+    setSignInErrorCode(null);
 
     if (mode === 'masuk') {
       const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
-      if (signInError) setError(signInError.message);
+      if (signInError) {
+        setError(translateAuthError(signInError));
+        if (isEmailNotConfirmedError(signInError)) {
+          setSignInErrorCode('email_not_confirmed');
+          setResendStatus(null);
+          setResendCooldown(0);
+        } else if (isInvalidCredentialsError(signInError)) {
+          setSignInErrorCode('invalid_credentials');
+        }
+      }
     } else {
       // Review koordinator (2 Nov 2026): lapis kedua buat masalah kode
       // undangan hilang setelah klik link konfirmasi email — emailRedirectTo
@@ -147,7 +178,7 @@ function AuthForm({
       // diblokir di private browsing), yang satu lagi tetap menutupi.
       const redirectBase = `${window.location.origin}${window.location.pathname}`;
       const emailRedirectTo = inviteCode ? `${redirectBase}?invite=${encodeURIComponent(inviteCode)}` : redirectBase;
-      const { error: signUpError } = await supabase.auth.signUp({
+      const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
         email,
         password,
         options: {
@@ -160,10 +191,18 @@ function AuthForm({
         },
       });
       if (signUpError) {
-        setError(signUpError.message);
-      } else {
+        setError(translateAuthError(signUpError));
+      } else if (signUpData.session) {
+        // Konfirmasi email dimatikan di pengaturan Supabase -- signUp()
+        // langsung mengembalikan session aktif. Perilaku LAMA dipertahankan
+        // apa adanya, kotak "cek email" baru TIDAK ditampilkan di jalur ini.
         setMessage('Akun dibuat. Kalau perlu konfirmasi email, cek inbox dulu sebelum masuk.');
         setShowWaNudge(true);
+      } else {
+        setSignedUpEmail(email);
+        setSignupDone(true);
+        setResendCooldown(60);
+        setResendStatus(null);
       }
     }
 
@@ -190,7 +229,7 @@ function AuthForm({
     // salah, rate limit, dsb), bukan "email tidak ditemukan", jadi pesan
     // sukses tetap generik apa pun hasilnya kalau tidak ada resetError.
     if (resetError) {
-      setError(resetError.message);
+      setError(translateAuthError(resetError));
       return;
     }
     setMessage('Kalau email itu terdaftar, link reset password sudah dikirim. Cek inbox (termasuk folder spam).');
@@ -222,6 +261,30 @@ function AuthForm({
     } finally {
       setResettingDemo(false);
     }
+  }
+
+  async function handleResendConfirmation(targetEmail: string) {
+    if (!supabase || resendCooldown > 0 || !targetEmail) return;
+    setResendStatus(null);
+    setResendCooldown(60);
+    const { error: resendError } = await supabase.auth.resend({ type: 'signup', email: targetEmail });
+    if (resendError) {
+      setResendStatus(`Gagal kirim ulang: ${translateAuthError(resendError)}`);
+    } else {
+      setResendStatus('Terkirim.');
+    }
+  }
+
+  function handleRestartSignup() {
+    setSignupDone(false);
+    setSignedUpEmail('');
+    setResendCooldown(0);
+    setResendStatus(null);
+    setEmail('');
+    setPassword('');
+    setError(null);
+    setMessage(null);
+    setShowWaNudge(false);
   }
 
   if (mode === 'lupa') {
@@ -293,6 +356,68 @@ function AuthForm({
 
         {inviteCode && <InviteBanner inviteCode={inviteCode} />}
 
+        {signupDone ? (
+          <div className="flex flex-col gap-3.5 mt-5">
+            <div className="rounded-xl bg-[#2B4739] text-white p-4">
+              <p className="font-bold text-sm">✓ Akun dibuat. Satu langkah lagi.</p>
+              <p className="text-sm mt-2">
+                Kami kirim email ke <strong>{signedUpEmail}</strong>.
+              </p>
+              <p className="text-sm mt-2">
+                Buka emailnya lalu tekan <strong>Aktifkan akun</strong>. Belum ada? Cek folder Spam atau Promosi.
+              </p>
+            </div>
+
+            {resendStatus && (
+              <p className={`text-sm ${resendStatus.startsWith('Gagal') ? 'text-[#A8412E]' : 'text-[#2B4739]'}`}>
+                {resendStatus}
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={() => handleResendConfirmation(signedUpEmail)}
+              disabled={resendCooldown > 0}
+              className="px-4 py-2.5 rounded-xl bg-white border border-[#DBD5C1] text-[#26302B] font-bold text-sm shadow-sm transition active:scale-95 disabled:opacity-60"
+            >
+              {resendCooldown > 0 ? `Kirim ulang email (${resendCooldown}s)` : 'Kirim ulang email'}
+            </button>
+
+            {showWaNudge && (
+              <div className="flex items-start gap-2 rounded-xl bg-[#E8EFEA] border border-[#2B4739]/20 p-3">
+                <p className="flex-1 text-xs text-[#26302B]">
+                  Butuh bantuan setup?{' '}
+                  <a
+                    href={getWhatsAppShareUrl(SEWALOG_SUPPORT_WHATSAPP, 'Halo, saya baru daftar Sewalog dan butuh bantuan setup.')}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold underline hover:text-[#1E3429]"
+                  >
+                    Chat kami di WhatsApp
+                  </a>
+                  .
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowWaNudge(false)}
+                  aria-label="Tutup"
+                  className="shrink-0 p-0.5 rounded hover:bg-[#2B4739]/10 text-[#6E6853]"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleRestartSignup}
+              className="text-xs text-[#6E6853] underline hover:text-[#26302B] transition"
+            >
+              Salah alamat email? Daftar ulang
+            </button>
+          </div>
+        ) : (
+          <>
         <form onSubmit={handleSubmit} className="flex flex-col gap-3.5 mt-5">
           <label className="flex flex-col gap-1.5 text-sm text-[#6E6853]">
             Email
@@ -323,6 +448,7 @@ function AuthForm({
                 setMode('lupa');
                 setError(null);
                 setMessage(null);
+                setSignInErrorCode(null);
               }}
               className="self-end -mt-2 text-xs text-[#6E6853] underline hover:text-[#26302B] transition"
             >
@@ -331,6 +457,37 @@ function AuthForm({
           )}
 
           {error && <p className="text-sm text-[#A8412E]">{error}</p>}
+
+          {error && signInErrorCode === 'email_not_confirmed' && (
+            <button
+              type="button"
+              onClick={() => handleResendConfirmation(email)}
+              disabled={resendCooldown > 0}
+              className="self-start text-xs font-bold text-[#2B4739] underline hover:text-[#1E3429] transition disabled:opacity-60 disabled:no-underline"
+            >
+              {resendCooldown > 0 ? `Kirim ulang email (${resendCooldown}s)` : 'Kirim ulang email'}
+            </button>
+          )}
+          {error && signInErrorCode === 'invalid_credentials' && (
+            <button
+              type="button"
+              onClick={() => {
+                setMode('lupa');
+                setError(null);
+                setMessage(null);
+                setSignInErrorCode(null);
+              }}
+              className="self-start text-xs font-bold text-[#2B4739] underline hover:text-[#1E3429] transition"
+            >
+              Lupa password?
+            </button>
+          )}
+          {resendStatus && signInErrorCode === 'email_not_confirmed' && (
+            <p className={`text-sm ${resendStatus.startsWith('Gagal') ? 'text-[#A8412E]' : 'text-[#2B4739]'}`}>
+              {resendStatus}
+            </p>
+          )}
+
           {message && <p className="text-sm text-[#2B4739]">{message}</p>}
 
           {showWaNudge && (
@@ -393,7 +550,12 @@ function AuthForm({
 
         <button
           type="button"
-          onClick={() => setMode(mode === 'masuk' ? 'daftar' : 'masuk')}
+          onClick={() => {
+            setMode(mode === 'masuk' ? 'daftar' : 'masuk');
+            setError(null);
+            setMessage(null);
+            setSignInErrorCode(null);
+          }}
           className="mt-4 text-xs text-[#6E6853] underline hover:text-[#26302B] transition"
         >
           {mode === 'masuk' ? 'Belum punya akun? Daftar' : 'Sudah punya akun? Masuk'}
@@ -408,6 +570,8 @@ function AuthForm({
           {resettingDemo && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
           {resettingDemo ? 'Menyiapkan data contoh, ±1 menit…' : 'Mulai demo akun, Reset data demo'}
         </button>
+          </>
+        )}
       </div>
     </main>
   );
