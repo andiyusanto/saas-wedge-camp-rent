@@ -30,6 +30,49 @@ function extractMinLength(message: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+// Rate limit Supabase (brief 13 Des 2026) -- Andi punya 3 batas BEDA di
+// proyek ini (resend per-email: 60 detik, cap email proyek: 100/jam, cap
+// percobaan sign-up/sign-in per-IP: 30/5 menit), tapi SATU code Supabase
+// `over_email_send_rate_limit` dipakai untuk DUA batas yang beda (per-email
+// DAN cap proyek) -- dibedakan dari ADA-TIDAKNYA penanda "per pengguna" di
+// teks pesannya sendiri (Supabase selalu menulis "For security purposes,
+// you can only request this after N seconds." untuk batas per-email/per-user,
+// TIDAK PERNAH untuk cap proyek yang cuma "Email rate limit exceeded" polos).
+// Angka 100/jam TIDAK PERNAH ditampilkan ke pengguna -- pesan di bawah
+// adalah string ramah tetap, bukan dihitung dari batas asli Andi.
+function isPerUserRateLimitIndication(message: string): boolean {
+  return matchesText(message, 'security purposes') || matchesText(message, 'only request this after');
+}
+
+function extractRateLimitSeconds(message: string): number | null {
+  const match = message.match(/after (\d+) seconds?/i) ?? message.match(/(\d+)\s*seconds?/i);
+  if (!match) return null;
+  const n = Number(match[1]);
+  return Number.isFinite(n) ? n : null;
+}
+
+function translateEmailRateLimit(message: string): string {
+  if (isPerUserRateLimitIndication(message)) {
+    const seconds = extractRateLimitSeconds(message);
+    return seconds
+      ? `Email baru saja dikirim ke alamat ini. Tunggu ${seconds} detik lalu coba lagi. Cek juga inbox atau folder Spam, mungkin emailnya sudah masuk.`
+      : 'Tunggu sebentar lalu coba lagi.';
+  }
+  // Cap proyek (bukan per-email) -- tidak ada angka detik yang bisa
+  // ditawarkan (batasnya per-jam, bukan per-detik), jadi tawarkan jalur WA
+  // sebagai alternatif kalau mendesak (lihat isProjectWideRateLimitError,
+  // dipakai AuthScreen.tsx buat menampilkan tombol WA).
+  return 'Pengiriman email sedang ramai. Tunggu beberapa menit lalu coba lagi. Kalau mendesak, chat kami di WhatsApp.';
+}
+
+function looksLikeEmailRateLimitText(message: string): boolean {
+  return (
+    matchesText(message, 'email rate limit') ||
+    (matchesText(message, 'rate limit') && matchesText(message, 'email')) ||
+    isPerUserRateLimitIndication(message)
+  );
+}
+
 export function translateAuthError(err: AuthErrorLike | null | undefined): string {
   if (!err) return GENERIC;
   const code = (err.code ?? '').toLowerCase();
@@ -47,8 +90,9 @@ export function translateAuthError(err: AuthErrorLike | null | undefined): strin
         : 'Password terlalu pendek, minimal 6 karakter.';
     }
     case 'over_email_send_rate_limit':
+      return translateEmailRateLimit(message);
     case 'over_request_rate_limit':
-      return 'Terlalu sering mencoba. Tunggu sebentar lalu coba lagi.';
+      return 'Terlalu banyak percobaan dari perangkat ini. Tunggu 5 menit lalu coba lagi.';
     case 'same_password':
       return 'Password baru harus beda dari yang lama.';
     case 'user_already_exists':
@@ -75,8 +119,11 @@ export function translateAuthError(err: AuthErrorLike | null | undefined): strin
       ? `Password terlalu pendek, minimal ${minLength} karakter.`
       : 'Password terlalu pendek, minimal 6 karakter.';
   }
+  if (looksLikeEmailRateLimitText(message)) {
+    return translateEmailRateLimit(message);
+  }
   if (matchesText(message, 'rate limit')) {
-    return 'Terlalu sering mencoba. Tunggu sebentar lalu coba lagi.';
+    return 'Terlalu banyak percobaan dari perangkat ini. Tunggu 5 menit lalu coba lagi.';
   }
   if (matchesText(message, 'new password should be different') || matchesText(message, 'should be different from the old password')) {
     return 'Password baru harus beda dari yang lama.';
@@ -105,4 +152,25 @@ export function isInvalidCredentialsError(err: AuthErrorLike | null | undefined)
   const code = (err.code ?? '').toLowerCase();
   if (code === 'invalid_credentials') return true;
   return matchesText(err.message ?? '', 'invalid login credentials');
+}
+
+/**
+ * Error rate-limit email yang BUKAN batas per-email (tidak ada penanda
+ * "For security purposes..."/"only request this after..." di pesannya) --
+ * berarti ini cap EMAIL PROYEK (100/jam, lihat komentar di atas
+ * `isPerUserRateLimitIndication`), bukan batas resend 60 detik per alamat.
+ * Dipakai AuthScreen.tsx untuk menampilkan tombol bantuan WA (tidak ada
+ * angka detik yang bisa ditawarkan untuk kasus ini).
+ */
+export function isProjectWideRateLimitError(err: AuthErrorLike | null | undefined): boolean {
+  if (!err) return false;
+  const code = (err.code ?? '').toLowerCase();
+  const message = err.message ?? '';
+  if (code === 'over_email_send_rate_limit') {
+    return !isPerUserRateLimitIndication(message);
+  }
+  if (!code && looksLikeEmailRateLimitText(message)) {
+    return !isPerUserRateLimitIndication(message);
+  }
+  return false;
 }

@@ -4,11 +4,33 @@ import { Building2, Loader2, X } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { API_BASE_URL } from '../lib/api';
 import { getWhatsAppShareUrl } from '../utils/formatters';
-import { translateAuthError, isEmailNotConfirmedError, isInvalidCredentialsError } from '../utils/authErrors';
+import {
+  translateAuthError,
+  isEmailNotConfirmedError,
+  isInvalidCredentialsError,
+  isProjectWideRateLimitError,
+} from '../utils/authErrors';
 
 // Nomor dari VITE_SUPPORT_WHATSAPP_NUMBER (lihat frontend/.env.example) --
 // pola sama GuideScreen.tsx/OnlineStoreScreen.tsx, BUKAN nomor baru.
 const SEWALOG_SUPPORT_WHATSAPP = import.meta.env.VITE_SUPPORT_WHATSAPP_NUMBER ?? '62xxxxxxxxxx';
+
+// Tombol bantuan WA generik (brief 13 Des 2026, rate limit cap email
+// proyek) -- dipakai di beberapa tempat berbeda (lupa password, form
+// masuk/daftar, kotak "cek email" setelah daftar), pesan pre-filled sama
+// seperti ajakan WA lain di file ini, BUKAN nomor baru.
+function WaHelpLink({ label, className }: { label: string; className?: string }) {
+  return (
+    <a
+      href={getWhatsAppShareUrl(SEWALOG_SUPPORT_WHATSAPP, 'Halo, saya butuh bantuan soal akun Sewalog.')}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={className ?? 'self-start text-xs font-bold text-[#2B4739] underline hover:text-[#1E3429] transition'}
+    >
+      {label}
+    </a>
+  );
+}
 
 export function AuthScreen({
   inviteCode,
@@ -134,11 +156,18 @@ function AuthForm({
   const [signedUpEmail, setSignedUpEmail] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
   const [resendStatus, setResendStatus] = useState<string | null>(null);
-  // Error sign-in khusus yang butuh tombol aksi tambahan di bawah pesan
-  // (brief 12 Des 2026, terjemahan error auth) -- 'email_not_confirmed'
-  // menampilkan "Kirim ulang email", 'invalid_credentials' menampilkan
-  // link "Lupa password?". null = error biasa tanpa aksi tambahan.
-  const [signInErrorCode, setSignInErrorCode] = useState<'email_not_confirmed' | 'invalid_credentials' | null>(null);
+  // Error auth khusus yang butuh afordansi UI tambahan di bawah pesan
+  // (brief 12 Des 2026, terjemahan error auth; diperluas 13 Des 2026 buat
+  // rate limit) -- 'email_not_confirmed' menampilkan "Kirim ulang email",
+  // 'invalid_credentials' menampilkan link "Lupa password?",
+  // 'rate_limit_project' menampilkan tombol bantuan WA (cap email PROYEK,
+  // beda dari batas resend 60 detik per-email yang sudah dipesankan lewat
+  // teks translateAuthError sendiri). null = error biasa tanpa aksi
+  // tambahan. Berlaku lintas mode (masuk/daftar/lupa/resend) -- bukan cuma
+  // sign-in seperti nama lama `signInErrorCode`.
+  const [authErrorKind, setAuthErrorKind] = useState<
+    'email_not_confirmed' | 'invalid_credentials' | 'rate_limit_project' | null
+  >(null);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -153,18 +182,20 @@ function AuthForm({
     setSubmitting(true);
     setError(null);
     setMessage(null);
-    setSignInErrorCode(null);
+    setAuthErrorKind(null);
 
     if (mode === 'masuk') {
       const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
       if (signInError) {
         setError(translateAuthError(signInError));
         if (isEmailNotConfirmedError(signInError)) {
-          setSignInErrorCode('email_not_confirmed');
+          setAuthErrorKind('email_not_confirmed');
           setResendStatus(null);
           setResendCooldown(0);
         } else if (isInvalidCredentialsError(signInError)) {
-          setSignInErrorCode('invalid_credentials');
+          setAuthErrorKind('invalid_credentials');
+        } else if (isProjectWideRateLimitError(signInError)) {
+          setAuthErrorKind('rate_limit_project');
         }
       }
     } else {
@@ -192,6 +223,9 @@ function AuthForm({
       });
       if (signUpError) {
         setError(translateAuthError(signUpError));
+        if (isProjectWideRateLimitError(signUpError)) {
+          setAuthErrorKind('rate_limit_project');
+        }
       } else if (signUpData.session) {
         // Konfirmasi email dimatikan di pengaturan Supabase -- signUp()
         // langsung mengembalikan session aktif. Perilaku LAMA dipertahankan
@@ -216,6 +250,7 @@ function AuthForm({
     setSubmitting(true);
     setError(null);
     setMessage(null);
+    setAuthErrorKind(null);
 
     const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: window.location.origin + window.location.pathname,
@@ -230,6 +265,9 @@ function AuthForm({
     // sukses tetap generik apa pun hasilnya kalau tidak ada resetError.
     if (resetError) {
       setError(translateAuthError(resetError));
+      if (isProjectWideRateLimitError(resetError)) {
+        setAuthErrorKind('rate_limit_project');
+      }
       return;
     }
     setMessage('Kalau email itu terdaftar, link reset password sudah dikirim. Cek inbox (termasuk folder spam).');
@@ -270,6 +308,9 @@ function AuthForm({
     const { error: resendError } = await supabase.auth.resend({ type: 'signup', email: targetEmail });
     if (resendError) {
       setResendStatus(`Gagal kirim ulang: ${translateAuthError(resendError)}`);
+      if (isProjectWideRateLimitError(resendError)) {
+        setAuthErrorKind('rate_limit_project');
+      }
     } else {
       setResendStatus('Terkirim.');
     }
@@ -285,6 +326,7 @@ function AuthForm({
     setError(null);
     setMessage(null);
     setShowWaNudge(false);
+    setAuthErrorKind(null);
   }
 
   if (mode === 'lupa') {
@@ -311,6 +353,9 @@ function AuthForm({
             </label>
 
             {error && <p className="text-sm text-[#A8412E]">{error}</p>}
+            {error && authErrorKind === 'rate_limit_project' && (
+              <WaHelpLink label="Chat kami di WhatsApp" />
+            )}
             {message && <p className="text-sm text-[#2B4739]">{message}</p>}
 
             <button
@@ -328,6 +373,7 @@ function AuthForm({
               setMode('masuk');
               setError(null);
               setMessage(null);
+              setAuthErrorKind(null);
             }}
             className="mt-4 text-xs text-[#6E6853] underline hover:text-[#26302B] transition"
           >
@@ -383,31 +429,6 @@ function AuthForm({
               {resendCooldown > 0 ? `Kirim ulang email (${resendCooldown}s)` : 'Kirim ulang email'}
             </button>
 
-            {showWaNudge && (
-              <div className="flex items-start gap-2 rounded-xl bg-[#E8EFEA] border border-[#2B4739]/20 p-3">
-                <p className="flex-1 text-xs text-[#26302B]">
-                  Butuh bantuan setup?{' '}
-                  <a
-                    href={getWhatsAppShareUrl(SEWALOG_SUPPORT_WHATSAPP, 'Halo, saya baru daftar Sewalog dan butuh bantuan setup.')}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-bold underline hover:text-[#1E3429]"
-                  >
-                    Chat kami di WhatsApp
-                  </a>
-                  .
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setShowWaNudge(false)}
-                  aria-label="Tutup"
-                  className="shrink-0 p-0.5 rounded hover:bg-[#2B4739]/10 text-[#6E6853]"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-
             <button
               type="button"
               onClick={handleRestartSignup}
@@ -415,6 +436,18 @@ function AuthForm({
             >
               Salah alamat email? Daftar ulang
             </button>
+
+            {/* Bug ditemukan Andi (13 Des 2026): kotak ini dulu memakai
+                `showWaNudge`, yang TIDAK PERNAH true di jalur signupDone
+                (showWaNudge cuma di-set di jalur signUp() session langsung,
+                konfirmasi dimatikan) -- jadi tombol WA tidak pernah tampil
+                di sini sama sekali. Sekarang SELALU tampil (tidak
+                bergantung state showWaNudge, tidak dismissible) supaya
+                pengguna yang baru daftar selalu punya jalur bantuan. */}
+            <WaHelpLink
+              label="Butuh bantuan? Chat kami di WhatsApp"
+              className="text-xs text-[#6E6853] underline hover:text-[#26302B] transition"
+            />
           </div>
         ) : (
           <>
@@ -448,7 +481,7 @@ function AuthForm({
                 setMode('lupa');
                 setError(null);
                 setMessage(null);
-                setSignInErrorCode(null);
+                setAuthErrorKind(null);
               }}
               className="self-end -mt-2 text-xs text-[#6E6853] underline hover:text-[#26302B] transition"
             >
@@ -458,7 +491,7 @@ function AuthForm({
 
           {error && <p className="text-sm text-[#A8412E]">{error}</p>}
 
-          {error && signInErrorCode === 'email_not_confirmed' && (
+          {error && authErrorKind === 'email_not_confirmed' && (
             <button
               type="button"
               onClick={() => handleResendConfirmation(email)}
@@ -468,24 +501,27 @@ function AuthForm({
               {resendCooldown > 0 ? `Kirim ulang email (${resendCooldown}s)` : 'Kirim ulang email'}
             </button>
           )}
-          {error && signInErrorCode === 'invalid_credentials' && (
+          {error && authErrorKind === 'invalid_credentials' && (
             <button
               type="button"
               onClick={() => {
                 setMode('lupa');
                 setError(null);
                 setMessage(null);
-                setSignInErrorCode(null);
+                setAuthErrorKind(null);
               }}
               className="self-start text-xs font-bold text-[#2B4739] underline hover:text-[#1E3429] transition"
             >
               Lupa password?
             </button>
           )}
-          {resendStatus && signInErrorCode === 'email_not_confirmed' && (
+          {resendStatus && authErrorKind === 'email_not_confirmed' && (
             <p className={`text-sm ${resendStatus.startsWith('Gagal') ? 'text-[#A8412E]' : 'text-[#2B4739]'}`}>
               {resendStatus}
             </p>
+          )}
+          {error && authErrorKind === 'rate_limit_project' && (
+            <WaHelpLink label="Chat kami di WhatsApp" />
           )}
 
           {message && <p className="text-sm text-[#2B4739]">{message}</p>}
@@ -554,7 +590,7 @@ function AuthForm({
             setMode(mode === 'masuk' ? 'daftar' : 'masuk');
             setError(null);
             setMessage(null);
-            setSignInErrorCode(null);
+            setAuthErrorKind(null);
           }}
           className="mt-4 text-xs text-[#6E6853] underline hover:text-[#26302B] transition"
         >
