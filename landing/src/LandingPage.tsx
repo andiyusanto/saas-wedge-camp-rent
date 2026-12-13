@@ -18,6 +18,9 @@ import {
   ShoppingBag,
   Wallet,
   SlidersHorizontal,
+  Bell,
+  Users,
+  Globe,
 } from 'lucide-react';
 import { waLink, WHATSAPP_DISPLAY } from './lib/whatsapp';
 
@@ -615,6 +618,8 @@ const PRICING_TIERS: PricingTier[] = [
   },
 ];
 
+const SHOW_INTERVIEW_NOTE = new Date() < new Date('2027-02-01T00:00:00+07:00');
+
 function PricingSection({ referralCode }: { referralCode: string | null }) {
   return (
     <section id="harga" className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
@@ -641,6 +646,11 @@ function PricingSection({ referralCode }: { referralCode: string | null }) {
             <p className="text-2xl font-extrabold text-[#26302B]">{tier.monthly}</p>
             <p className="text-sm text-[#6E6853]">{tier.yearly}</p>
             <p className="text-sm text-[#6E6853] mt-1">{tier.note}</p>
+            {tier.highlighted && SHOW_INTERVIEW_NOTE && (
+              <p className="text-xs text-[#6E6853] mt-1">
+                Pernah diwawancara Sewalog sebelum 31 Des 2026 tapi belum daftar? DM kami dulu sebelum bayar.
+              </p>
+            )}
             {tier.highlighted && (
               <a
                 href={daftarUrl('landing-harga', referralCode)}
@@ -917,6 +927,17 @@ export function LandingPage() {
                 Pilih cara hitung denda telat yang cocok: bertahap per 12 jam, per hari, per jam, atau tanpa denda.
                 Bisa juga atur jam batas kembali tetap, misalnya maks jam 22.00.
               </MiniFeatureItem>
+              <MiniFeatureItem icon={Bell} title="Notifikasi Pesanan Masuk di HP" divider={false}>
+                Pesanan online dari Etalase langsung muncul di HP pemilik, walau Sewalog sedang tidak dibuka
+                (opt-in per perangkat).
+              </MiniFeatureItem>
+              <MiniFeatureItem icon={Users} title="Pakai Bareng Karyawan" divider>
+                Undang staf untuk bantu catat transaksi sehari-hari. Riwayat, Laporan, dan pengaturan tetap
+                khusus pemilik.
+              </MiniFeatureItem>
+              <MiniFeatureItem icon={Globe} title="Zona Waktu WIB/WITA/WIT" divider>
+                Batas kembali dan denda telat ikut zona waktu usahamu — atur sendiri di Kelola Usaha.
+              </MiniFeatureItem>
             </div>
           </div>
         </section>
@@ -1046,6 +1067,8 @@ export function LandingPage() {
           </div>
         </section>
 
+        <PricingSection referralCode={referralCode} />
+
         <section className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
           <h2 className="reveal text-2xl font-bold text-[#26302B] mb-1.5">Tips untuk Usaha Rental</h2>
           <p className="reveal text-sm text-[#6E6853] mb-5 max-w-lg">
@@ -1067,8 +1090,6 @@ export function LandingPage() {
             Lihat semua tips →
           </a>
         </section>
-
-        <PricingSection referralCode={referralCode} />
 
         <section className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
           <h2 className="reveal text-2xl font-bold text-[#26302B] mb-5">Pertanyaan yang Sering Ditanya</h2>
