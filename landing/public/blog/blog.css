@@ -124,6 +124,38 @@ article li {
   margin-bottom: 6px;
 }
 
+.table-wrap {
+  overflow-x: auto;
+  margin: 0 0 24px;
+  -webkit-overflow-scrolling: touch;
+}
+
+article table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 560px;
+  font-size: 14px;
+}
+
+article th,
+article td {
+  border: 1px solid #dbd5c1;
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+
+article th {
+  background-color: #fbfaf4;
+  font-weight: 700;
+  color: #26302b;
+}
+
+article td {
+  color: #26302b;
+  background-color: #fff;
+}
+
 .callout {
   background-color: #fbfaf4;
   border: 1px solid #dbd5c1;
