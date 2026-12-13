@@ -146,6 +146,12 @@ if (import.meta.env.DEV) {
 // satu di sini.
 const BLOG_PICKS: { href: string; title: string; summary: string }[] = [
   {
+    href: '/blog/cara-pilih-aplikasi-rental-alat-camping.html',
+    title: 'Cara Memilih Aplikasi Rental Alat Camping: 8 Hal yang Wajib Dicek Sebelum Pakai',
+    summary:
+      'Bingung mau pakai aplikasi rental alat camping yang mana? Ini 8 hal yang wajib dicek dulu, plus contoh kasus nyata.',
+  },
+  {
     href: '/blog/cara-hitung-denda-telat-sewa-alat-camping-adil.html',
     title: 'Cara Hitung Denda Telat Balik Alat Sewa Camping yang Adil Buat Penyewa & Pemilik',
     summary:
@@ -156,12 +162,6 @@ const BLOG_PICKS: { href: string; title: string; summary: string }[] = [
     title: 'Cara Kelola Jaminan & Denda Sewa Alat Camping Biar Gak Rugi',
     summary:
       'KTP ketuker, denda telat lupa ditagih, denda kerusakan gak konsisten dicatat — ini akar masalahnya dan cara membenahinya.',
-  },
-  {
-    href: '/blog/harga-sewa-per-hari-vs-per-jam-alat-camping.html',
-    title: 'Harga Sewa Per Hari vs Per Jam — Mana yang Lebih Cocok Buat Rental Camping?',
-    summary:
-      'Bingung nentuin skema harga sewa: per hari atau per jam? Ini pertimbangan praktis biar gak rugi sendiri atau bikin penyewa kabur.',
   },
 ];
 
