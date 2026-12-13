@@ -1855,12 +1855,10 @@ export function GuideScreen({ businessName }: { businessName: string }) {
         </Section>
       )}
 
-      {/* TODO 4 Des 2026: update bagian ini begitu harga berlangganan resmi diumumkan -- JANGAN diubah sebelum tanggal itu. */}
       <Section id="g-langganan" num="9" title="Langganan" kicker="Status masa aktif usahamu, tingkat harga, dan cara konfirmasi pembayaran — belum dikenakan biaya sampai 31 Desember 2026.">
         <p>
-          Sewalog <strong>gratis sampai 31 Desember 2026</strong>. Harga sesudahnya baru diumumkan mulai 13 Desember
-          2026 — sebelum tanggal itu, tab ini belum menampilkan angka apa pun untuk usaha yang belum pernah
-          berlangganan.
+          Sewalog <strong>gratis sampai 31 Desember 2026</strong>. Harga sesudahnya sudah diumumkan dan tampil di
+          kartu <Ui>Bayar Langganan</Ui> di tab ini, sesuai tingkat harga usahamu.
         </p>
         <FieldsTable
           rows={[
@@ -1876,12 +1874,12 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           ]}
         />
         <p>
-          Pembayaran dikonfirmasi <strong>manual lewat WhatsApp</strong>, bukan otomatis — tombol <Ui>Konfirmasi
-          Bayar via WA</Ui> di tab ini membuka chat ke Sewalog. Info rekening pembayaran (kalau sudah tersedia) dan
-          riwayat pembayaran yang sudah tercatat juga ada di tab ini. Begitu harga diumumkan, kartu <Ui>Bayar
-          Langganan</Ui> muncul — pilih paket Bulanan/Tahunan, lalu pakai tombol <Ui>Salin nominal</Ui>/<Ui>Salin
-          nomor rekening</Ui> untuk transfer dan <Ui>Kirim bukti via WhatsApp</Ui> untuk mengirim bukti transfer
-          sekaligus info paket yang dipilih ke Sewalog.
+          Pembayaran dikonfirmasi <strong>manual lewat WhatsApp</strong>, bukan otomatis. Kartu <Ui>Info
+          Pembayaran</Ui> (nomor rekening) tampil di bagian atas tab ini, langsung diikuti kartu <Ui>Bayar
+          Langganan</Ui> di bawahnya — pilih paket Bulanan/Tahunan, lalu pakai tombol <Ui>Salin nominal</Ui>/<Ui>Salin
+          nomor rekening</Ui> untuk transfer, dan tombol <Ui>Kirim bukti via WhatsApp</Ui> di kartu yang sama untuk
+          mengirim bukti transfer sekaligus info paket yang dipilih ke Sewalog. Riwayat pembayaran yang sudah
+          tercatat juga ada di tab ini, dikonfirmasi manual oleh tim Sewalog.
         </p>
         <p>
           Ada tiga tingkat harga: <strong>Pendiri</strong> (untuk yang gabung atau ikut wawancara paling lambat 31
@@ -1890,7 +1888,8 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           setelah 12 bulan pertama, dan harga itu berlaku <strong>selamanya</strong> — TIDAK akan dicabut walau
           langganan Pendiri sempat terputus dan dibayar lagi belakangan (beda dari tingkat Perkenalan biasa, yang
           kuncinya hilang kalau terputus lebih dari masa tenggang lalu harus mengikuti jendela Perkenalan yang masih
-          berlaku seperti pelanggan baru). Angka pastinya tampil di tab ini begitu diumumkan.
+          berlaku seperti pelanggan baru). Nominal untuk usahamu tampil di kartu <Ui>Bayar Langganan</Ui>; harga
+          ketiga tingkat ada di bagian Harga di sewalog.com.
         </p>
         <Note>Sama seperti Kelola Usaha, tab ini cuma terlihat dan bisa diakses oleh pemilik.</Note>
       </Section>
