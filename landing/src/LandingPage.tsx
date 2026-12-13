@@ -929,7 +929,7 @@ export function LandingPage() {
               </MiniFeatureItem>
               <MiniFeatureItem icon={Bell} title="Notifikasi Pesanan Masuk di HP" divider={false}>
                 Pesanan online dari Etalase langsung muncul di HP pemilik, walau Sewalog sedang tidak dibuka
-                (opt-in per perangkat).
+                (nyalakan sendiri di tiap HP).
               </MiniFeatureItem>
               <MiniFeatureItem icon={Users} title="Pakai Bareng Karyawan" divider>
                 Undang staf untuk bantu catat transaksi sehari-hari. Riwayat, Laporan, dan pengaturan tetap
@@ -954,6 +954,11 @@ export function LandingPage() {
                 ke pelanggan — foto alat dan paket, filter kategori, cek ketersediaan langsung, sampai pelanggan
                 bisa kirim pesanan dari halaman ini. Kamu yang konfirmasi; info rekening/QRIS/tunai kamu sendiri
                 baru tampil ke pelanggan setelah itu — Sewalog tidak pernah memegang uangnya.
+              </p>
+              <p className="text-sm text-[#6E6853] mb-4 max-w-md">
+                Pelanggan juga bisa ikut beli barang jual di pesanan yang sama, lihat lokasi kamu di Google Maps,
+                dan pantau status pesanannya sendiri. Saat link dibagikan di WhatsApp, logo rental kamu ikut
+                tampil.
               </p>
               <a
                 href={ETALASE_DEMO_URL}
