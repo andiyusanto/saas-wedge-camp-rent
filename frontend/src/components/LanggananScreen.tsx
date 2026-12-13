@@ -208,12 +208,75 @@ export function LanggananScreen({
         )}
       </div>
 
+      <div className="bg-[#FBFAF4] p-4 sm:p-5 rounded-2xl border border-[#DBD5C1] shadow-xs space-y-3">
+        <h3 className="text-sm font-bold text-[#26302B] flex items-center gap-2">
+          <QrCode className="w-4 h-4 text-[#2B4739]" />
+          <span>Info Pembayaran</span>
+        </h3>
+
+        {hasBankInfo ? (
+          <div className="text-xs space-y-1">
+            <p>
+              <span className="text-[#6E6853]">Bank:</span> <span className="font-semibold">{SUBSCRIPTION_CONFIG.bankName}</span>
+            </p>
+            <p className="flex items-center gap-2">
+              <span className="text-[#6E6853]">No. Rekening:</span>{' '}
+              <span className="font-semibold">{SUBSCRIPTION_CONFIG.bankAccountNumber}</span>
+              <button
+                type="button"
+                onClick={async () => {
+                  const ok = await copyToClipboard(SUBSCRIPTION_CONFIG.bankAccountNumber as string);
+                  if (ok) {
+                    setCopiedAccountInfo(true);
+                    setTimeout(() => setCopiedAccountInfo(false), 2000);
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[#DBD5C1] bg-white hover:bg-[#F1EEE2] text-[10px] font-semibold text-[#26302B] transition"
+              >
+                {copiedAccountInfo ? <Check className="w-3 h-3 text-[#2B4739]" /> : <Copy className="w-3 h-3 text-[#6E6853]" />}
+                {copiedAccountInfo ? 'Tersalin' : 'Salin'}
+              </button>
+            </p>
+            <p>
+              <span className="text-[#6E6853]">Atas Nama:</span>{' '}
+              <span className="font-semibold">{SUBSCRIPTION_CONFIG.bankAccountHolder}</span>
+            </p>
+          </div>
+        ) : (
+          <p className="text-xs text-[#6E6853]">
+            Info rekening pembayaran segera diumumkan — hubungi Sewalog lewat WA untuk info terbaru atau kalau sudah
+            siap membayar.
+          </p>
+        )}
+
+        {SUBSCRIPTION_CONFIG.qrisImageUrl && (
+          <img src={SUBSCRIPTION_CONFIG.qrisImageUrl} alt="QRIS pembayaran Sewalog" className="w-40 h-40 object-contain mx-auto" />
+        )}
+
+        {/* Sebelum embargo, ini satu-satunya tombol WA di layar (kartu
+            "Bayar Langganan" di bawah belum dirender, pricing belum tahu).
+            Setelah diumumkan, tombol "Kirim bukti via WhatsApp" di kartu
+            "Bayar Langganan" lebih spesifik (sudah bawa paket+nominal)
+            jadi tombol generik ini disembunyikan supaya tidak dobel. */}
+        {!isDemoAccount && !announced && (
+          <a
+            href={waUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#2B4739] hover:bg-[#1E3429] text-white font-bold text-sm shadow-sm transition active:scale-95"
+          >
+            <MessageCircle className="w-4 h-4" />
+            Konfirmasi Bayar via WA
+          </a>
+        )}
+      </div>
+
       {/* Kartu "Bayar Langganan" -- EMBARGO: tidak dirender sama sekali
           sebelum PRICING_ANNOUNCE_AT_ISO (`announced`/`tier`/`pricing`/
           `price` semuanya null/false sebelum itu lewat usePricing()),
           konsisten dengan disiplin embargo yang sama di tempat lain
           (lihat komentar panjang di atas & subscriptionConfig.ts). Kartu
-          "Info Pembayaran" di bawah TETAP tampil sebelum embargo (bank +
+          "Info Pembayaran" di atas TETAP tampil sebelum embargo (bank +
           Salin nomor rekening boleh terlihat lebih awal, cuma ANGKA
           TAGIHAN & tingkat harga yang digerbang). */}
       {announced && tier && pricing && price !== null && (
@@ -514,69 +577,6 @@ export function LanggananScreen({
           {!reviewConsent && <p className="text-[11px] text-[#6E6853]">Pilih salah satu izin di atas sebelum menyimpan.</p>}
         </div>
       )}
-
-      <div className="bg-[#FBFAF4] p-4 sm:p-5 rounded-2xl border border-[#DBD5C1] shadow-xs space-y-3">
-        <h3 className="text-sm font-bold text-[#26302B] flex items-center gap-2">
-          <QrCode className="w-4 h-4 text-[#2B4739]" />
-          <span>Info Pembayaran</span>
-        </h3>
-
-        {hasBankInfo ? (
-          <div className="text-xs space-y-1">
-            <p>
-              <span className="text-[#6E6853]">Bank:</span> <span className="font-semibold">{SUBSCRIPTION_CONFIG.bankName}</span>
-            </p>
-            <p className="flex items-center gap-2">
-              <span className="text-[#6E6853]">No. Rekening:</span>{' '}
-              <span className="font-semibold">{SUBSCRIPTION_CONFIG.bankAccountNumber}</span>
-              <button
-                type="button"
-                onClick={async () => {
-                  const ok = await copyToClipboard(SUBSCRIPTION_CONFIG.bankAccountNumber as string);
-                  if (ok) {
-                    setCopiedAccountInfo(true);
-                    setTimeout(() => setCopiedAccountInfo(false), 2000);
-                  }
-                }}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[#DBD5C1] bg-white hover:bg-[#F1EEE2] text-[10px] font-semibold text-[#26302B] transition"
-              >
-                {copiedAccountInfo ? <Check className="w-3 h-3 text-[#2B4739]" /> : <Copy className="w-3 h-3 text-[#6E6853]" />}
-                {copiedAccountInfo ? 'Tersalin' : 'Salin'}
-              </button>
-            </p>
-            <p>
-              <span className="text-[#6E6853]">Atas Nama:</span>{' '}
-              <span className="font-semibold">{SUBSCRIPTION_CONFIG.bankAccountHolder}</span>
-            </p>
-          </div>
-        ) : (
-          <p className="text-xs text-[#6E6853]">
-            Info rekening pembayaran segera diumumkan — hubungi Sewalog lewat WA untuk info terbaru atau kalau sudah
-            siap membayar.
-          </p>
-        )}
-
-        {SUBSCRIPTION_CONFIG.qrisImageUrl && (
-          <img src={SUBSCRIPTION_CONFIG.qrisImageUrl} alt="QRIS pembayaran Sewalog" className="w-40 h-40 object-contain mx-auto" />
-        )}
-
-        {/* Sebelum embargo, ini satu-satunya tombol WA di layar (kartu
-            "Bayar Langganan" belum dirender, pricing belum tahu). Setelah
-            diumumkan, tombol "Kirim bukti via WhatsApp" di kartu "Bayar
-            Langganan" di atas lebih spesifik (sudah bawa paket+nominal)
-            jadi tombol generik ini disembunyikan supaya tidak dobel. */}
-        {!isDemoAccount && !announced && (
-          <a
-            href={waUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#2B4739] hover:bg-[#1E3429] text-white font-bold text-sm shadow-sm transition active:scale-95"
-          >
-            <MessageCircle className="w-4 h-4" />
-            Konfirmasi Bayar via WA
-          </a>
-        )}
-      </div>
 
       <div className="bg-[#FBFAF4] p-4 sm:p-5 rounded-2xl border border-[#DBD5C1] shadow-xs space-y-2">
         <h3 className="text-sm font-bold text-[#26302B] flex items-center gap-2">
