@@ -33,7 +33,7 @@ const FAQ_ITEMS: { question: string; answer: string }[] = [
   {
     question: 'Apa itu Sewalog?',
     answer:
-      'Sewalog adalah tools operasional untuk usaha rental alat kamping dan outdoor. Sewalog membantu pemilik usaha kelola stok alat, catat transaksi sewa, dan pantau jaminan & denda — semua dari HP, tanpa aplikasi terpisah atau catatan manual.',
+      'Sewalog adalah aplikasi pencatatan untuk usaha rental alat kamping dan outdoor. Sewalog membantu pemilik usaha kelola stok alat, catat transaksi sewa, dan pantau jaminan & denda — semua dari HP, tanpa aplikasi terpisah atau catatan manual.',
   },
   {
     question: 'Siapa yang cocok pakai Sewalog?',
@@ -48,17 +48,17 @@ const FAQ_ITEMS: { question: string; answer: string }[] = [
   {
     question: 'Bagaimana cara mulai pakai Sewalog?',
     answer:
-      'Ada dua cara: daftar sendiri lewat tombol Daftar Gratis, atau hubungi kami lewat WhatsApp kalau mau dibantu setup akun dan masukkan data alat — tanpa kontrak, tanpa kartu kredit.',
+      'Ada dua cara: daftar sendiri lewat tombol Daftar Gratis, atau hubungi kami lewat WhatsApp kalau mau dibantu masukkan data alat dan atur cara sewa — tanpa kontrak, tanpa kartu kredit.',
   },
   {
     question: 'Apakah harus download aplikasi?',
     answer:
-      'Tidak. Sewalog dibuka langsung dari browser HP lewat link, dan bisa ditambahkan ke layar utama supaya dibuka seperti aplikasi.',
+      'Tidak. Sewalog dibuka langsung dari Chrome atau Safari di HP lewat link, dan bisa ditambahkan ke layar utama supaya dibuka seperti aplikasi.',
   },
   {
     question: 'Ribet nggak masukin data alat satu-satu?',
     answer:
-      'Tidak harus satu-satu. Akun pemilik bisa unggah data alat sekaligus dari file Excel (.xlsx atau .csv, maksimal 500 baris) pakai template yang disediakan, dengan pratinjau sebelum disimpan. Alat yang sudah ada otomatis diperbarui, bukan dobel, dan tidak ada data yang terhapus. Foto alat bisa ditautkan lewat link Google Drive.',
+      'Tidak harus satu-satu. Akun pemilik bisa unggah data alat sekaligus dari file Excel (.xlsx atau .csv, maksimal 500 baris) pakai contoh file yang disediakan, dengan pratinjau sebelum disimpan. Alat yang sudah ada otomatis diperbarui, bukan dobel, dan tidak ada data yang terhapus. Foto alat bisa ditautkan lewat link Google Drive.',
   },
   {
     question: 'Bisa untuk harga sewa yang beda tiap hari?',
@@ -951,7 +951,7 @@ export function LandingPage() {
               <h2 className="text-2xl font-bold text-[#26302B] mb-3">Etalase Online Buat Pelanggan Kamu</h2>
               <p className="text-sm text-[#6E6853] mb-4 max-w-md">
                 Selain buat kelola internal, Sewalog otomatis buatkan halaman katalog online yang bisa kamu bagikan
-                ke pelanggan — foto alat dan paket, filter kategori, cek ketersediaan langsung, sampai pelanggan
+                ke pelanggan — foto alat dan paket, pilih per kategori, cek ketersediaan langsung, sampai pelanggan
                 bisa kirim pesanan dari halaman ini. Kamu yang konfirmasi; info rekening/QRIS/tunai kamu sendiri
                 baru tampil ke pelanggan setelah itu — Sewalog tidak pernah memegang uangnya.
               </p>
@@ -966,7 +966,7 @@ export function LandingPage() {
                 rel="noreferrer"
                 className="inline-flex items-center gap-2 bg-[#2B4739] hover:bg-[#1E3429] active:scale-95 transition text-white font-semibold px-5 py-2.5 rounded-xl shadow-xs"
               >
-                Lihat Contoh Live
+                Lihat Contohnya Langsung
                 <ExternalLink className="w-4 h-4" />
               </a>
               {VIDEO_CLIPS.etalaseOnline.src && (
@@ -990,12 +990,12 @@ export function LandingPage() {
                 desc: 'Ceritakan alat dan cara sewa di tempat kamu lewat WhatsApp, nggak perlu isi form apa-apa.',
               },
               {
-                title: 'Kami Bantu Setup',
-                desc: 'Kami bantu buatkan akun dan masukkan data alat kamu — kamu tinggal pakai.',
+                title: 'Kami Bantu Isi Data',
+                desc: 'Kamu daftar sendiri, lalu kami bantu masukkan data alat dan atur cara sewanya — kamu tinggal pakai.',
               },
               {
                 title: 'Coba Gratis Dulu',
-                desc: 'Coba langsung di tempat kamu, gratis di tahap awal ini — tanpa kontrak, tanpa kartu kredit.',
+                desc: 'Coba langsung di tempat kamu, gratis sampai 31 Desember 2026 — tanpa kontrak, tanpa kartu kredit.',
               },
             ].map((step, i) => (
               <li key={step.title} className="flex items-start gap-3.5">
@@ -1023,7 +1023,7 @@ export function LandingPage() {
           <div className="bg-[#F1EEE2] border border-dashed border-[#DBD5C1] rounded-2xl text-center px-6 py-8">
             <h2 className="text-lg font-bold text-[#26302B] mb-2">Mau Coba Sendiri Dulu?</h2>
             <p className="text-sm text-[#6E6853] max-w-md mx-auto mb-5">
-              Gak perlu ngobrol dulu kalau mau lihat-lihat sendiri — tekan tombol di bawah buat buka halaman login,
+              Gak perlu ngobrol dulu kalau mau lihat-lihat sendiri — tekan tombol di bawah buat buka halaman masuk,
               lalu klik tombol <strong className="text-[#26302B]">&quot;Mulai demo akun, Reset data demo&quot;</strong>{' '}
               buat langsung masuk lihat contoh alat dan transaksi.
             </p>
@@ -1126,7 +1126,7 @@ export function LandingPage() {
             <img src="/logo.svg" alt="" width={20} height={20} className="w-5 h-5" />
             Sewalog
           </div>
-          <p>Tools operasional rental alat kamping &amp; outdoor · Seluruh Indonesia</p>
+          <p>Aplikasi pencatatan rental alat kamping &amp; outdoor · Seluruh Indonesia</p>
           <a href={waLink(MSG_UMUM)} target="_blank" rel="noreferrer" className="text-[#F1EEE2] font-semibold hover:underline">
             WhatsApp: {WHATSAPP_DISPLAY}
           </a>
