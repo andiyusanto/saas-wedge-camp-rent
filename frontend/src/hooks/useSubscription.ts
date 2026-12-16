@@ -1,5 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
+
+// Jarak minimal antar refetch (dipicu buka tab Langganan / tab browser
+// jadi visible lagi) -- cegah spam kalau pemicu itu terjadi berkali-kali
+// dalam waktu singkat (mis. alt-tab berulang).
+const REFETCH_THROTTLE_MS = 30_000;
 
 export type SubscriptionStatus = 'aktif' | 'tenggang' | 'hanya-baca';
 
@@ -35,13 +40,60 @@ function todayLocalDate(): Date {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate());
 }
 
+async function fetchSubscription(businessId: string): Promise<Subscription> {
+  const [{ data: subRow }, { data: writable }] = await Promise.all([
+    supabase!
+      .from('subscriptions')
+      .select('plan, active_until, founder_override, founder_price_until, perkenalan_price_until, perkenalan_locked_forever')
+      .eq('business_id', businessId)
+      .maybeSingle(),
+    supabase!.rpc('business_is_writable', { p_business_id: businessId }),
+  ]);
+
+  // Tidak ada baris (seharusnya tidak pernah terjadi setelah backfill
+  // migration 044 + trigger businesses baru, tapi RPC sendiri sudah
+  // fail-safe return true kalau ini terjadi) — tetap tampilkan 'aktif',
+  // jangan pernah diam-diam kunci.
+  const activeUntil = subRow?.active_until ?? '9999-12-31';
+  const isWritable = writable !== false;
+
+  const activeUntilDate = new Date(`${activeUntil}T00:00:00`);
+  const diffDays = Math.round((activeUntilDate.getTime() - todayLocalDate().getTime()) / 86_400_000);
+
+  let status: SubscriptionStatus;
+  if (!isWritable) status = 'hanya-baca';
+  else if (diffDays < 0) status = 'tenggang';
+  else status = 'aktif';
+
+  return {
+    plan: subRow?.plan ?? null,
+    activeUntil,
+    writable: isWritable,
+    status,
+    daysUntilActiveUntil: diffDays,
+    founderOverride: subRow?.founder_override ?? null,
+    founderPriceUntil: subRow?.founder_price_until ?? null,
+    perkenalanPriceUntil: subRow?.perkenalan_price_until ?? null,
+    perkenalanLockedForever: subRow?.perkenalan_locked_forever ?? false,
+  };
+}
+
 export function useSubscription(businessId: string | null) {
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [loading, setLoading] = useState(true);
+  const lastFetchedAtRef = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
 
+    // App.tsx (brief 14 Nov 2026, CLS SubscriptionBanner) menahan render
+    // <main> sampai `loading` ini selesai (lihat gate di App.tsx) --
+    // try/catch/finally DI SINI jadi wajib: tanpa ini, request yang
+    // REJECT (bukan cuma balik {error}, mis. jaringan putus total) akan
+    // melempar sebelum sempat setLoading(false), bikin app blank
+    // SELAMANYA, bukan cuma sebentar. Error dari Supabase sendiri (field
+    // `error` di respons, bukan reject) SUDAH ditangani fail-safe lewat
+    // `subRow?.x ?? default`/`writable !== false` di fetchSubscription().
     async function load() {
       if (!supabase || !businessId) {
         setSubscription(null);
@@ -49,54 +101,10 @@ export function useSubscription(businessId: string | null) {
         return;
       }
       setLoading(true);
-
-      // App.tsx (brief 14 Nov 2026, CLS SubscriptionBanner) sekarang
-      // menahan render <main> sampai `loading` ini selesai (lihat gate
-      // di App.tsx) — try/catch/finally DI SINI jadi wajib: tanpa ini,
-      // request yang REJECT (bukan cuma balik {error}, mis. jaringan
-      // putus total) akan melempar sebelum sempat setLoading(false),
-      // bikin app blank SELAMANYA, bukan cuma sebentar. Error dari
-      // Supabase sendiri (field `error` di respons, bukan reject) SUDAH
-      // ditangani fail-safe lewat `subRow?.x ?? default`/`writable !==
-      // false` di bawah tanpa perlu dicek eksplisit di sini.
       try {
-        const [{ data: subRow }, { data: writable }] = await Promise.all([
-          supabase
-            .from('subscriptions')
-            .select('plan, active_until, founder_override, founder_price_until, perkenalan_price_until, perkenalan_locked_forever')
-            .eq('business_id', businessId)
-            .maybeSingle(),
-          supabase.rpc('business_is_writable', { p_business_id: businessId }),
-        ]);
-
+        const next = await fetchSubscription(businessId);
         if (cancelled) return;
-
-        // Tidak ada baris (seharusnya tidak pernah terjadi setelah backfill
-        // migration 044 + trigger businesses baru, tapi RPC sendiri sudah
-        // fail-safe return true kalau ini terjadi) — tetap tampilkan
-        // 'aktif', jangan pernah diam-diam kunci.
-        const activeUntil = subRow?.active_until ?? '9999-12-31';
-        const isWritable = writable !== false;
-
-        const activeUntilDate = new Date(`${activeUntil}T00:00:00`);
-        const diffDays = Math.round((activeUntilDate.getTime() - todayLocalDate().getTime()) / 86_400_000);
-
-        let status: SubscriptionStatus;
-        if (!isWritable) status = 'hanya-baca';
-        else if (diffDays < 0) status = 'tenggang';
-        else status = 'aktif';
-
-        setSubscription({
-          plan: subRow?.plan ?? null,
-          activeUntil,
-          writable: isWritable,
-          status,
-          daysUntilActiveUntil: diffDays,
-          founderOverride: subRow?.founder_override ?? null,
-          founderPriceUntil: subRow?.founder_price_until ?? null,
-          perkenalanPriceUntil: subRow?.perkenalan_price_until ?? null,
-          perkenalanLockedForever: subRow?.perkenalan_locked_forever ?? false,
-        });
+        setSubscription(next);
       } catch {
         // Jaringan putus total dkk — subscription tetap null (banner
         // diam-diam tidak tampil, SubscriptionBanner sudah fail-safe
@@ -109,11 +117,33 @@ export function useSubscription(businessId: string | null) {
       }
     }
 
+    lastFetchedAtRef.current = Date.now();
     load();
     return () => {
       cancelled = true;
     };
   }, [businessId]);
 
-  return { subscription, loading };
+  // Dipanggil dari luar (App.tsx) saat tab Langganan dibuka / tab browser
+  // jadi visible lagi -- lihat bug report 16 Des 2026: Catat Pembayaran
+  // admin tidak pernah membuat tab Langganan vendor sendiri refresh tanpa
+  // reload manual, karena fetch awal di atas cuma jalan sekali per
+  // businessId. SILENT -- tidak pernah menyentuh `loading` (beda dari
+  // fetch awal), supaya <main> tidak blank sesaat tiap refetch. Throttle
+  // supaya pemicu berulang (alt-tab bolak-balik) tidak membanjiri request.
+  const refetch = useCallback(() => {
+    if (!supabase || !businessId) return;
+    const now = Date.now();
+    if (now - lastFetchedAtRef.current < REFETCH_THROTTLE_MS) return;
+    lastFetchedAtRef.current = now;
+
+    fetchSubscription(businessId)
+      .then((next) => setSubscription(next))
+      .catch(() => {
+        // Refetch diam-diam gagal -- biarkan data lama apa adanya, bukan
+        // ditimpa null (beda dari fetch awal di efek utama di atas).
+      });
+  }, [businessId]);
+
+  return { subscription, loading, refetch };
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { CreditCard, MessageCircle, Receipt, QrCode, Info, Users, Copy, Check, Star, MessageSquareQuote } from 'lucide-react';
 import type { Subscription, SubscriptionStatus } from '../hooks/useSubscription';
@@ -83,7 +83,21 @@ export function LanggananScreen({
   // dari akun ini. Deteksi dari email auth, lihat utils/demo.ts.
   isDemoAccount?: boolean;
 }) {
-  const { payments, loading, error: paymentsError } = useSubscriptionPayments(businessId);
+  const { payments, loading, error: paymentsError, refetch: refetchPayments } = useSubscriptionPayments(businessId);
+
+  // Bug 16 Des 2026: tab ini sudah refetch otomatis tiap kali dibuka
+  // (mount efek useSubscriptionPayments di atas jalan ulang), tapi KALAU
+  // tab ini sudah terbuka lalu tab browser sempat pindah-balik (mis.
+  // admin baru saja mencatat pembayaran di tab lain), riwayat pembayaran
+  // di sini tetap diam sampai reload manual -- refetch() di sini SILENT
+  // (tidak menyalakan `loading`) + sudah di-throttle di hook-nya sendiri.
+  useEffect(() => {
+    function onVisibilityChange() {
+      if (document.visibilityState === 'visible') refetchPayments();
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, [refetchPayments]);
   const { referrals, claimBonus } = useReferrals(businessId);
   const { review, saving: savingReview, save: saveReview } = useBusinessReview(businessId);
   const [receiptTarget, setReceiptTarget] = useState<SubscriptionPayment | null>(null);

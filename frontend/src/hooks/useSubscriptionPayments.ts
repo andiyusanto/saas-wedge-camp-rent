@@ -1,5 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
+
+// Sama dengan REFETCH_THROTTLE_MS di useSubscription.ts -- jaga jarak
+// minimal antar refetch (buka tab Langganan / tab browser jadi visible
+// lagi) supaya tidak membanjiri request.
+const REFETCH_THROTTLE_MS = 30_000;
 
 export type SubscriptionPayment = {
   id: string;
@@ -31,6 +36,23 @@ function daysBetweenInclusive(start: string, end: string): number {
   return Math.round((new Date(end).getTime() - new Date(start).getTime()) / msPerDay) + 1;
 }
 
+async function fetchPayments(businessId: string): Promise<SubscriptionPayment[]> {
+  const { data, error: err } = await supabase!
+    .from('subscription_payments')
+    .select('id, amount, period_start, period_end, method, note, created_at')
+    .eq('business_id', businessId)
+    .order('created_at', { ascending: false });
+  if (err) throw err;
+  return ((data ?? []) as SubscriptionPaymentRow[]).map((row) => ({
+    id: row.id,
+    amount: row.amount,
+    period_days: daysBetweenInclusive(row.period_start, row.period_end),
+    method: row.method,
+    note: row.note,
+    created_at: row.created_at,
+  }));
+}
+
 // Baca-saja — satu-satunya jalur TULIS ke tabel ini adalah RPC
 // record_subscription_payment (migration 044, admin-only); vendor cuma
 // SELECT lewat policy owner_select_own_subscription_payments.
@@ -38,6 +60,7 @@ export function useSubscriptionPayments(businessId: string | null) {
   const [payments, setPayments] = useState<SubscriptionPayment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const lastFetchedAtRef = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -50,36 +73,43 @@ export function useSubscriptionPayments(businessId: string | null) {
       }
       setLoading(true);
       setError(null);
-      const { data, error: err } = await supabase
-        .from('subscription_payments')
-        .select('id, amount, period_start, period_end, method, note, created_at')
-        .eq('business_id', businessId)
-        .order('created_at', { ascending: false });
-      if (!cancelled) {
-        if (err) {
+      try {
+        const next = await fetchPayments(businessId);
+        if (!cancelled) setPayments(next);
+      } catch (err) {
+        if (!cancelled) {
           setPayments([]);
-          setError(err.message);
-        } else {
-          setPayments(
-            ((data ?? []) as SubscriptionPaymentRow[]).map((row) => ({
-              id: row.id,
-              amount: row.amount,
-              period_days: daysBetweenInclusive(row.period_start, row.period_end),
-              method: row.method,
-              note: row.note,
-              created_at: row.created_at,
-            })),
-          );
+          setError(err instanceof Error ? err.message : String(err));
         }
-        setLoading(false);
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     }
 
+    lastFetchedAtRef.current = Date.now();
     load();
     return () => {
       cancelled = true;
     };
   }, [businessId]);
 
-  return { payments, loading, error };
+  // Pola sama useSubscription.ts refetch() -- dipicu tab Langganan dibuka
+  // / tab browser jadi visible lagi (bug 16 Des 2026), SILENT (tidak
+  // pernah menyalakan `loading`) + throttle, supaya riwayat pembayaran
+  // di Langganan ikut muncul tanpa reload manual setelah admin mencatat
+  // pembayaran baru.
+  const refetch = useCallback(() => {
+    if (!supabase || !businessId) return;
+    const now = Date.now();
+    if (now - lastFetchedAtRef.current < REFETCH_THROTTLE_MS) return;
+    lastFetchedAtRef.current = now;
+
+    fetchPayments(businessId)
+      .then((next) => setPayments(next))
+      .catch(() => {
+        // Refetch diam-diam gagal -- biarkan data lama apa adanya.
+      });
+  }, [businessId]);
+
+  return { payments, loading, error, refetch };
 }

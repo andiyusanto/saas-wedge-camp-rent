@@ -339,9 +339,26 @@ function App() {
   // badge/banner tetap jalan walau belum pernah membuka tab Transaksi
   // Aktif sama sekali.
   const { pendingCount: pendingRequestCount } = useBookingRequests(business?.id ?? null);
-  const { subscription, loading: subscriptionLoading } = useSubscription(business?.id ?? null);
+  const { subscription, loading: subscriptionLoading, refetch: refetchSubscription } = useSubscription(business?.id ?? null);
   const { isAdmin: isAppAdmin, loading: isAppAdminLoading } = useIsAppAdmin(session);
   const isDemoAccount = isDemoAccountEmail(session?.user.email);
+
+  // Bug 16 Des 2026: Catat Pembayaran admin tidak pernah membuat tab
+  // Langganan vendor sendiri refresh tanpa reload manual, karena
+  // useSubscription cuma fetch sekali per businessId. refetch() di sini
+  // SILENT (tidak menyalakan `subscriptionLoading`, lihat useSubscription.ts)
+  // supaya gate render <main> di bawah tidak blank sesaat tiap refetch.
+  useEffect(() => {
+    if (tab === 'langganan') refetchSubscription();
+  }, [tab, refetchSubscription]);
+
+  useEffect(() => {
+    function onVisibilityChange() {
+      if (document.visibilityState === 'visible') refetchSubscription();
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, [refetchSubscription]);
 
   // Jaring pengaman kalau karyawan sempat berada di tab owner-only (mis.
   // baru saja diturunkan dari owner ke karyawan oleh pemilik lain, atau tab
