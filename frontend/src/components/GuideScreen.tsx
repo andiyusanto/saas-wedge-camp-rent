@@ -460,8 +460,8 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           dihitung pakai tarif hari berikutnya sesuai pola itu. Contoh: sewa 2 hari lalu telat 1 hari — dendanya pakai
           tarif hari ke-3 alat itu, bukan tarif hari ke-1. Alat dengan harga tetap (tidak bertingkat) dihitung seperti
           biasa, tidak berubah. Dendanya dihitung per alat, rinciannya tampil di layar <Ui>Proses Pengembalian</Ui>.
-          Toleransi telat usaha (<SectionLink id="g-setup">bagian 1</SectionLink>) tetap dihormati sebelum mulai
-          dihitung, dan nominalnya tetap bisa diubah manual sebelum disimpan.
+          Denda baru mulai dihitung setelah lewat toleransi telat (<SectionLink id="g-setup">bagian 1</SectionLink>).
+          Nominalnya tetap bisa diubah manual sebelum disimpan.
         </p>
         <LateFeeIllustration />
         <Note>
