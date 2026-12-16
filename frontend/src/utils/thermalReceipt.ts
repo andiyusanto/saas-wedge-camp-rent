@@ -178,6 +178,16 @@ export function buildThermalReceiptDoc(data: ReceiptData, paperWidth: PaperWidth
     addRule();
   }
 
+  // Catatan Transaksi (migration 095) -- kosong = tidak ada baris sama
+  // sekali (regresi). Dipecah per baris baru (textarea boleh multi-baris)
+  // supaya wrapText tidak menerima '\n' mentah.
+  const noteText = data.note?.trim();
+  if (noteText) {
+    const noteLines = noteText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    noteLines.forEach((l, i) => addText(i === 0 ? `Catatan: ${l}` : l));
+    addRule();
+  }
+
   // Rincian Denda (koordinator 17 Nov 2026: dipindah ke SEBELUM Total
   // Tagihan, sebelumnya muncul setelah Jaminan Sewa di bagian bawah --
   // isi/itemisasinya TIDAK berubah, cuma posisinya, supaya "Total

@@ -14,6 +14,7 @@ import { InvoiceModal } from './InvoiceModal';
 import { SaleInvoiceModal } from './SaleInvoiceModal';
 import type { SaleReceiptData } from '../utils/formatters';
 import { apiFetch } from '../lib/api';
+import { NoteEditModal } from './NoteEditModal';
 import { supabase } from '../lib/supabaseClient';
 import type { HistoryBooking, HistorySale } from '../hooks/useHistory';
 
@@ -100,6 +101,8 @@ export function HistoryScreen({
   // memilih "Dibatalkan" secara eksplisit kapan saja.
   const [showCancelled, setShowCancelled] = useState(false);
   const [paymentTarget, setPaymentTarget] = useState<HistoryBooking | null>(null);
+  // Catatan Transaksi (migration 095)
+  const [noteTarget, setNoteTarget] = useState<HistoryBooking | null>(null);
   const [voidTarget, setVoidTarget] = useState<HistoryBooking | null>(null);
   // "Batalkan" dipindah ke menu "⋯" per baris (koordinator 17 Nov 2026) --
   // tombol merah di tiap baris rawan tertekan, termasuk pada transaksi
@@ -213,6 +216,7 @@ export function HistoryScreen({
       discountAmount: b.discount_amount,
       voucherDiscountAmount: b.voucher_discount_amount,
       manualDiscountAmount: b.manual_discount_amount,
+      note: b.note,
       paymentPlan: b.payment_plan,
       mapsUrl: receiptMapsUrl ?? null,
       extraCharges: b.extra_charges,
@@ -574,6 +578,19 @@ export function HistoryScreen({
                           {b.manual_discount_by_name ? ` — oleh ${b.manual_discount_by_name}` : ''}
                         </p>
                       )}
+                      {/* Catatan Transaksi (migration 095) */}
+                      {b.note && (
+                        <p className="text-[10px] text-[#26302B] mt-0.5 whitespace-pre-line break-words">
+                          Catatan: {b.note}
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setNoteTarget(b)}
+                        className="text-[10px] font-bold text-[#2B4739] underline mt-0.5"
+                      >
+                        {b.note ? 'Ubah catatan' : '+ Catatan'}
+                      </button>
                     </td>
                     <td className="p-3 text-right font-bold text-[#26302B] whitespace-nowrap">
                       {formatIDR(totalTagihan)}
@@ -762,6 +779,18 @@ export function HistoryScreen({
         </div>
       )}
       </>
+      )}
+
+      {noteTarget && (
+        <NoteEditModal
+          isOpen
+          onClose={() => setNoteTarget(null)}
+          session={session}
+          bookingId={noteTarget.id}
+          bookingNumber={noteTarget.booking_number ?? ''}
+          initialNote={noteTarget.note}
+          onSaved={() => refresh()}
+        />
       )}
 
       <PaymentModal

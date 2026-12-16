@@ -145,3 +145,19 @@ test('hasLogo mengikuti businessLogoUrl', () => {
   assert.equal(buildNotaImageLines(receipt({ businessLogoUrl: 'https://cdn.example/logo.png' })).hasLogo, true);
   assert.equal(buildNotaImageLines(receipt({ businessLogoUrl: null })).hasLogo, false);
 });
+
+// Catatan Transaksi (migration 095)
+test('catatan transaksi: kosong/null/spasi -> tidak ada blok Catatan (regresi)', () => {
+  for (const note of [undefined, null, '', '   ']) {
+    const { lines } = buildNotaImageLines(receipt({ note }));
+    assert.ok(!lines.some((l) => l.kind === 'note-text'));
+    assert.ok(!lines.some((l) => l.kind === 'section-title' && l.text === 'Catatan'));
+  }
+});
+
+test('catatan transaksi tampil sebagai blok Catatan, di-trim', () => {
+  const { lines } = buildNotaImageLines(receipt({ note: '  tenda hijau\ncarrier M  ' }));
+  assert.ok(lines.some((l) => l.kind === 'section-title' && l.text === 'Catatan'));
+  const n = lines.find((l) => l.kind === 'note-text') as { kind: 'note-text'; text: string } | undefined;
+  assert.equal(n?.text, 'tenda hijau\ncarrier M');
+});

@@ -246,3 +246,18 @@ test('generateWhatsAppReceipt: biaya lain tampil sebagai baris terpisah, masuk T
   assert.match(text, /Total Tagihan: \*Rp.?120\.000\*/);
   assert.match(text, /Sisa Tagihan: Rp.?120\.000/);
 });
+
+// Catatan Transaksi (migration 095)
+test('struk WA: tanpa catatan -> tidak ada baris "Catatan:" (regresi)', () => {
+  for (const note of [undefined, null, '', '  ']) {
+    const text = generateWhatsAppReceipt(receipt({ note }));
+    assert.ok(!/\nCatatan: /.test(text));
+  }
+});
+
+test('struk WA: catatan tampil setelah daftar peralatan, di-trim', () => {
+  const text = generateWhatsAppReceipt(receipt({ note: '  tenda hijau  ' }));
+  assert.match(text, /\nCatatan: tenda hijau\n/);
+  assert.ok(text.indexOf('*DAFTAR PERALATAN:*') < text.indexOf('Catatan: tenda hijau'));
+  assert.ok(text.indexOf('Catatan: tenda hijau') < text.indexOf('Total Harga Sewa'));
+});

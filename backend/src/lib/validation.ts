@@ -107,3 +107,24 @@ export function validateManualDiscount(
   }
   return { error: null, amount, reason };
 }
+
+// Catatan Transaksi (16 Des 2026, migration 095, peminta Varisha
+// Outdoor) -- teks bebas opsional per transaksi. Dipakai POST /bookings
+// (SEBELUM RPC, supaya catatan kepanjangan ditolak tanpa ada transaksi
+// setengah jadi) dan PATCH /bookings/:id/note. Kosong/spasi/undefined/
+// null -> null (menghapus catatan). Batas 500 karakter = constraint DB
+// bookings_note_length.
+export const BOOKING_NOTE_MAX_LENGTH = 500;
+
+export function normalizeBookingNote(raw: unknown): { error: string | null; note: string | null } {
+  if (raw === undefined || raw === null) return { error: null, note: null };
+  if (typeof raw !== 'string') return { error: 'Catatan harus berupa teks', note: null };
+  const note = raw.trim();
+  if (!note) return { error: null, note: null };
+  // Array.from = jumlah code point, sama dengan char_length() Postgres
+  // (emoji dihitung 1, bukan 2 seperti .length UTF-16).
+  if (Array.from(note).length > BOOKING_NOTE_MAX_LENGTH) {
+    return { error: `Catatan maksimal ${BOOKING_NOTE_MAX_LENGTH} karakter`, note: null };
+  }
+  return { error: null, note };
+}

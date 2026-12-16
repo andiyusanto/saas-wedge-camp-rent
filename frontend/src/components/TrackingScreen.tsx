@@ -40,6 +40,7 @@ import { RescheduleModal } from './RescheduleModal';
 import { UbahAlatModal } from './UbahAlatModal';
 import { PickupConfirmModal } from './PickupConfirmModal';
 import { InvoiceModal } from './InvoiceModal';
+import { NoteEditModal } from './NoteEditModal';
 import { PaymentModal } from './PaymentModal';
 import { computeRemainingBalance } from '../utils/formatters';
 import { ScrollableRow } from './ScrollableRow';
@@ -224,6 +225,8 @@ export function TrackingScreen({
   const [paymentTarget, setPaymentTarget] = useState<TrackingBooking | null>(null);
   // Biaya Lain (Bagian A Gelombang 3, migration 087).
   const [extraChargeTarget, setExtraChargeTarget] = useState<TrackingBooking | null>(null);
+  // Catatan Transaksi (migration 095)
+  const [noteTarget, setNoteTarget] = useState<TrackingBooking | null>(null);
   const [invoiceData, setInvoiceData] = useState<ReceiptData | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   // Ingatkan via WhatsApp (brief 1 Des 2026) -- target + jenis sekaligus,
@@ -784,6 +787,7 @@ export function TrackingScreen({
                   onUbahAlat={() => setUbahAlatTarget(b)}
                   onCatatPembayaran={() => setPaymentTarget(b)}
                   onAddExtraCharge={() => setExtraChargeTarget(b)}
+                  onEditNote={() => setNoteTarget(b)}
                   onDeleteExtraCharge={(chargeId) => runAction(() => deleteExtraCharge(chargeId))}
                   onReminder={(kind) => setReminderTarget({ booking: b, kind })}
                   showReminderJadwalKembali={isDueTodayOrTomorrowInTz(b)}
@@ -794,6 +798,18 @@ export function TrackingScreen({
           ))
         )}
       </div>
+
+      {noteTarget && (
+        <NoteEditModal
+          isOpen
+          onClose={() => setNoteTarget(null)}
+          session={session}
+          bookingId={noteTarget.id}
+          bookingNumber={noteTarget.booking_number ?? ''}
+          initialNote={noteTarget.note}
+          onSaved={() => refresh()}
+        />
+      )}
 
       <PaymentModal
         isOpen={paymentTarget !== null}
@@ -978,6 +994,7 @@ export function TrackingScreen({
             saleItems: confirmPrefillTarget.sale_items
               .filter((s) => s.sale_item_id)
               .map((s) => ({ saleItemId: s.sale_item_id as string, quantity: s.quantity })),
+            note: confirmPrefillTarget.note,
           }}
           onSaved={handleBookingSavedForRequest}
           writable={writable}
@@ -1537,6 +1554,7 @@ function BookingCard({
   onUbahAlat,
   onCatatPembayaran,
   onAddExtraCharge,
+  onEditNote,
   onDeleteExtraCharge,
   onReminder,
   showReminderJadwalKembali,
@@ -1554,6 +1572,7 @@ function BookingCard({
   onUbahAlat: () => void;
   onCatatPembayaran: () => void;
   onAddExtraCharge: () => void;
+  onEditNote: () => void;
   onDeleteExtraCharge: (chargeId: string) => void;
   // Ingatkan via WhatsApp (brief 1 Des 2026) -- dua tombol berbeda,
   // gating 'telat' (b.is_overdue) dihitung di sini (sudah ada di data
@@ -1695,6 +1714,23 @@ function BookingCard({
             <p className="text-[11px] text-[#6E6853]">
               + {b.sale_items.reduce((sum, s) => sum + s.quantity, 0)} barang jual
             </p>
+          )}
+          {/* Catatan Transaksi (migration 095) -- kosong cuma menampilkan
+              tombol kecil "+ Catatan" (pola "+ Biaya lain"). */}
+          {b.note ? (
+            <div className="p-2 rounded-lg bg-white border border-[#DBD5C1] text-[11px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[#26302B]">Catatan</span>
+                <button type="button" onClick={onEditNote} className="text-[11px] font-bold text-[#2B4739] underline">
+                  Ubah
+                </button>
+              </div>
+              <p className="text-[#26302B] whitespace-pre-line break-words mt-0.5">{b.note}</p>
+            </div>
+          ) : (
+            <button type="button" onClick={onEditNote} className="text-[11px] font-bold text-[#2B4739] underline">
+              + Catatan
+            </button>
           )}
           {/* Biaya Lain (Bagian A Gelombang 3, migration 087) -- TERPISAH
               dari harga sewa (seperti denda), kosong = regresi. */}

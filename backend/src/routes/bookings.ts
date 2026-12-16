@@ -7,7 +7,7 @@ import { isBusinessWritable, SUBSCRIPTION_LOCKED_MESSAGE } from '../lib/subscrip
 import { getCustomerPhotoSignedUrl } from '../lib/r2.js';
 import { computeBundleComponentRatesSnapshot } from '../lib/pricing.js';
 import { mergeDuplicateSaleItemRequests } from '../lib/saleItems.js';
-import { validateDpPaid, validateExtraCharges, validateManualDiscount } from '../lib/validation.js';
+import { validateDpPaid, validateExtraCharges, validateManualDiscount, normalizeBookingNote } from '../lib/validation.js';
 import { sanitizePaymentPlan } from '../lib/paymentPlan.js';
 import { findCustomerIdByPhone } from '../lib/customerPhoneMatch.js';
 import { sanitizeCustomerPhotoKey } from '../lib/customerPhoto.js';
@@ -97,6 +97,8 @@ router.post('/bookings', async (req, res) => {
     // voucher -- tidak dipercaya mentah dari sini.
     manual_discount_amount,
     manual_discount_reason,
+    // Catatan Transaksi (migration 095) -- opsional, teks bebas <=500.
+    note,
   } = req.body ?? {};
 
   const requestedItems = items as BookingItemInput[] | undefined;
@@ -145,6 +147,14 @@ router.post('/bookings', async (req, res) => {
   );
   if (manualDiscountError) {
     res.status(400).json({ error: manualDiscountError });
+    return;
+  }
+
+  // Catatan Transaksi (migration 095) -- divalidasi SEBELUM RPC supaya
+  // catatan yang ditolak tidak meninggalkan transaksi tanpa catatan.
+  const { error: noteError, note: noteStr } = normalizeBookingNote(note);
+  if (noteError) {
+    res.status(400).json({ error: noteError });
     return;
   }
   const dpPaidNum = Number(dp_paid) || 0;
@@ -464,6 +474,26 @@ router.post('/bookings', async (req, res) => {
     return;
   }
 
+  // Catatan Transaksi (migration 095) -- SENGAJA ditulis TERPISAH setelah
+  // create_booking_atomic sukses (fungsi inti tidak diubah di masa
+  // feature freeze). Transaksi sudah tersimpan di titik ini -- kalau
+  // update catatan gagal, JANGAN gagalkan respons, cukup noteWarning
+  // (pola paymentWarning migration 067), staf bisa mengisinya lagi lewat
+  // "Ubah Catatan" di Transaksi Aktif/Riwayat.
+  let noteWarning: string | null = null;
+  if (noteStr) {
+    const { data: noteRows, error: noteUpdateError } = await supabase
+      .from('bookings')
+      .update({ note: noteStr })
+      .eq('id', bookingRow.booking_id)
+      .eq('business_id', businessId)
+      .select('id');
+    if (noteUpdateError || !noteRows || noteRows.length !== 1) {
+      console.error('[bookings] gagal menyimpan catatan transaksi', bookingRow.booking_id, noteUpdateError?.message);
+      noteWarning = 'Transaksi tersimpan, tapi catatannya gagal disimpan. Tambahkan lagi lewat Ubah Catatan.';
+    }
+  }
+
   res.status(201).json({
     id: bookingRow.booking_id,
     booking_number: bookingRow.booking_number,
@@ -487,7 +517,44 @@ router.post('/bookings', async (req, res) => {
     // NewBookingModal.tsx bisa langsung menampilkan baris struk yang
     // benar tanpa round-trip tambahan.
     manual_discount_amount: bookingRow.manual_discount_amount ?? 0,
+    note: noteWarning ? null : noteStr,
+    noteWarning,
   });
+});
+
+// Catatan Transaksi (migration 095) -- ubah/hapus catatan belakangan
+// (mis. pelanggan ganti warna saat ambil). Anggota business mana pun
+// (owner/karyawan), status APA PUN termasuk selesai/dibatalkan -- catatan
+// cuma informasi, tidak memengaruhi stok/harga/denda. SENGAJA tidak dicek
+// business_is_writable (pola migration 044: melengkapi transaksi yang
+// sudah ada, bukan kerja baru; RLS update bookings juga tidak digerbang).
+// RLS members_update_own_bookings membatasi ke booking milik business
+// pemanggil -- booking business lain menghasilkan 0 baris -> 404.
+router.patch('/bookings/:id/note', async (req, res) => {
+  if (!req.headers.authorization) {
+    res.status(401).json({ error: 'Belum login' });
+    return;
+  }
+  const { error: noteError, note: noteStr } = normalizeBookingNote(req.body?.note);
+  if (noteError) {
+    res.status(400).json({ error: noteError });
+    return;
+  }
+  const supabase = createRequestClient(req);
+  const { data, error } = await supabase
+    .from('bookings')
+    .update({ note: noteStr })
+    .eq('id', req.params.id)
+    .select('id, note');
+  if (error) {
+    res.status(400).json({ error: error.message });
+    return;
+  }
+  if (!data || data.length !== 1) {
+    res.status(404).json({ error: 'Transaksi tidak ditemukan' });
+    return;
+  }
+  res.json({ id: data[0].id, note: data[0].note });
 });
 
 // Audit privasi 2 Nov 2026 — satu-satunya jalur baca foto penyewa.

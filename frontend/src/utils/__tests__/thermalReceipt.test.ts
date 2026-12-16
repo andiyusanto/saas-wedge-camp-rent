@@ -208,3 +208,21 @@ test('buildThermalTestReceipt menghasilkan struk tes ringkas', () => {
   assert.match(joined, /Sewalog/);
   for (const line of doc.textLines) assert.ok(line.length <= 32);
 });
+
+// Catatan Transaksi (migration 095)
+test('struk thermal: tanpa catatan -> tidak ada baris "Catatan:" selain catatan jaminan (regresi)', () => {
+  const doc = buildThermalReceiptDoc(receipt({ note: null }), 58);
+  assert.ok(!doc.textLines.some((l) => l.startsWith('Catatan:')));
+});
+
+test('struk thermal: catatan multi-baris dipecah per baris, ASCII, tidak melebihi kolom', () => {
+  const longLine = 'tenda dome warna hijau tua ukuran besar untuk empat orang plus flysheet';
+  const doc = buildThermalReceiptDoc(receipt({ note: `${longLine}\n\ncarrier M — 🏕` }), 58);
+  const idx = doc.textLines.findIndex((l) => l.startsWith('Catatan: '));
+  assert.ok(idx >= 0);
+  assert.ok(doc.textLines.some((l) => l.includes('carrier M')));
+  for (const l of doc.textLines) {
+    assert.ok(l.length <= columnsForPaperWidth(58), `terlalu panjang: "${l}"`);
+    assert.ok(/^[\x20-\x7E]*$/.test(l), `non-ASCII: "${l}"`);
+  }
+});

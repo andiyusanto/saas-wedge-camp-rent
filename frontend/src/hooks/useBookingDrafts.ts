@@ -33,6 +33,9 @@ export type BookingDraftData = {
   dpPaid: string;
   dpMethod: string;
   autoOpenWA: boolean;
+  // Catatan Transaksi (migration 095) -- opsional: draf lama yang
+  // tersimpan sebelum fitur ini tidak punya field ini.
+  transactionNote?: string;
   // Foto KTP/pelanggan TIDAK disimpan (data URL bisa besar, localStorage
   // dibatasi ~5MB) -- cuma flag supaya form bisa menampilkan info "foto
   // perlu diambil ulang" saat draf ini dilanjutkan.

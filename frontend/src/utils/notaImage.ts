@@ -49,6 +49,7 @@ export type NotaImageLine =
   | { kind: 'summary-row'; label: string; value: string; bold: boolean; accent?: 'warning' | 'primary' }
   | { kind: 'payment-row'; text: string; amount: string }
   | { kind: 'deposit-block'; title: string; lines: string[] }
+  | { kind: 'note-text'; text: string }
   | { kind: 'footer'; text: string };
 
 export type NotaImageModel = {
@@ -139,6 +140,14 @@ export function buildNotaImageLines(data: ReceiptData): NotaImageModel {
     for (const s of data.saleItems) {
       lines.push({ kind: 'item-row', name: s.name, qty: `${s.quantity}x`, subtotal: formatIDR(s.subtotal), indent: false });
     }
+  }
+
+  // Catatan Transaksi (migration 095) -- kosong = tidak ada baris sama
+  // sekali (regresi).
+  if (data.note?.trim()) {
+    lines.push({ kind: 'divider' });
+    lines.push({ kind: 'section-title', text: 'Catatan' });
+    lines.push({ kind: 'note-text', text: data.note.trim() });
   }
 
   if (data.fines.length > 0) {
@@ -486,6 +495,18 @@ function paintLines(ctx: CanvasRenderingContext2D, lines: NotaImageLine[], logo:
         y += 32;
         text(line.text, PAD_X, 24, { bold: true });
         break;
+      case 'note-text': {
+        // Multi-baris dari textarea: tiap baris dibungkus ke lebar konten.
+        for (const para of line.text.split(/\r?\n/)) {
+          const wrapped = para.trim() ? wrapToWidth(para.trim(), CONTENT_W, 20, false) : [];
+          for (const part of wrapped) {
+            y += 26;
+            text(part, PAD_X, 20, {});
+          }
+        }
+        y += 6;
+        break;
+      }
       case 'fine-row': {
         const wrapped = wrapToWidth(line.text, CONTENT_W, 20, false);
         for (const part of wrapped) {

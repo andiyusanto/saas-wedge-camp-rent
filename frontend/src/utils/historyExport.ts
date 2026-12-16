@@ -366,6 +366,9 @@ export async function downloadHistoryExcel(
     { header: 'Biaya Lain (Rp)', key: 'biaya_lain', width: 16 },
     { header: 'DP Hangus (Rp)', key: 'dp_hangus', width: 16 },
     { header: 'Status', key: 'status', width: 14 },
+    // Catatan Transaksi (migration 095) -- kolom PALING AKHIR supaya
+    // posisi kolom lama tidak bergeser.
+    { header: 'Catatan', key: 'note', width: 32 },
   ];
   transaksiSheet.getRow(1).font = { bold: true };
 
@@ -410,6 +413,7 @@ export async function downloadHistoryExcel(
       // dibatalkan sama sekali).
       dp_hangus: b.cancel_forfeit_amount,
       status: bookingStatusLabel(b.status),
+      note: b.note ?? '',
     });
     // Format tampilan sel diseragamkan dd-mm-yyyy (keputusan Andi 10 Nov
     // 2026) — sel tetap bertipe tanggal Excel sungguhan (bisa diurutkan/

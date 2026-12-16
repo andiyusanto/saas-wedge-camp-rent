@@ -765,6 +765,12 @@ export type ReceiptData = {
   // di Riwayat, tidak pernah di struk pelanggan) -- manualDiscountReason
   // SENGAJA TIDAK ADA field-nya di sini.
   manualDiscountAmount?: number;
+  // Catatan Transaksi (16 Des 2026, migration 095, peminta Varisha
+  // Outdoor -- mis. pilihan warna) -- snapshot bookings.note. Opsional,
+  // kosong/undefined -> tidak ada baris "Catatan" sama sekali (regresi:
+  // struk tanpa catatan PERSIS seperti sebelum fitur ini ada). SENGAJA
+  // tampil ke pelanggan (form Catat Transaksi memberi tahu ini).
+  note?: string | null;
   // Rencana bayar (brief rencana-bayar-bebaskan-denda 24 Nov 2026) --
   // snapshot bookings.payment_plan. Opsional, default kosong/undefined
   // supaya struk tanpa field ini tetap identik seperti sebelum fitur
@@ -1242,7 +1248,7 @@ ${
   saleItemsText
     ? `\n*BARANG YANG DIBELI:*\n${saleItemsText}`
     : ''
-}
+}${data.note?.trim() ? `\nCatatan: ${data.note.trim()}` : ''}
 
 ---------------------------------------
 Total Harga Sewa: *${formatIDR(rentalSubtotal)}*

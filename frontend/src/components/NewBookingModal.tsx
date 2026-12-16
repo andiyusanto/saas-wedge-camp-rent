@@ -208,6 +208,10 @@ function tieredBreakdown(item: Item, days: number): string | null {
   return groups.map((g) => (g.count === 1 ? short(g.rate) : `${short(g.rate)}×${g.count}`)).join(' + ');
 }
 
+// Catatan Transaksi (migration 095) -- sama dengan constraint DB
+// bookings_note_length & BOOKING_NOTE_MAX_LENGTH backend.
+export const TRANSACTION_NOTE_MAX_LENGTH = 500;
+
 // Rencana tahap 4: prefill lebih kaya dari sekadar satu alat+tanggal
 // (preselectedItemId/preselectedStartDate di atas, dipakai jalur Kalender
 // "pesan alat ini") — dipakai saat vendor menekan "Konfirmasi" di bagian
@@ -248,6 +252,10 @@ export type BookingRequestPrefill = {
   // harga TIDAK ikut diprefill (selalu dihitung ulang dari katalog SAAT
   // Konfirmasi, pola sama alat/paket) -- cuma id+quantity.
   saleItems: { saleItemId: string; quantity: number }[];
+  // Catatan Transaksi (migration 095) -- catatan PELANGGAN dari formulir
+  // Pesanan Online (booking_requests.note), diprefill ke catatan transaksi
+  // supaya tidak hilang setelah Konfirmasi. Staf tetap bisa mengubahnya.
+  note: string | null;
 };
 
 export function NewBookingModal({
@@ -426,6 +434,11 @@ export function NewBookingModal({
   const deferredSaleSearchQuery = useDeferredValue(saleSearchQuery);
   const [depositType, setDepositType] = useState<DepositType>('ktp');
   const [depositNote, setDepositNote] = useState('');
+  // Catatan Transaksi (16 Des 2026, migration 095, peminta Varisha
+  // Outdoor) -- teks bebas opsional (mis. pilihan warna), ikut tampil di
+  // struk/Nota. Modal ini TIDAK unmount antar buka-tutup -- WAJIB direset
+  // eksplisit di ketiga cabang efek init (prefill/kosong/draf).
+  const [transactionNote, setTransactionNote] = useState('');
   const [depositAmount, setDepositAmount] = useState('');
   // Brief 15 Nov 2026 (Bagian B, "Sewa Alat Pendakian": "sering kelupaan
   // minta kartu jaminan ke costumer") — pendekatan PALING RINGAN: cuma
@@ -617,6 +630,7 @@ export function NewBookingModal({
       // 7 Des 2026, pola sama dpMatchedTotal/summaryExpanded).
       setManualDiscountAmountInput('0');
       setManualDiscountReason('');
+      setTransactionNote(requestPrefill.note ?? '');
       findCustomerByPhone(business.id, localPhone).then((match) => {
         if (match) {
           setSelectedCustomerId(match.id);
@@ -661,6 +675,7 @@ export function NewBookingModal({
         // baru) -- WAJIB direset eksplisit di sini (modal tidak unmount).
         setManualDiscountAmountInput('0');
         setManualDiscountReason('');
+        setTransactionNote('');
       }
 
       // Draf Transaksi / Keranjang (brief 23 Nov 2026) -- draf DICEK ULANG
@@ -749,6 +764,9 @@ export function NewBookingModal({
         // selalu direset saat draf dilanjutkan.
         setManualDiscountAmountInput('0');
         setManualDiscountReason('');
+        // Catatan Transaksi -- draf lama (sebelum fitur ini) tidak punya
+        // field ini sama sekali -> kosong.
+        setTransactionNote(d.transactionNote ?? '');
 
         if (d.selectedCustomerId) {
           findCustomerById(d.selectedCustomerId).then((match) => {
@@ -1117,6 +1135,7 @@ export function NewBookingModal({
       dpPaid,
       dpMethod,
       autoOpenWA,
+      transactionNote,
       hadPhoto: draftHadPhoto || !!customerPhotoKey,
     };
   }
@@ -1173,6 +1192,7 @@ export function NewBookingModal({
     dpMethod,
     paymentPlan,
     autoOpenWA,
+    transactionNote,
     customerPhotoKey,
   ]);
 
@@ -1378,6 +1398,10 @@ export function NewBookingModal({
       discount_amount: number;
       voucher_discount_amount: number;
       manual_discount_amount: number;
+      // Catatan Transaksi (migration 095) -- noteWarning terisi kalau
+      // transaksi tersimpan tapi catatannya gagal disimpan (non-blocking).
+      note?: string | null;
+      noteWarning?: string | null;
     };
     try {
       body = await apiFetch(session, '/api/bookings', {
@@ -1427,6 +1451,8 @@ export function NewBookingModal({
           // lewat tombol Simpan yang dinonaktifkan, lihat JSX).
           manual_discount_amount: manualDiscountRequested,
           manual_discount_reason: manualDiscountRequested > 0 ? manualDiscountReasonTrimmed : null,
+          // Catatan Transaksi (migration 095) -- divalidasi ulang di Express.
+          note: transactionNote.trim() || null,
         }),
       });
     } catch (err) {
@@ -1500,6 +1526,7 @@ export function NewBookingModal({
           discountAmount: body.discount_amount,
           voucherDiscountAmount: body.voucher_discount_amount,
           manualDiscountAmount: body.manual_discount_amount,
+          note: body.note ?? null,
           // Biaya Lain (migration 087) -- bug 8 Des 2026: baris ini DULU
           // hilang total dari generateWhatsAppReceipt() di sini (satu-
           // satunya titik yang lupa), padahal Nota A4/struk thermal/
@@ -1521,6 +1548,9 @@ export function NewBookingModal({
     if (activeDraftIdRef.current) {
       deleteBookingDraft(business.id, activeDraftIdRef.current);
       activeDraftIdRef.current = null;
+    }
+    if (body.noteWarning) {
+      window.alert(body.noteWarning);
     }
     onSaved(body.id);
   }
@@ -2345,6 +2375,26 @@ export function NewBookingModal({
               )}
             </details>
           )}
+
+          {/* Catatan Transaksi (migration 095) -- opsional, ikut tampil di
+              struk/Nota pelanggan (dijelaskan di teks bantuan). */}
+          <div>
+            <label htmlFor="transaction-note" className="block text-sm font-semibold text-[#26302B] mb-1">
+              Catatan transaksi <span className="font-normal text-[#6E6853]">(opsional)</span>
+            </label>
+            <textarea
+              id="transaction-note"
+              rows={2}
+              maxLength={TRANSACTION_NOTE_MAX_LENGTH}
+              placeholder="Contoh: tenda warna hijau, carrier ukuran M"
+              value={transactionNote}
+              onChange={(e) => setTransactionNote(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-base text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+            />
+            <p className="text-[11px] text-[#6E6853] mt-1">
+              Ikut tampil di nota/struk pelanggan. {transactionNote.length > TRANSACTION_NOTE_MAX_LENGTH - 50 && `${transactionNote.length}/${TRANSACTION_NOTE_MAX_LENGTH}`}
+            </p>
+          </div>
 
           <div className="space-y-3 bg-[#F1EEE2] p-4 rounded-xl border border-[#DBD5C1]">
             <h3 className="font-bold text-[#26302B] flex items-center gap-2">

@@ -155,6 +155,8 @@ export type TrackingBooking = {
   manual_discount_amount: number;
   manual_discount_reason: string | null;
   manual_discount_by_name: string | null;
+  // Catatan Transaksi (migration 095) -- null = tanpa catatan.
+  note: string | null;
   customer_id: string;
   // Rencana bayar (migration 077) -- snapshot, null = tidak diisi.
   payment_plan: 'transfer' | 'qris' | 'cash' | null;
@@ -235,6 +237,7 @@ export function buildReceiptData(
     discountAmount: b.discount_amount,
     voucherDiscountAmount: b.voucher_discount_amount,
     manualDiscountAmount: b.manual_discount_amount,
+    note: b.note ?? null,
     paymentPlan: b.payment_plan,
     mapsUrl: mapsUrl ?? null,
     extraCharges: b.extra_charges.filter((c) => !c.deleted_at).map((c) => ({ name: c.name, amount: c.amount })),

@@ -284,6 +284,16 @@ export function InvoiceModal({
         </table>
       )}
 
+      {/* Catatan Transaksi (migration 095) -- kosong = tidak dirender
+          sama sekali (regresi). whitespace-pre-line: baris baru dari
+          textarea tetap tampil sebagai baris baru. */}
+      {data.note?.trim() && (
+        <div className="text-xs mb-4">
+          <p className="font-bold mb-1">Catatan</p>
+          <p className="whitespace-pre-line break-words">{data.note.trim()}</p>
+        </div>
+      )}
+
       {/* Rincian Denda (koordinator 17 Nov 2026: dipindah ke SEBELUM
           Total Tagihan, sebelumnya muncul di bawah Jaminan Sewa --
           isi/itemisasinya TIDAK berubah, cuma posisinya, supaya
