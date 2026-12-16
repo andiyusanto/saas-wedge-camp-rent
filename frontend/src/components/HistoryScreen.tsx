@@ -789,7 +789,9 @@ export function HistoryScreen({
           bookingId={noteTarget.id}
           bookingNumber={noteTarget.booking_number ?? ''}
           initialNote={noteTarget.note}
-          onSaved={() => refresh()}
+          onSaved={async () => {
+            await refresh();
+          }}
         />
       )}
 

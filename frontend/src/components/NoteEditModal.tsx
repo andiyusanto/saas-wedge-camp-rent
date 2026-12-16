@@ -25,7 +25,10 @@ export function NoteEditModal({
   bookingId: string;
   bookingNumber: string;
   initialNote: string | null;
-  onSaved: (note: string | null) => void;
+  // Boleh async: modal tetap "Menyimpan..." sampai pemanggil selesai
+  // memuat ulang datanya, supaya kartu/baris tidak sempat menampilkan
+  // catatan lama setelah modal tertutup (temuan E2E 16 Des: jeda ~2 dtk).
+  onSaved: (note: string | null) => void | Promise<void>;
 }) {
   const [note, setNote] = useState(initialNote ?? '');
   const [saving, setSaving] = useState(false);
@@ -49,7 +52,7 @@ export function NoteEditModal({
         method: 'PATCH',
         body: JSON.stringify({ note: note.trim() || null }),
       });
-      onSaved(res.note ?? null);
+      await onSaved(res.note ?? null);
       onClose();
     } catch (err) {
       setError((err as Error).message || 'Gagal menyimpan catatan');
