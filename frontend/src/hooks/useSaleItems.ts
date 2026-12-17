@@ -37,6 +37,17 @@ export type SaleItemInput = {
   is_service: boolean;
 };
 
+// Tiap layar memanggil useSaleItems sendiri-sendiri (App.tsx untuk tombol
+// Jual Barang di Navbar, Katalog -> Barang Jual, form edit). Tanpa sinyal
+// ini, barang yang baru ditambah di Katalog tidak membuat tombol Jual
+// Barang muncul sampai halaman dimuat ulang (laporan vendor 17 Des 2026).
+// Setiap perubahan menyiarkan event ini, semua instance lain ikut refresh.
+const SALE_ITEMS_CHANGED_EVENT = 'sewalog:sale-items-changed';
+
+function notifySaleItemsChanged() {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(SALE_ITEMS_CHANGED_EVENT));
+}
+
 const SELECT_FIELDS = 'id, name, image_url, price, stock, low_stock_threshold, is_service, deactivated_at, created_at';
 
 export function useSaleItems(businessId: string | undefined) {
@@ -61,11 +72,20 @@ export function useSaleItems(businessId: string | undefined) {
     refresh();
   }, [refresh]);
 
+  useEffect(() => {
+    const onChanged = () => {
+      refresh();
+    };
+    window.addEventListener(SALE_ITEMS_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(SALE_ITEMS_CHANGED_EVENT, onChanged);
+  }, [refresh]);
+
   async function addSaleItem(input: SaleItemInput) {
     if (!supabase || !businessId) return { error: 'Belum ada usaha' };
     const { error } = await supabase.from('sale_items').insert({ business_id: businessId, ...input });
     if (error) return { error: error.message };
     await refresh();
+    notifySaleItemsChanged();
     return { error: null };
   }
 
@@ -74,6 +94,7 @@ export function useSaleItems(businessId: string | undefined) {
     const { error } = await supabase.from('sale_items').update(input).eq('id', id);
     if (error) return { error: error.message };
     await refresh();
+    notifySaleItemsChanged();
     return { error: null };
   }
 
@@ -83,7 +104,10 @@ export function useSaleItems(businessId: string | undefined) {
       .from('sale_items')
       .update({ deactivated_at: active ? null : new Date().toISOString() })
       .eq('id', id);
-    if (!error) await refresh();
+    if (!error) {
+      await refresh();
+      notifySaleItemsChanged();
+    }
     return { error: error?.message ?? null };
   }
 
@@ -94,6 +118,7 @@ export function useSaleItems(businessId: string | undefined) {
     const { error } = await supabase.rpc('add_sale_item_stock', { p_sale_item_id: id, p_qty: qty });
     if (error) return { error: error.message };
     await refresh();
+    notifySaleItemsChanged();
     return { error: null };
   }
 
