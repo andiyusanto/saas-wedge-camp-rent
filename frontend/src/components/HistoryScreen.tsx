@@ -7,7 +7,7 @@ import { StatCard } from './StatCard';
 import { formatDateIndo, formatIDR, bookingStatusLabel, computeRemainingBalance, buildCancellationMessage, getWhatsAppShareUrl } from '../utils/formatters';
 import { MoneyInput } from './MoneyInput';
 import type { ReceiptData } from '../utils/formatters';
-import { computeHistorySummary, downloadHistoryExcel } from '../utils/historyExport';
+import { computeHistorySummary, computeSalesSummary, downloadHistoryExcel } from '../utils/historyExport';
 import { LaporanScreen } from './LaporanScreen';
 import { PaymentModal } from './PaymentModal';
 import { InvoiceModal } from './InvoiceModal';
@@ -233,7 +233,16 @@ export function HistoryScreen({
   // sheet Ringkasan dijamin identik dengan StatCard di sini (bukan dua
   // salinan rumus yang bisa diam-diam beda).
   const nonCancelled = bookings.filter((b) => b.status !== 'dibatalkan');
-  const { totalTransaksi, sudahDiterima, piutang } = computeHistorySummary(nonCancelled);
+  // Kartu ikut filter Jenis (laporan Varisha 17 Des 2026): Sewa = angka
+  // sewa (seperti dulu), Penjualan = Jual Cepat/Order Jasa, Semua =
+  // gabungan. Dataset tetap rentang tanggal saja, sama seperti dulu.
+  const rentalSummary = computeHistorySummary(nonCancelled);
+  const salesSummary = computeSalesSummary(sales.filter((s) => s.status !== 'dibatalkan'));
+  const summaryParts =
+    typeFilter === 'sewa' ? [rentalSummary] : typeFilter === 'penjualan' ? [salesSummary] : [rentalSummary, salesSummary];
+  const totalTransaksi = summaryParts.reduce((sum, p) => sum + p.totalTransaksi, 0);
+  const sudahDiterima = summaryParts.reduce((sum, p) => sum + p.sudahDiterima, 0);
+  const piutang = summaryParts.reduce((sum, p) => sum + p.piutang, 0);
 
   // Peralatan terlaris — dijumlah dari transaksi non-batal pada rentang
   // yang sama dengan KPI di atas, bukan flat sepanjang waktu. Dikelompokkan
@@ -303,7 +312,7 @@ export function HistoryScreen({
   async function handleExport() {
     setExporting(true);
     try {
-      await downloadHistoryExcel(filtered, { from, to, statusFilter, searchQuery }, visibleFilteredSales);
+      await downloadHistoryExcel(filtered, { from, to, statusFilter, searchQuery, salesFirst: typeFilter === 'penjualan' }, visibleFilteredSales);
     } finally {
       setExporting(false);
     }

@@ -25,6 +25,31 @@ export type HistorySummary = {
   totalBiayaLain: number;
 };
 
+// Kartu ringkasan Riwayat untuk penjualan Jual Cepat/Order Jasa (laporan
+// Varisha 17 Des 2026: kartu tetap angka sewa saat filter Jenis =
+// Penjualan). Caller WAJIB sudah mengecualikan 'dibatalkan'. Jual Cepat
+// biasa tidak punya sale_payments (langsung lunas saat dicatat), jadi
+// diterima = total; Order Jasa memakai Σsale_payments, piutang di-clamp 0
+// per order (pola computeHistorySummary).
+export function computeSalesSummary(salesExcludingCancelled: HistorySale[]): {
+  totalTransaksi: number;
+  sudahDiterima: number;
+  piutang: number;
+} {
+  let sudahDiterima = 0;
+  let piutang = 0;
+  for (const s of salesExcludingCancelled) {
+    if (s.serviceOrder) {
+      const paid = s.payments.reduce((sum, p) => sum + p.amount, 0);
+      sudahDiterima += paid;
+      piutang += Math.max(0, s.total_price - paid);
+    } else {
+      sudahDiterima += s.total_price;
+    }
+  }
+  return { totalTransaksi: salesExcludingCancelled.length, sudahDiterima, piutang };
+}
+
 // Diekspor (bukan lokal lagi) supaya reportAggregation.ts (Laporan,
 // koordinator 16 Nov 2026) bisa pakai definisi SAMA PERSIS, bukan
 // menyalin dua rumus yang bisa diam-diam beda.
@@ -175,6 +200,10 @@ export type HistoryExportFilters = {
   to: string;
   statusFilter: string;
   searchQuery: string;
+  // true = sheet "Penjualan" ditaruh PALING DEPAN (filter Jenis =
+  // Penjualan di layar, laporan Varisha 17 Des 2026). Opsional, default
+  // urutan lama.
+  salesFirst?: boolean;
 };
 
 const STATUS_LABEL_FOR_FILTER: Record<string, string> = {
@@ -546,6 +575,9 @@ export async function downloadHistoryExcel(
       { header: 'Status', key: 'status', width: 14 },
     ];
     penjualanJualCepatSheet.getRow(1).font = { bold: true };
+    // exceljs menulis sheet berurutan orderNo -- 0 menaruhnya sebelum
+    // semua sheet lain (yang mulai dari 1).
+    if (filters.salesFirst) (penjualanJualCepatSheet as unknown as { orderNo: number }).orderNo = 0;
     for (const s of allFilteredSales) {
       const row = penjualanJualCepatSheet.addRow({
         sale_number: s.sale_number,

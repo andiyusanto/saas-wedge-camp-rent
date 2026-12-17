@@ -4,8 +4,8 @@
 // barang jual sejak fitur ini -- tidak dijumlah dobel).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeHistorySummary } from '../historyExport.js';
-import type { HistoryBooking } from '../../hooks/useHistory.js';
+import { computeHistorySummary, computeSalesSummary } from '../historyExport.js';
+import type { HistoryBooking, HistorySale } from '../../hooks/useHistory.js';
 
 function booking(overrides: Partial<HistoryBooking>): HistoryBooking {
   return {
@@ -65,4 +65,35 @@ test('computeHistorySummary: tanpa biaya lain, totalBiayaLain=0 (regresi)', () =
   const summary = computeHistorySummary([b]);
   assert.equal(summary.totalBiayaLain, 0);
   assert.equal(summary.piutang, 0);
+});
+
+function sale(overrides: Partial<HistorySale>): HistorySale {
+  return {
+    total_price: 20_000,
+    status: 'selesai',
+    serviceOrder: null,
+    payments: [],
+    ...overrides,
+  } as HistorySale;
+}
+
+test('computeSalesSummary: Jual Cepat biasa dianggap lunas, Order Jasa pakai pembayaran', () => {
+  const order = sale({
+    total_price: 50_000,
+    serviceOrder: { work_status: 'dikerjakan' } as HistorySale['serviceOrder'],
+    payments: [{ amount: 10_000 } as HistorySale['payments'][number]],
+  });
+  const lunasLebih = sale({
+    total_price: 30_000,
+    serviceOrder: { work_status: 'diambil' } as HistorySale['serviceOrder'],
+    payments: [{ amount: 35_000 } as HistorySale['payments'][number]],
+  });
+  const s = computeSalesSummary([sale({}), order, lunasLebih]);
+  assert.equal(s.totalTransaksi, 3);
+  assert.equal(s.sudahDiterima, 20_000 + 10_000 + 35_000);
+  assert.equal(s.piutang, 40_000);
+});
+
+test('computeSalesSummary: kosong = nol', () => {
+  assert.deepEqual(computeSalesSummary([]), { totalTransaksi: 0, sudahDiterima: 0, piutang: 0 });
 });
