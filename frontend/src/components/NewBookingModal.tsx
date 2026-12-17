@@ -2391,9 +2391,10 @@ export function NewBookingModal({
               onChange={(e) => setTransactionNote(e.target.value)}
               className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-base text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
             />
-            <p className="text-[11px] text-[#6E6853] mt-1">
-              Ikut tampil di nota/struk pelanggan. {transactionNote.length > TRANSACTION_NOTE_MAX_LENGTH - 50 && `${transactionNote.length}/${TRANSACTION_NOTE_MAX_LENGTH}`}
-            </p>
+            <div className="flex justify-between gap-2 text-[11px] text-[#6E6853] mt-1">
+              <span>Ikut tampil di nota/struk pelanggan. Maksimal {TRANSACTION_NOTE_MAX_LENGTH} karakter.</span>
+              <span className="shrink-0 tabular-nums" aria-live="polite">{transactionNote.length}/{TRANSACTION_NOTE_MAX_LENGTH}</span>
+            </div>
           </div>
 
           <div className="space-y-3 bg-[#F1EEE2] p-4 rounded-xl border border-[#DBD5C1]">

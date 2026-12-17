@@ -78,9 +78,10 @@ export function NoteEditModal({
           placeholder="Contoh: tenda warna hijau, carrier ukuran M"
           className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-base text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
         />
-        <p className="text-[11px] text-[#6E6853] mt-1">
-          Ikut tampil di nota/struk pelanggan. Kosongkan untuk menghapus catatan.
-        </p>
+        <div className="flex justify-between gap-2 text-[11px] text-[#6E6853] mt-1">
+          <span>Ikut tampil di nota/struk pelanggan. Maksimal {TRANSACTION_NOTE_MAX_LENGTH} karakter. Kosongkan untuk menghapus catatan.</span>
+          <span className="shrink-0 tabular-nums" aria-live="polite">{note.length}/{TRANSACTION_NOTE_MAX_LENGTH}</span>
+        </div>
         {error && <p className="text-xs text-[#A8412E] font-semibold mt-2">{error}</p>}
         <div className="flex gap-2 mt-4">
           <button
