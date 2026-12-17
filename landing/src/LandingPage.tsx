@@ -665,8 +665,8 @@ function PricingSection({ referralCode }: { referralCode: string | null }) {
         ))}
       </div>
       <p className="reveal text-sm text-[#6E6853]">
-        Semua fitur sama di tiap tingkat · Bayar tahunan = 10 bulan · Gratis sampai 31 Desember 2026 · Tidak ada
-        tagihan otomatis · Bayar lewat transfer bank
+        Semua fitur sama di tiap tingkat · Bayar tahunan = 10 bulan · Gratis sampai 31 Desember 2026, daftar mulai
+        2027 dapat coba gratis 14 hari · Tidak ada tagihan otomatis · Bayar lewat transfer bank
       </p>
     </section>
   );
@@ -819,7 +819,9 @@ export function LandingPage() {
                 Ngobrol Dulu Yuk
               </a>
             </div>
-            <p className="text-xs text-[#6E6853] mt-3">Gratis sampai 31 Desember 2026, tanpa kartu kredit.</p>
+            <p className="text-xs text-[#6E6853] mt-3">
+              Gratis sampai 31 Desember 2026, tanpa kartu kredit. Daftar mulai 2027 dapat coba gratis 14 hari.
+            </p>
             <p className="text-xs text-[#2B4739] font-medium mt-1">
               Daftar sampai 31 Desember 2026 untuk dapat harga Pendiri.
             </p>
@@ -997,7 +999,7 @@ export function LandingPage() {
               },
               {
                 title: 'Coba Gratis Dulu',
-                desc: 'Coba langsung di tempat kamu, gratis sampai 31 Desember 2026 — tanpa kontrak, tanpa kartu kredit.',
+                desc: 'Coba langsung di tempat kamu, gratis sampai 31 Desember 2026 (daftar mulai 2027 gratis 14 hari) — tanpa kontrak, tanpa kartu kredit.',
               },
             ].map((step, i) => (
               <li key={step.title} className="flex items-start gap-3.5">
