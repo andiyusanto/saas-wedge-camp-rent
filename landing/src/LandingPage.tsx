@@ -43,7 +43,7 @@ const FAQ_ITEMS: { question: string; answer: string }[] = [
   {
     question: 'Apakah Sewalog berbayar?',
     answer:
-      'Sewalog gratis sampai 31 Desember 2026. Setelah itu ada 3 harga: daftar sampai 31 Des 2026 dapat Rp39.000/bulan (12 bulan pertama, lalu Rp49.000/bulan seterusnya, tetap berlaku walau sempat berhenti); mulai berlangganan di 2027 dapat Rp49.000/bulan selama 12 bulan lalu Rp69.000/bulan; mulai 2028 langsung Rp69.000/bulan. Bayar tahunan cukup bayar 10 bulan, fitur semua sama, dan tidak ada tagihan otomatis.',
+      'Sewalog gratis sampai 31 Desember 2026. Setelah itu ada 3 harga: daftar sampai 31 Des 2026 dapat Rp39.000/bulan (12 bulan pertama, lalu Rp49.000/bulan seterusnya, tetap berlaku walau sempat berhenti); mulai berlangganan di 2027 dapat Rp49.000/bulan selama 12 bulan lalu Rp69.000/bulan; mulai 2028 langsung Rp69.000/bulan. Bayar tahunan cukup bayar 10 bulan, fitur semua sama, dan tidak ada tagihan otomatis. Rental yang daftar mulai 1 Januari 2027 gratis 14 hari sejak daftar sebelum perlu bayar, tanpa kartu kredit.',
   },
   {
     question: 'Bagaimana cara mulai pakai Sewalog?',
@@ -626,6 +626,8 @@ function PricingSection({ referralCode }: { referralCode: string | null }) {
       <h2 className="reveal text-2xl font-bold text-[#26302B] mb-1.5">Harga</h2>
       <p className="reveal text-sm text-[#6E6853] mb-5 max-w-lg">
         Gratis sampai 31 Desember 2026. Harga di bawah berlaku sesudahnya, tergantung kapan kamu mulai berlangganan.
+        Rental yang daftar mulai 1 Januari 2027 gratis 14 hari sejak daftar, tanpa kartu kredit. Setelah itu bayar
+        bulanan atau tahunan.
       </p>
       <div className="reveal grid grid-cols-1 sm:grid-cols-3 sm:items-start gap-4 mb-5">
         {PRICING_TIERS.map((tier) => (
