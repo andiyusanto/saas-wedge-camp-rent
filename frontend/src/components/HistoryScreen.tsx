@@ -43,7 +43,7 @@ const STATUS_BADGE: Record<string, string> = {
 // bisa jadi ribuan baris) -- diambil on-demand cuma saat tombol Nota
 // ditekan, langsung lewat supabase (RLS member-select, bukan Express).
 async function fetchReceiptExtras(bookingId: string): Promise<{
-  deposits: { type: string; note: string | null; status: string }[];
+  deposits: { type: string; note: string | null; status: string; amount: number | null }[];
   payments: { amount: number; method: string | null; kind: string; note: string | null; paid_at: string }[];
   returnDeadlineTime: string | null;
   returnDeadlineNextDay: boolean | null;
@@ -55,13 +55,13 @@ async function fetchReceiptExtras(bookingId: string): Promise<{
   const { data, error } = await supabase
     .from('bookings')
     .select(
-      'return_deadline_time, return_deadline_next_day, picked_up_at, duration_label_style, deposits(type, note, status), booking_payments(amount, method, kind, note, paid_at), businesses(timezone)',
+      'return_deadline_time, return_deadline_next_day, picked_up_at, duration_label_style, deposits(type, note, status, amount), booking_payments(amount, method, kind, note, paid_at), businesses(timezone)',
     )
     .eq('id', bookingId)
     .maybeSingle();
   if (error || !data) return null;
   return {
-    deposits: (data.deposits ?? []) as { type: string; note: string | null; status: string }[],
+    deposits: (data.deposits ?? []) as { type: string; note: string | null; status: string; amount: number | null }[],
     payments: (data.booking_payments ?? []) as { amount: number; method: string | null; kind: string; note: string | null; paid_at: string }[],
     returnDeadlineTime: data.return_deadline_time ?? null,
     returnDeadlineNextDay: data.return_deadline_next_day ?? null,
@@ -205,6 +205,7 @@ export function HistoryScreen({
       depositType: activeDeposit?.type ?? null,
       depositNote: activeDeposit?.note ?? null,
       depositStatus: (activeDeposit?.status as 'ditahan' | 'dikembalikan' | null) ?? null,
+      depositAmount: activeDeposit?.amount ?? null,
       status: b.status,
       fines: b.penalties.map((p) => ({ type: p.type, amount: p.amount })),
       businessName,

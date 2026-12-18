@@ -715,6 +715,11 @@ export type ReceiptData = {
   depositType: string | null;
   depositNote: string | null;
   depositStatus: 'ditahan' | 'dikembalikan' | null;
+  // Jaminan Uang (brief 18 Des 2026) -- nominal deposits.amount, HANYA
+  // bermakna kalau depositType === 'uang' dan amount > 0. Opsional,
+  // default null/undefined supaya construction site lama (atau jaminan
+  // non-uang) tampil PERSIS seperti sebelum field ini ada (regresi).
+  depositAmount?: number | null;
   status: string;
   fines: ReceiptFine[];
   businessName: string;
@@ -1347,7 +1352,11 @@ ${data.paymentPlan && remaining > 0 ? `Rencana bayar: ${PAYMENT_PLAN_LABEL[data.
 }
 ${
   data.depositType
-    ? `\n*JAMINAN SEWA:*\nTipe: *${depositLabel(data.depositType)}*\nCatatan Jaminan: ${data.depositNote || '-'}\nStatus Jaminan: *${
+    ? `\n*JAMINAN SEWA:*\nTipe: *${depositLabel(data.depositType)}*${
+        data.depositType === 'uang' && data.depositAmount && data.depositAmount > 0
+          ? `\nJumlah: *${formatIDR(data.depositAmount)}*`
+          : ''
+      }\nCatatan Jaminan: ${data.depositNote || '-'}\nStatus Jaminan: *${
         // Brief 15 Nov 2026: booking 'dipesan' belum sungguhan menerima
         // jaminan (barang+KTP belum diserahkan) -- jangan sebut "DITAHAN"
         // sebelum dikonfirmasi lewat dialog Ambil.

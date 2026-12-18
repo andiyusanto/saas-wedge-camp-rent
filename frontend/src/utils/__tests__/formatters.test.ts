@@ -309,3 +309,28 @@ test('toDateStrInTz: timezone null/undefined default WIB', () => {
   assert.equal(toDateStrInTz('2026-11-30T18:00:00Z', null), '2026-12-01');
   assert.equal(toDateStrInTz('2026-11-30T18:00:00Z', undefined), '2026-12-01');
 });
+
+// Nominal jaminan Uang (brief 18 Des 2026) -- deposits.amount tersimpan
+// tapi sebelumnya tidak pernah ditampilkan. Baris "Jumlah: Rp X" HANYA
+// kalau depositType === 'uang' DAN amount > 0.
+test('generateWhatsAppReceipt: jaminan Uang dengan amount -> baris Jumlah tampil', () => {
+  const text = generateWhatsAppReceipt(receipt({ depositType: 'uang', depositAmount: 500_000, depositStatus: 'ditahan' }));
+  assert.match(text, /Jumlah: \*Rp.?500\.000\*/);
+});
+
+test('generateWhatsAppReceipt: jaminan non-uang (KTP) -> tidak ada baris Jumlah walau amount terisi (regresi)', () => {
+  const text = generateWhatsAppReceipt(receipt({ depositType: 'ktp', depositAmount: 500_000, depositStatus: 'ditahan' }));
+  assert.doesNotMatch(text, /Jumlah:/);
+});
+
+test('generateWhatsAppReceipt: jaminan Uang tanpa amount (null/0) -> tidak ada baris Jumlah (regresi)', () => {
+  for (const depositAmount of [null, undefined, 0]) {
+    const text = generateWhatsAppReceipt(receipt({ depositType: 'uang', depositAmount, depositStatus: 'ditahan' }));
+    assert.doesNotMatch(text, /Jumlah:/);
+  }
+});
+
+test('generateWhatsAppReceipt: tanpa jaminan sama sekali -> tidak ada blok JAMINAN SEWA (regresi)', () => {
+  const text = generateWhatsAppReceipt(receipt({ depositType: null, depositAmount: null }));
+  assert.doesNotMatch(text, /JAMINAN SEWA/);
+});

@@ -203,6 +203,7 @@ export function ReturnModal({
         depositType: activeDeposit?.type ?? null,
         depositNote: activeDeposit?.note ?? null,
         depositStatus: hasDeposit && returnDeposit ? 'dikembalikan' : (activeDeposit?.status as 'ditahan' | null),
+        depositAmount: activeDeposit?.amount ?? null,
         status: body.status,
         fines: allFines,
         businessName,
@@ -500,6 +501,9 @@ export function ReturnModal({
               <div className="p-3 rounded-xl bg-white border border-[#DBD5C1] space-y-2">
                 <p className="text-xs text-[#26302B]">
                   Jaminan Ditahan: <strong className="text-[#2B4739]">{depositLabel(activeDeposit!.type)}</strong>
+                  {activeDeposit?.type === 'uang' && activeDeposit.amount && activeDeposit.amount > 0
+                    ? ` — ${formatIDR(activeDeposit.amount)}`
+                    : ''}
                   {activeDeposit?.note ? ` (${activeDeposit.note})` : ''}
                 </p>
                 <label className="flex items-center gap-2">

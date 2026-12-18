@@ -247,6 +247,9 @@ export function buildThermalReceiptDoc(data: ReceiptData, paperWidth: PaperWidth
     addRule();
     addText('JAMINAN SEWA', { bold: true });
     addText(`Tipe: ${depositLabel(data.depositType)}`);
+    if (data.depositType === 'uang' && data.depositAmount && data.depositAmount > 0) {
+      addPriceRow('Jumlah', formatIDR(data.depositAmount));
+    }
     if (data.depositNote) addText(`Catatan: ${data.depositNote}`);
     const statusText =
       data.depositStatus === 'dikembalikan'

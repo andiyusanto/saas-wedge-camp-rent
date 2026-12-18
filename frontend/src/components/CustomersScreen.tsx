@@ -78,7 +78,7 @@ async function fetchReceiptForBooking(bookingId: string): Promise<{
   items: { name: string; quantity: number; price_per_day: number; subtotal: number | null }[];
   saleItems: { name: string; quantity: number; unitPrice: number; subtotal: number }[];
   penalties: { type: string; amount: number }[];
-  deposits: { type: string; note: string | null; status: string }[];
+  deposits: { type: string; note: string | null; status: string; amount: number | null }[];
   payments: { amount: number; method: string | null; kind: string; note: string | null; paid_at: string }[];
   rentalDayMode: 'per_malam' | 'per_hari_kalender' | null;
   discountTypeName: string | null;
@@ -92,7 +92,7 @@ async function fetchReceiptForBooking(bookingId: string): Promise<{
   const { data } = await supabase
     .from('bookings')
     .select(
-      'rental_day_mode, discount_type_name, discount_percent, discount_amount, voucher_discount_amount, manual_discount_amount, note, booking_items(quantity, subtotal, price_at_booking, items(name)), booking_sale_items(name, quantity, price_at_booking, subtotal), penalties(type, amount), deposits(type, note, status), booking_payments(amount, method, kind, note, paid_at)',
+      'rental_day_mode, discount_type_name, discount_percent, discount_amount, voucher_discount_amount, manual_discount_amount, note, booking_items(quantity, subtotal, price_at_booking, items(name)), booking_sale_items(name, quantity, price_at_booking, subtotal), penalties(type, amount), deposits(type, note, status, amount), booking_payments(amount, method, kind, note, paid_at)',
     )
     .eq('id', bookingId)
     .maybeSingle();
@@ -237,6 +237,7 @@ function CustomerDetailModal({
       depositType: activeDeposit?.type ?? null,
       depositNote: activeDeposit?.note ?? null,
       depositStatus: (activeDeposit?.status as 'ditahan' | 'dikembalikan' | null) ?? null,
+      depositAmount: activeDeposit?.amount ?? null,
       status: h.status,
       fines: extras.penalties,
       businessName,

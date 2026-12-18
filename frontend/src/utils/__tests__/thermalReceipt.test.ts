@@ -249,3 +249,27 @@ test('buildThermalReceiptDoc: createdAt kosong/undefined -> baris Dicatat tidak 
   const doc = buildThermalReceiptDoc(receipt({}), 58);
   assert.doesNotMatch(doc.textLines.join('\n'), /Dicatat:/);
 });
+
+// Nominal jaminan Uang (brief 18 Des 2026) -- baris "Jumlah" lewat
+// addPriceRow (NBSP dari formatIDR disanitasi jadi spasi biasa), cuma
+// kalau depositType === 'uang' dan amount > 0.
+test('buildThermalReceiptDoc: jaminan Uang dengan amount -> baris Jumlah muncul, ASCII & <=32 kolom', () => {
+  const doc = buildThermalReceiptDoc(receipt({ depositType: 'uang', depositAmount: 500_000, depositStatus: 'ditahan' }), 58);
+  const joined = doc.textLines.join('\n');
+  assert.match(joined, /Jumlah/);
+  assert.match(joined, /500\.000/);
+  for (const line of doc.textLines) {
+    assert.ok(line.length <= 32, `baris "${line}" (${line.length}) melebihi 32 kolom`);
+    for (const ch of line) assert.ok(ch.charCodeAt(0) <= 0x7e, `baris "${line}" mengandung karakter non-ASCII`);
+  }
+});
+
+test('buildThermalReceiptDoc: jaminan non-uang -> tidak ada baris Jumlah walau amount terisi (regresi)', () => {
+  const doc = buildThermalReceiptDoc(receipt({ depositType: 'ktp', depositAmount: 500_000, depositStatus: 'ditahan' }), 58);
+  assert.ok(!doc.textLines.some((l) => l.startsWith('Jumlah')));
+});
+
+test('buildThermalReceiptDoc: jaminan Uang tanpa amount -> tidak ada baris Jumlah (regresi)', () => {
+  const doc = buildThermalReceiptDoc(receipt({ depositType: 'uang', depositAmount: null, depositStatus: 'ditahan' }), 58);
+  assert.ok(!doc.textLines.some((l) => l.startsWith('Jumlah')));
+});

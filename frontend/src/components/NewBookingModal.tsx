@@ -1516,6 +1516,7 @@ export function NewBookingModal({
           depositType: depositType || null,
           depositNote: depositNote || null,
           depositStatus: 'ditahan',
+          depositAmount: depositType === 'uang' ? Number(depositAmount) || null : null,
           status: body.status,
           fines: [],
           businessName: business.name,

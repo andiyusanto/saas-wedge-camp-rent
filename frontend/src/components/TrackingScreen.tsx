@@ -1824,6 +1824,9 @@ function BookingCard({
                   <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#A65C2A] text-white">DITAHAN</span>
                 )}
               </div>
+              {activeDeposit.type === 'uang' && activeDeposit.amount && activeDeposit.amount > 0 && (
+                <p className="text-[11px] font-bold text-[#26302B] mt-1">{formatIDR(activeDeposit.amount)}</p>
+              )}
               {activeDeposit.note && (
                 <p className="text-[11px] text-[#6E6853] mt-1 bg-white p-2 rounded-lg border border-[#DBD5C1]">{activeDeposit.note}</p>
               )}

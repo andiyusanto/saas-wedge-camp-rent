@@ -187,3 +187,26 @@ test('buildNotaImageLines: createdAt kosong/undefined -> tidak ada baris Dicatat
   const meta = lines.find((l) => l.kind === 'meta-row') as { rightValue: string } | undefined;
   assert.match(meta!.rightValue, /^\w+, \d{2}-\d{2}-\d{4}$/);
 });
+
+// Nominal jaminan Uang (brief 18 Des 2026) -- baris "Jumlah: Rp X" di
+// deposit-block, cuma kalau depositType === 'uang' dan amount > 0.
+test('jaminan Uang dengan amount -> baris Jumlah tampil di deposit-block', () => {
+  const { lines } = buildNotaImageLines(receipt({ depositType: 'uang', depositAmount: 500_000, depositStatus: 'ditahan' }));
+  const block = lines.find((l) => l.kind === 'deposit-block') as { lines: string[] } | undefined;
+  assert.ok(block);
+  assert.ok(block!.lines.some((l) => l.includes('Jumlah') && l.includes(formatIDR(500_000))));
+});
+
+test('jaminan non-uang -> tidak ada baris Jumlah walau amount terisi (regresi)', () => {
+  const { lines } = buildNotaImageLines(receipt({ depositType: 'ktp', depositAmount: 500_000, depositStatus: 'ditahan' }));
+  const block = lines.find((l) => l.kind === 'deposit-block') as { lines: string[] } | undefined;
+  assert.ok(block);
+  assert.ok(!block!.lines.some((l) => l.includes('Jumlah')));
+});
+
+test('jaminan Uang tanpa amount -> tidak ada baris Jumlah (regresi)', () => {
+  const { lines } = buildNotaImageLines(receipt({ depositType: 'uang', depositAmount: null, depositStatus: 'ditahan' }));
+  const block = lines.find((l) => l.kind === 'deposit-block') as { lines: string[] } | undefined;
+  assert.ok(block);
+  assert.ok(!block!.lines.some((l) => l.includes('Jumlah')));
+});

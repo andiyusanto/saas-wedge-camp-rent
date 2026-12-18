@@ -417,6 +417,9 @@ export function InvoiceModal({
         <div className="text-xs mb-4 p-2.5 bg-[#F1EEE2] rounded-lg">
           <p className="font-bold mb-1">Jaminan Sewa</p>
           <p>Tipe: {depositLabel(data.depositType)}</p>
+          {data.depositType === 'uang' && data.depositAmount && data.depositAmount > 0 && (
+            <p>Jumlah: {formatIDR(data.depositAmount)}</p>
+          )}
           {data.depositNote && <p>Catatan: {data.depositNote}</p>}
           <p>
             Status:{' '}

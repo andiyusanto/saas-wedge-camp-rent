@@ -220,6 +220,7 @@ export function buildReceiptData(
     depositType: activeDeposit?.type ?? null,
     depositNote: activeDeposit?.note ?? null,
     depositStatus: (activeDeposit?.status as 'ditahan' | 'dikembalikan' | null) ?? null,
+    depositAmount: activeDeposit?.amount ?? null,
     status: b.is_pending_pickup ? 'dipesan' : 'aktif',
     fines: b.penalties,
     businessName,

@@ -234,6 +234,9 @@ export function buildNotaImageLines(data: ReceiptData): NotaImageModel {
           ? 'Akan Diminta Saat Ambil'
           : 'Ditahan di Kasir';
     const depositLines = [`Tipe: ${depositLabel(data.depositType)}`];
+    if (data.depositType === 'uang' && data.depositAmount && data.depositAmount > 0) {
+      depositLines.push(`Jumlah: ${formatIDR(data.depositAmount)}`);
+    }
     if (data.depositNote) depositLines.push(`Catatan: ${data.depositNote}`);
     depositLines.push(`Status: ${statusText}`);
     lines.push({ kind: 'deposit-block', title: 'Jaminan Sewa', lines: depositLines });
