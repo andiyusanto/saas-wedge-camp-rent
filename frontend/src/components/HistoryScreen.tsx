@@ -11,6 +11,7 @@ import { computeHistorySummary, computeSalesSummary, downloadHistoryExcel } from
 import { LaporanScreen } from './LaporanScreen';
 import { PaymentModal } from './PaymentModal';
 import { InvoiceModal } from './InvoiceModal';
+import { BookingDetailModal } from './BookingDetailModal';
 import { SaleInvoiceModal } from './SaleInvoiceModal';
 import type { SaleReceiptData } from '../utils/formatters';
 import { apiFetch } from '../lib/api';
@@ -112,6 +113,10 @@ export function HistoryScreen({
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [invoiceData, setInvoiceData] = useState<ReceiptData | null>(null);
   const [notaLoadingId, setNotaLoadingId] = useState<string | null>(null);
+  // Detail transaksi baca saja (brief 18 Des 2026, permintaan vendor
+  // Varisha) -- data tambahan diambil HANYA saat modal dibuka
+  // (BookingDetailModal.tsx sendiri yang fetch, bukan di sini).
+  const [detailTarget, setDetailTarget] = useState<HistoryBooking | null>(null);
   // Jual Cepat (brief 1 Des 2026) -- filter jenis transaksi, TERPISAH
   // dari dropdown Status (yang cuma berlaku untuk status booking sewa).
   // Default "semua" -- rental tanpa penjualan sama sekali tidak melihat
@@ -645,6 +650,13 @@ export function HistoryScreen({
                         >
                           {notaLoadingId === b.id ? '...' : 'Nota'}
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => setDetailTarget(b)}
+                          className="text-[11px] font-bold text-[#2B4739] underline"
+                        >
+                          Detail
+                        </button>
                         {/* Perbaikan koordinator 17 Nov 2026: "Bayar" cuma
                             relevan kalau masih ada sisa (remaining>0) --
                             Lebih Bayar (remaining<0) ditawari "Pengembalian"
@@ -848,6 +860,15 @@ export function HistoryScreen({
       />
 
       <InvoiceModal isOpen={invoiceData !== null} onClose={() => setInvoiceData(null)} data={invoiceData} />
+
+      {detailTarget && (
+        <BookingDetailModal
+          session={session}
+          booking={detailTarget}
+          businessTimezone={businessTimezone}
+          onClose={() => setDetailTarget(null)}
+        />
+      )}
 
       <SaleInvoiceModal isOpen={saleInvoiceData !== null} onClose={() => setSaleInvoiceData(null)} data={saleInvoiceData} />
 
