@@ -41,6 +41,7 @@ import { UbahAlatModal } from './UbahAlatModal';
 import { PickupConfirmModal } from './PickupConfirmModal';
 import { InvoiceModal } from './InvoiceModal';
 import { NoteEditModal } from './NoteEditModal';
+import { ImagePreviewModal } from './ImagePreviewModal';
 import { PaymentModal } from './PaymentModal';
 import { computeRemainingBalance } from '../utils/formatters';
 import { ScrollableRow } from './ScrollableRow';
@@ -1517,6 +1518,9 @@ function PushNotificationCard({
 // instruksi audit (frontend selalu fetch link baru, tidak caching).
 function CustomerPhotoThumbnail({ session, bookingId }: { session: Session; bookingId: string }) {
   const [url, setUrl] = useState<string | null>(null);
+  // Perbesar foto penyewa (brief 18 Des 2026, permintaan vendor Varisha) --
+  // pakai URL yang SUDAH ADA di thumbnail, tidak refetch saat dibuka.
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -1535,11 +1539,21 @@ function CustomerPhotoThumbnail({ session, bookingId }: { session: Session; book
 
   if (!url) return null;
   return (
-    <img
-      src={url}
-      alt="Foto penyewa"
-      className="w-9 h-9 rounded-full object-cover border border-[#DBD5C1] shrink-0"
-    />
+    <>
+      <button
+        type="button"
+        onClick={() => setPreviewOpen(true)}
+        className="shrink-0 rounded-full"
+        aria-label="Perbesar foto penyewa"
+      >
+        <img
+          src={url}
+          alt="Foto penyewa"
+          className="w-9 h-9 rounded-full object-cover border border-[#DBD5C1]"
+        />
+      </button>
+      {previewOpen && <ImagePreviewModal url={url} alt="Foto penyewa" onClose={() => setPreviewOpen(false)} />}
+    </>
   );
 }
 
