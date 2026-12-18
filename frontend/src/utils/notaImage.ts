@@ -26,6 +26,7 @@ import {
   computeRemainingBalance,
   formatRentalDuration,
   formatPickedUpEarlyLine,
+  formatSaleReceiptDateTime,
   PAYMENT_METHOD_LABEL,
   PAYMENT_KIND_LABEL,
 } from './formatters';
@@ -304,7 +305,7 @@ export function buildSaleNotaImageLines(data: SaleReceiptData): NotaImageModel {
     leftLabel: 'Pembeli',
     leftValue: data.customerName || 'Pembeli umum',
     rightLabel: 'Tanggal',
-    rightValue: formatDateIndo(data.createdAt.slice(0, 10)),
+    rightValue: formatSaleReceiptDateTime(data.createdAt, data.timezone),
   });
   lines.push({ kind: 'divider' });
   lines.push({ kind: 'table-header', cols: ['Barang/Jasa', 'Qty', 'Subtotal'] });

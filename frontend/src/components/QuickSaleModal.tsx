@@ -29,6 +29,7 @@ export function QuickSaleModal({
   businessName,
   businessAddress,
   businessLogoUrl,
+  businessTimezone,
   session,
   onClose,
   onSaved,
@@ -37,6 +38,7 @@ export function QuickSaleModal({
   businessName: string;
   businessAddress?: string | null;
   businessLogoUrl?: string | null;
+  businessTimezone?: string | null;
   session: Session;
   onClose: () => void;
   onSaved: (receipt: SaleReceiptData) => void;
@@ -160,6 +162,7 @@ export function QuickSaleModal({
         businessAddress,
         businessLogoUrl,
         createdAt: body.sale.created_at,
+        timezone: businessTimezone ?? null,
         serviceOrder: wantsServiceOrder
           ? { dueDate, dueTime: dueTime || null, itemNote: itemNote.trim() || null, workStatus: 'dikerjakan', isPaid: payNow }
           : null,

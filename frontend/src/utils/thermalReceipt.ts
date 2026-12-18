@@ -17,6 +17,7 @@ import {
   computeRemainingBalance,
   formatRentalDuration,
   formatPickedUpEarlyLine,
+  formatSaleReceiptDateTime,
   PAYMENT_METHOD_LABEL,
   PAYMENT_KIND_LABEL,
 } from './formatters';
@@ -299,7 +300,7 @@ export function buildThermalSaleReceiptDoc(data: SaleReceiptData, paperWidth: Pa
   addText(`No: ${data.saleNumber}`);
   addText(`Pembeli: ${data.customerName || 'Pembeli umum'}`);
   if (data.customerPhone) addText(`WA: ${data.customerPhone}`);
-  addText(`Tanggal: ${formatDateIndo(data.createdAt.slice(0, 10))}`);
+  addText(`Tanggal: ${formatSaleReceiptDateTime(data.createdAt, data.timezone)}`);
   addRule();
 
   for (const line of data.lines) {

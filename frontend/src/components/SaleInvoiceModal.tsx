@@ -3,7 +3,14 @@ import { createPortal } from 'react-dom';
 import { Printer, Send, Settings2, Share2, X } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
 import type { SaleReceiptData } from '../utils/formatters';
-import { formatIDR, formatDateIndo, saleReceiptPaymentLabel, generateSaleWhatsAppReceipt, getWhatsAppShareUrl } from '../utils/formatters';
+import {
+  formatIDR,
+  formatDateIndo,
+  formatSaleReceiptDateTime,
+  saleReceiptPaymentLabel,
+  generateSaleWhatsAppReceipt,
+  getWhatsAppShareUrl,
+} from '../utils/formatters';
 import { usePrinterSettings } from '../hooks/usePrinterSettings';
 import { buildThermalSaleReceiptDoc } from '../utils/thermalReceipt';
 import { printThermalReceipt, isIosStandalone } from '../utils/thermalPrint';
@@ -110,7 +117,7 @@ export function SaleInvoiceModal({
         </div>
         <div className="text-right">
           <p className="font-bold">{data.saleNumber}</p>
-          <p>{formatDateIndo(data.createdAt.slice(0, 10))}</p>
+          <p>{formatSaleReceiptDateTime(data.createdAt, data.timezone)}</p>
         </div>
       </div>
       <div className="space-y-1 text-xs mb-3 pb-3 border-b border-[#DBD5C1]">

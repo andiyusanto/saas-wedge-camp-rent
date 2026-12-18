@@ -834,6 +834,10 @@ export type SaleReceiptData = {
   businessAddress?: string | null;
   businessLogoUrl?: string | null;
   createdAt: string;
+  // Zona RENTAL (brief 18 Des 2026) -- dipakai formatSaleReceiptDateTime()
+  // supaya "Tanggal" struk ikut offset zona rental, bukan browser/UTC.
+  // Opsional, default 'Asia/Jakarta' (lihat TZ_LABEL/TZ_OFFSET_HOURS).
+  timezone?: string | null;
   isReprint?: boolean;
   reprintedAt?: string | null;
   serviceOrder?: SaleServiceOrderData | null;
@@ -873,7 +877,7 @@ export function generateSaleWhatsAppReceipt(data: SaleReceiptData): string {
 No. Penjualan: *${data.saleNumber}*
 ---------------------------------------
 Pembeli: *${data.customerName || 'Pembeli umum'}*${data.customerPhone ? `\nWhatsApp: ${data.customerPhone}` : ''}
-Tanggal: ${formatDateIndo(data.createdAt.slice(0, 10))}
+Tanggal: ${formatSaleReceiptDateTime(data.createdAt, data.timezone)}
 ---------------------------------------
 *BARANG/JASA:*
 ${linesText}
@@ -906,6 +910,27 @@ export function formatDateTimeInTz(isoString: string, timezone: string | null | 
   const local = new Date(localMs);
   const dateStr = `${local.getUTCFullYear()}-${pad2(local.getUTCMonth() + 1)}-${pad2(local.getUTCDate())}`;
   return { dateStr, hh: pad2(local.getUTCHours()), mm: pad2(local.getUTCMinutes()) };
+}
+
+const TZ_LABEL: Record<string, string> = {
+  'Asia/Jakarta': 'WIB',
+  'Asia/Makassar': 'WITA',
+  'Asia/Jayapura': 'WIT',
+};
+
+const SHORT_MONTH_NAMES_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+// Bug 18 Des 2026: tanggal struk Jual Cepat/Order Jasa sebelumnya cuma
+// `data.createdAt.slice(0,10)` dari timestamp UTC -- penjualan jam
+// 00:00-06:59 WIB tercetak TANGGAL KEMARIN (potongan string UTC, bukan
+// tanggal lokal zona rental). SATU helper "18 Des 2026, 14.32 WIB" dari
+// formatDateTimeInTz() yang SAMA dipakai buildReminderMessage/
+// formatPickedUpEarlyLine -- offset zona RENTAL, bukan browser/UTC.
+export function formatSaleReceiptDateTime(isoString: string, timezone: string | null | undefined): string {
+  const { dateStr, hh, mm } = formatDateTimeInTz(isoString, timezone);
+  const [year, month, day] = dateStr.split('-').map(Number);
+  const label = TZ_LABEL[timezone ?? 'Asia/Jakarta'] ?? 'WIB';
+  return `${day} ${SHORT_MONTH_NAMES_ID[month - 1]} ${year}, ${hh}.${mm} ${label}`;
 }
 
 // Baris "Diambil: {tanggal jam}" (brief 23 Nov 2026 bagian A) -- CUMA

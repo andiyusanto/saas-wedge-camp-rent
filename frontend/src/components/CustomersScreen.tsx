@@ -127,6 +127,7 @@ function CustomerDetailModal({
   businessName,
   businessAddress,
   businessLogoUrl,
+  businessTimezone,
   voucherEveryN,
   onClose,
   onSaved,
@@ -137,6 +138,7 @@ function CustomerDetailModal({
   businessName: string;
   businessAddress?: string | null;
   businessLogoUrl?: string | null;
+  businessTimezone?: string | null;
   voucherEveryN?: number | null;
   onClose: () => void;
   onSaved: (id: string, input: Partial<Customer>) => Promise<{ error: string | null }>;
@@ -187,6 +189,7 @@ function CustomerDetailModal({
       businessAddress,
       businessLogoUrl,
       createdAt: s.created_at,
+      timezone: businessTimezone ?? null,
       serviceOrder: s.serviceOrder
         ? {
             dueDate: s.serviceOrder.due_date,
@@ -389,6 +392,7 @@ export function CustomersScreen({
   businessName,
   businessAddress,
   businessLogoUrl,
+  businessTimezone,
   voucherEveryN,
 }: {
   session: Session;
@@ -397,6 +401,7 @@ export function CustomersScreen({
   businessName: string;
   businessAddress?: string | null;
   businessLogoUrl?: string | null;
+  businessTimezone?: string | null;
   // Voucher Pelanggan Setia (migration 090) -- null kalau fitur mati
   // atau every_n belum diatur, dipakai CustomerDetailModal menampilkan
   // progres "N/M sewa menuju voucher".
@@ -494,6 +499,7 @@ export function CustomersScreen({
           businessName={businessName}
           businessAddress={businessAddress}
           businessLogoUrl={businessLogoUrl}
+          businessTimezone={businessTimezone}
           voucherEveryN={voucherEveryN ?? null}
           onClose={() => setDetailTarget(null)}
           onSaved={updateCustomer}

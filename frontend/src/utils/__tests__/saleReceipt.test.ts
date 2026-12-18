@@ -3,8 +3,10 @@
 // jaminan/status sewa sama sekali.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateSaleWhatsAppReceipt, saleReceiptPaymentLabel } from '../formatters.js';
+import { generateSaleWhatsAppReceipt, saleReceiptPaymentLabel, formatSaleReceiptDateTime } from '../formatters.js';
 import type { SaleReceiptData } from '../formatters.js';
+import { buildThermalSaleReceiptDoc } from '../thermalReceipt.js';
+import { buildSaleNotaImageLines } from '../notaImage.js';
 
 function sale(overrides: Partial<SaleReceiptData>): SaleReceiptData {
   return {
@@ -116,4 +118,73 @@ test('saleReceiptPaymentLabel: null + order jasa belum lunas -> "Bayar saat ambi
 
 test('saleReceiptPaymentLabel: null tanpa order jasa -> "-" (fallback aman)', () => {
   assert.equal(saleReceiptPaymentLabel(sale({ paymentMethod: null })), '-');
+});
+
+// Bug 18 Des 2026: struk penjualan sebelumnya memakai
+// `createdAt.slice(0,10)` dari timestamp UTC -- penjualan jam 00:00-
+// 06:59 WIB (yaitu 17:00-23:59 UTC hari sebelumnya) tercetak tanggal
+// KEMARIN. formatSaleReceiptDateTime() menghitung dari zona RENTAL
+// (formatDateTimeInTz(), bukan slice string UTC).
+test('formatSaleReceiptDateTime: 22:00 UTC -> 05.00 WIB keesokan harinya (bukan tanggal UTC)', () => {
+  assert.equal(formatSaleReceiptDateTime('2026-12-17T22:00:00Z', 'Asia/Jakarta'), '18 Des 2026, 05.00 WIB');
+});
+
+test('formatSaleReceiptDateTime: zona WITA (+8) -> 06.00 WITA, label WITA', () => {
+  assert.equal(formatSaleReceiptDateTime('2026-12-17T22:00:00Z', 'Asia/Makassar'), '18 Des 2026, 06.00 WITA');
+});
+
+test('formatSaleReceiptDateTime: timezone null/undefined -> default WIB', () => {
+  assert.equal(formatSaleReceiptDateTime('2026-12-17T22:00:00Z', null), '18 Des 2026, 05.00 WIB');
+  assert.equal(formatSaleReceiptDateTime('2026-12-17T22:00:00Z', undefined), '18 Des 2026, 05.00 WIB');
+});
+
+test('generateSaleWhatsAppReceipt: tanggal+jam WIB tampil, bukan tanggal UTC kemarin', () => {
+  const text = generateSaleWhatsAppReceipt(sale({ createdAt: '2026-12-17T22:00:00Z', timezone: 'Asia/Jakarta' }));
+  assert.match(text, /18 Des 2026, 05\.00 WIB/);
+});
+
+test('generateSaleWhatsAppReceipt: zona WITA -> jam+label ikut WITA', () => {
+  const text = generateSaleWhatsAppReceipt(sale({ createdAt: '2026-12-17T22:00:00Z', timezone: 'Asia/Makassar' }));
+  assert.match(text, /18 Des 2026, 06\.00 WITA/);
+});
+
+test('buildThermalSaleReceiptDoc: tanggal+jam WIB tampil, tetap dalam 32 kolom (58mm), ASCII-only', () => {
+  const doc = buildThermalSaleReceiptDoc(sale({ createdAt: '2026-12-17T22:00:00Z', timezone: 'Asia/Jakarta' }), 58);
+  const dateLine = doc.textLines.find((l) => l.includes('18 Des 2026'));
+  assert.ok(dateLine, 'baris tanggal harus ada di struk thermal');
+  assert.match(dateLine!, /05\.00 WIB/);
+  for (const line of doc.textLines) {
+    assert.ok(line.length <= 32, `baris "${line}" melebihi 32 kolom`);
+    for (const ch of line) {
+      assert.ok(ch.charCodeAt(0) <= 0x7e, `karakter non-ASCII lolos: ${ch}`);
+    }
+  }
+});
+
+test('buildThermalSaleReceiptDoc: zona WITA tetap dalam 32 kolom', () => {
+  const doc = buildThermalSaleReceiptDoc(sale({ createdAt: '2026-12-17T22:00:00Z', timezone: 'Asia/Makassar' }), 58);
+  const dateLine = doc.textLines.find((l) => l.includes('18 Des 2026'));
+  assert.ok(dateLine);
+  assert.match(dateLine!, /06\.00 WITA/);
+  for (const line of doc.textLines) {
+    assert.ok(line.length <= 32, `baris "${line}" melebihi 32 kolom`);
+  }
+});
+
+test('buildSaleNotaImageLines: meta-row Tanggal pakai tanggal+jam zona rental', () => {
+  const { lines } = buildSaleNotaImageLines(sale({ createdAt: '2026-12-17T22:00:00Z', timezone: 'Asia/Jakarta' }));
+  const metaRow = lines.find((l) => l.kind === 'meta-row') as Extract<(typeof lines)[number], { kind: 'meta-row' }>;
+  assert.ok(metaRow);
+  assert.equal(metaRow.rightValue, '18 Des 2026, 05.00 WIB');
+});
+
+test('buildSaleNotaImageLines: zona WITA ikut berubah', () => {
+  const { lines } = buildSaleNotaImageLines(sale({ createdAt: '2026-12-17T22:00:00Z', timezone: 'Asia/Makassar' }));
+  const metaRow = lines.find((l) => l.kind === 'meta-row') as Extract<(typeof lines)[number], { kind: 'meta-row' }>;
+  assert.equal(metaRow.rightValue, '18 Des 2026, 06.00 WITA');
+});
+
+test('generateSaleWhatsAppReceipt: timezone tidak diisi (legacy) -> default WIB, tidak crash', () => {
+  const text = generateSaleWhatsAppReceipt(sale({ createdAt: '2026-12-17T22:00:00Z' }));
+  assert.match(text, /18 Des 2026, 05\.00 WIB/);
 });

@@ -76,6 +76,7 @@ export function HistoryScreen({
   businessName,
   businessAddress,
   businessLogoUrl,
+  businessTimezone,
   receiptMapsUrl,
 }: {
   businessId: string;
@@ -83,6 +84,7 @@ export function HistoryScreen({
   businessName: string;
   businessAddress?: string | null;
   businessLogoUrl?: string | null;
+  businessTimezone?: string | null;
   receiptMapsUrl?: string | null;
 }) {
   // Sub-tab "Laporan" (brief 16 Nov 2026) -- pemasukan per bulan + per
@@ -141,6 +143,7 @@ export function HistoryScreen({
       businessAddress,
       businessLogoUrl,
       createdAt: s.created_at,
+      timezone: businessTimezone ?? null,
       isReprint: true,
       reprintedAt: todayStrLocal(),
       // Order Jasa (migration 085) -- tanpa ini, Nota cetak ulang dari
