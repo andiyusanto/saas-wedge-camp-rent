@@ -161,3 +161,29 @@ test('catatan transaksi tampil sebagai blok Catatan, di-trim', () => {
   const n = lines.find((l) => l.kind === 'note-text') as { kind: 'note-text'; text: string } | undefined;
   assert.equal(n?.text, 'tenda hijau\ncarrier M');
 });
+
+// Baris "Dicatat" + header "Tanggal Cetak" (brief 18 Des 2026, permintaan
+// vendor Varisha) -- header sekarang bersumber dari createdAt (zona
+// rental), bukan todayStr() browser; baris info-row "Dicatat" baru cuma
+// tampil kalau createdAt terisi.
+test('buildNotaImageLines: createdAt terisi -> header Tanggal Cetak dan baris Dicatat benar (WIB)', () => {
+  const { lines } = buildNotaImageLines(receipt({ createdAt: '2026-12-17T22:00:00Z', timezone: 'Asia/Jakarta' }));
+  const meta = lines.find((l) => l.kind === 'meta-row') as { rightValue: string } | undefined;
+  assert.equal(meta?.rightValue, 'Jum, 18-12-2026');
+  const dicatat = lines.find((l) => l.kind === 'info-row' && l.label === 'Dicatat') as { value: string } | undefined;
+  assert.equal(dicatat?.value, '18 Des 2026, 05.00 WIB');
+});
+
+test('buildNotaImageLines: createdAt terisi dengan zona WITA -> benar', () => {
+  const { lines } = buildNotaImageLines(receipt({ createdAt: '2026-12-17T22:00:00Z', timezone: 'Asia/Makassar' }));
+  const dicatat = lines.find((l) => l.kind === 'info-row' && l.label === 'Dicatat') as { value: string } | undefined;
+  assert.equal(dicatat?.value, '18 Des 2026, 06.00 WITA');
+});
+
+test('buildNotaImageLines: createdAt kosong/undefined -> tidak ada baris Dicatat, header jatuh ke tanggal hari ini (regresi)', () => {
+  const { lines } = buildNotaImageLines(receipt({}));
+  const dicatat = lines.find((l) => l.kind === 'info-row' && l.label === 'Dicatat');
+  assert.equal(dicatat, undefined);
+  const meta = lines.find((l) => l.kind === 'meta-row') as { rightValue: string } | undefined;
+  assert.match(meta!.rightValue, /^\w+, \d{2}-\d{2}-\d{4}$/);
+});

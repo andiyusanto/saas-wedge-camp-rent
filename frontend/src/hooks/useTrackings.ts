@@ -241,6 +241,7 @@ export function buildReceiptData(
     paymentPlan: b.payment_plan,
     mapsUrl: mapsUrl ?? null,
     extraCharges: b.extra_charges.filter((c) => !c.deleted_at).map((c) => ({ name: c.name, amount: c.amount })),
+    createdAt: b.created_at ?? null,
   };
 }
 

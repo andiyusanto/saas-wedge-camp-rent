@@ -211,6 +211,7 @@ export function HistoryScreen({
       payments: (extras?.payments ?? []).map((p) => ({ amount: p.amount, method: p.method, kind: p.kind, note: p.note, paidAt: p.paid_at })),
       isReprint: true,
       reprintedAt: todayStrLocal(),
+      createdAt: b.created_at,
       pickedUpAt: extras?.pickedUpAt ?? null,
       durationLabelStyle: extras?.durationLabelStyle ?? null,
       timezone: extras?.timezone ?? null,

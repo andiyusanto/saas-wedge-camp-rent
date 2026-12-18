@@ -27,6 +27,7 @@ import {
   formatRentalDuration,
   formatPickedUpEarlyLine,
   formatSaleReceiptDateTime,
+  formatReceiptPrintedDate,
   PAYMENT_METHOD_LABEL,
   PAYMENT_KIND_LABEL,
 } from './formatters';
@@ -86,9 +87,12 @@ export function buildNotaImageLines(data: ReceiptData): NotaImageModel {
     leftLabel: 'Kode Booking',
     leftValue: data.bookingNumber,
     rightLabel: 'Tanggal Cetak',
-    rightValue: formatDateIndo(todayStr()),
+    rightValue: formatReceiptPrintedDate(data.createdAt, data.timezone),
   });
 
+  if (data.createdAt) {
+    lines.push({ kind: 'info-row', label: 'Dicatat', value: formatSaleReceiptDateTime(data.createdAt, data.timezone) });
+  }
   lines.push({ kind: 'info-row', label: 'Penyewa', value: data.customerName });
   if (data.customerPhone) lines.push({ kind: 'info-row', label: 'WhatsApp', value: data.customerPhone });
   lines.push({ kind: 'info-row', label: 'Mulai Sewa', value: formatDateIndo(data.startDate) });

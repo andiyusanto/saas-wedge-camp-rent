@@ -4,7 +4,7 @@
 // sebelum fitur ini ada (regresi).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateWhatsAppReceipt, detectPackageDaysFromTiers, tierAfterPackageDays, computeRemainingBalance } from '../formatters.js';
+import { generateWhatsAppReceipt, detectPackageDaysFromTiers, tierAfterPackageDays, computeRemainingBalance, formatReceiptPrintedDate } from '../formatters.js';
 import type { ReceiptData, ReceiptItem, ItemDayRates } from '../formatters.js';
 
 function item(overrides: Partial<ReceiptItem>): ReceiptItem {
@@ -260,4 +260,32 @@ test('struk WA: catatan tampil setelah daftar peralatan, di-trim', () => {
   assert.match(text, /\nCatatan: tenda hijau\n/);
   assert.ok(text.indexOf('*DAFTAR PERALATAN:*') < text.indexOf('Catatan: tenda hijau'));
   assert.ok(text.indexOf('Catatan: tenda hijau') < text.indexOf('Total Harga Sewa'));
+});
+
+// Baris "Dicatat" (brief 18 Des 2026, permintaan vendor Varisha) --
+// sumber bookings.created_at, zona rental (bukan browser/UTC).
+test('generateWhatsAppReceipt: createdAt terisi -> baris Dicatat tampil dengan jam WIB benar lintas tengah malam', () => {
+  const text = generateWhatsAppReceipt(receipt({ createdAt: '2026-12-17T22:00:00Z', timezone: 'Asia/Jakarta' }));
+  assert.match(text, /Dicatat: 18 Des 2026, 05\.00 WIB/);
+});
+
+test('generateWhatsAppReceipt: createdAt terisi dengan zona WITA -> label dan jam benar', () => {
+  const text = generateWhatsAppReceipt(receipt({ createdAt: '2026-12-17T22:00:00Z', timezone: 'Asia/Makassar' }));
+  assert.match(text, /Dicatat: 18 Des 2026, 06\.00 WITA/);
+});
+
+test('generateWhatsAppReceipt: createdAt kosong/undefined -> baris Dicatat tidak tampil (regresi)', () => {
+  const text = generateWhatsAppReceipt(receipt({}));
+  assert.doesNotMatch(text, /Dicatat:/);
+});
+
+test('formatReceiptPrintedDate: createdAt terisi -> tanggal diambil dari createdAt (zona rental), bukan todayStr()', () => {
+  assert.equal(formatReceiptPrintedDate('2026-12-17T22:00:00Z', 'Asia/Jakarta'), 'Jum, 18-12-2026');
+  assert.equal(formatReceiptPrintedDate('2026-12-17T22:00:00Z', 'Asia/Makassar'), 'Jum, 18-12-2026');
+});
+
+test('formatReceiptPrintedDate: createdAt kosong/undefined -> fallback ke todayStr() (regresi)', () => {
+  const todayLabel = formatReceiptPrintedDate(null, 'Asia/Jakarta');
+  assert.match(todayLabel, /^\w+, \d{2}-\d{2}-\d{4}$/);
+  assert.equal(formatReceiptPrintedDate(undefined, 'Asia/Jakarta'), formatReceiptPrintedDate(null, 'Asia/Jakarta'));
 });

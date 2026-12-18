@@ -132,6 +132,7 @@ export function buildThermalReceiptDoc(data: ReceiptData, paperWidth: PaperWidth
   addText('Nota Sewa Alat Outdoor', { align: 'center' });
   addRule();
   addText(`Kode: ${data.bookingNumber}`);
+  if (data.createdAt) addText(`Dicatat: ${formatSaleReceiptDateTime(data.createdAt, data.timezone)}`);
   addText(`Penyewa: ${data.customerName}`);
   if (data.customerPhone) addText(`WA: ${data.customerPhone}`);
   addText(`Mulai Sewa: ${formatDateIndo(data.startDate)}`);

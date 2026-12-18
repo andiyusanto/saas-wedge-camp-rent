@@ -18,13 +18,13 @@ import { ModalBackdrop, ModalPanel } from './ModalShell';
 // boleh melihat + memberi label; total belanja (Rp) HANYA owner (pola
 // sama Riwayat owner-only, tapi di sini cuma angkanya yang digerbang,
 // bukan seluruh tab -- keputusan brief bagian A).
-type HistoryRow = { id: string; booking_number: string | null; start_date: string; end_date: string; status: string; total_price: number };
+type HistoryRow = { id: string; booking_number: string | null; start_date: string; end_date: string; status: string; total_price: number; created_at: string };
 
 async function fetchCustomerHistory(customerId: string): Promise<HistoryRow[]> {
   if (!supabase) return [];
   const { data } = await supabase
     .from('bookings')
-    .select('id, booking_number, start_date, end_date, status, total_price')
+    .select('id, booking_number, start_date, end_date, status, total_price, created_at')
     .eq('customer_id', customerId)
     .order('start_date', { ascending: false })
     .order('id');
@@ -246,6 +246,7 @@ function CustomerDetailModal({
       payments: extras.payments.map((p) => ({ amount: p.amount, method: p.method, kind: p.kind, note: p.note, paidAt: p.paid_at })),
       isReprint: true,
       reprintedAt: formatDateIndo(new Date().toISOString().slice(0, 10), false),
+      createdAt: h.created_at,
       discountTypeName: extras.discountTypeName,
       discountPercent: extras.discountPercent,
       discountAmount: extras.discountAmount,

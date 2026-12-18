@@ -15,6 +15,8 @@ import {
   computeRemainingBalance,
   formatRentalDuration,
   formatPickedUpEarlyLine,
+  formatSaleReceiptDateTime,
+  formatReceiptPrintedDate,
   PAYMENT_METHOD_LABEL,
   PAYMENT_KIND_LABEL,
 } from '../utils/formatters';
@@ -168,11 +170,17 @@ export function InvoiceModal({
         </div>
         <div className="text-right">
           <p className="text-[#6E6853]">Tanggal Cetak</p>
-          <p className="font-bold">{formatDateIndo(todayStr())}</p>
+          <p className="font-bold">{formatReceiptPrintedDate(data.createdAt, data.timezone)}</p>
         </div>
       </div>
 
       <div className="mb-4 text-xs space-y-0.5">
+        {data.createdAt && (
+          <p>
+            <span className="text-[#6E6853]">Dicatat: </span>
+            {formatSaleReceiptDateTime(data.createdAt, data.timezone)}
+          </p>
+        )}
         <p>
           <span className="text-[#6E6853]">Penyewa: </span>
           <strong>{data.customerName}</strong>

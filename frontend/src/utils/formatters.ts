@@ -793,6 +793,13 @@ export type ReceiptData = {
   // fitur ini ada (regresi). Baris terpisah per item, HANYA baris aktif
   // (deleted_at null) yang pernah sampai sini -- caller menyaring.
   extraCharges?: ReceiptExtraCharge[];
+  // Baris "Dicatat" (brief 18 Des 2026, permintaan vendor Varisha) --
+  // sumber: bookings.created_at. Opsional, default kosong/undefined
+  // supaya construction site yang belum diisi (atau jalur lama) tidak
+  // menampilkan baris ini sama sekali DAN header "Tanggal Cetak" jatuh
+  // balik ke todayStr() lama (lihat formatReceiptPrintedDate) -- regresi
+  // aman, bukan crash/blank.
+  createdAt?: string | null;
 };
 
 export type ReceiptExtraCharge = { name: string; amount: number };
@@ -931,6 +938,17 @@ export function formatSaleReceiptDateTime(isoString: string, timezone: string | 
   const [year, month, day] = dateStr.split('-').map(Number);
   const label = TZ_LABEL[timezone ?? 'Asia/Jakarta'] ?? 'WIB';
   return `${day} ${SHORT_MONTH_NAMES_ID[month - 1]} ${year}, ${hh}.${mm} ${label}`;
+}
+
+// Header Nota A4 "Tanggal Cetak" (brief Dicatat 18 Des 2026, diminta
+// vendor Varisha) -- SEKARANG sumbernya bookings.created_at (zona
+// rental), bukan todayStr() browser saat modal dibuka. createdAt
+// kosong/undefined (construction site lama yang belum diisi field ini)
+// -- fallback PERSIS ke perilaku lama (todayStr()), regresi aman.
+export function formatReceiptPrintedDate(createdAt: string | null | undefined, timezone: string | null | undefined): string {
+  if (!createdAt) return formatDateIndo(todayStr());
+  const { dateStr } = formatDateTimeInTz(createdAt, timezone);
+  return formatDateIndo(dateStr);
 }
 
 // Baris "Diambil: {tanggal jam}" (brief 23 Nov 2026 bagian A) -- CUMA
@@ -1252,7 +1270,7 @@ export function generateWhatsAppReceipt(data: ReceiptData): string {
     .join('\n');
 
   return `${data.isReprint ? `*SALINAN -- dicetak ulang ${formatDateIndo(data.reprintedAt ?? '')}*\n` : ''}*NOTA SEWA - ${data.businessName.toUpperCase()}*
-Kode Booking: *${data.bookingNumber}*
+Kode Booking: *${data.bookingNumber}*${data.createdAt ? `\nDicatat: ${formatSaleReceiptDateTime(data.createdAt, data.timezone)}` : ''}
 ---------------------------------------
 Penyewa: *${data.customerName}*
 WhatsApp: ${data.customerPhone}

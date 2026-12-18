@@ -41,6 +41,7 @@ export type HistoryBooking = {
   status: string;
   start_date: string;
   end_date: string;
+  created_at: string;
   total_price: number;
   dp_paid: number;
   customer: { name: string; phone: string | null } | null;
@@ -99,7 +100,7 @@ export type HistoryBooking = {
 // persis InvoiceModal.tsx (baris lama sebelum migration 034, tidak
 // di-backfill).
 const SELECT_FIELDS =
-  'id, booking_number, status, start_date, end_date, total_price, dp_paid, rental_day_mode, discount_type_name, discount_percent, discount_amount, voucher_discount_amount, manual_discount_amount, manual_discount_reason, manual_discount_by_name, note, payment_plan, late_fee_waived_amount, late_fee_waived_reason, cancel_settled_at, cancel_settled_choice, cancel_forfeit_amount, cancel_forfeit_reason, cancel_forfeit_by_name, cancel_forfeit_at, customers(name, phone), booking_items(quantity, subtotal, price_at_booking, bundle_id, bundle_instance_id, bundle_name, items(id, name, category, variant, size, color, total_units)), booking_sale_items(sale_item_id, name, quantity, price_at_booking, subtotal), penalties(type, amount, item_id), booking_payments(amount, paid_at, kind), booking_extra_charges(name, amount, deleted_at)';
+  'id, booking_number, status, start_date, end_date, created_at, total_price, dp_paid, rental_day_mode, discount_type_name, discount_percent, discount_amount, voucher_discount_amount, manual_discount_amount, manual_discount_reason, manual_discount_by_name, note, payment_plan, late_fee_waived_amount, late_fee_waived_reason, cancel_settled_at, cancel_settled_choice, cancel_forfeit_amount, cancel_forfeit_reason, cancel_forfeit_by_name, cancel_forfeit_at, customers(name, phone), booking_items(quantity, subtotal, price_at_booking, bundle_id, bundle_instance_id, bundle_name, items(id, name, category, variant, size, color, total_units)), booking_sale_items(sale_item_id, name, quantity, price_at_booking, subtotal), penalties(type, amount, item_id), booking_payments(amount, paid_at, kind), booking_extra_charges(name, amount, deleted_at)';
 
 type RawBooking = {
   id: string;
@@ -107,6 +108,7 @@ type RawBooking = {
   status: string;
   start_date: string;
   end_date: string;
+  created_at: string;
   total_price: number;
   dp_paid: number;
   rental_day_mode: RentalDayMode | null;
@@ -161,6 +163,7 @@ function mapBooking(row: RawBooking): HistoryBooking {
     status: row.status,
     start_date: row.start_date,
     end_date: row.end_date,
+    created_at: row.created_at,
     total_price: row.total_price,
     dp_paid: row.dp_paid,
     rental_day_mode: row.rental_day_mode,

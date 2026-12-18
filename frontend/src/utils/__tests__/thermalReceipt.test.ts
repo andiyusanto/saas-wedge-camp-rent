@@ -226,3 +226,26 @@ test('struk thermal: catatan multi-baris dipecah per baris, ASCII, tidak melebih
     assert.ok(/^[\x20-\x7E]*$/.test(l), `non-ASCII: "${l}"`);
   }
 });
+
+// Baris "Dicatat" (brief 18 Des 2026, permintaan vendor Varisha).
+test('buildThermalReceiptDoc: createdAt terisi -> baris Dicatat muncul, tetap <=32 kolom & ASCII (58mm)', () => {
+  const doc = buildThermalReceiptDoc(receipt({ createdAt: '2026-12-17T22:00:00Z', timezone: 'Asia/Jakarta' }), 58);
+  const joined = doc.textLines.join('\n');
+  assert.match(joined, /Dicatat: 18 Des 2026, 05\.00 WIB/);
+  for (const line of doc.textLines) {
+    assert.ok(line.length <= 32, `baris "${line}" (${line.length}) melebihi 32 kolom`);
+    for (const ch of line) {
+      assert.ok(ch.charCodeAt(0) <= 0x7e, `baris "${line}" mengandung karakter non-ASCII`);
+    }
+  }
+});
+
+test('buildThermalReceiptDoc: createdAt dengan zona WITA -> baris Dicatat benar', () => {
+  const doc = buildThermalReceiptDoc(receipt({ createdAt: '2026-12-17T22:00:00Z', timezone: 'Asia/Makassar' }), 58);
+  assert.match(doc.textLines.join('\n'), /Dicatat: 18 Des 2026, 06\.00 WITA/);
+});
+
+test('buildThermalReceiptDoc: createdAt kosong/undefined -> baris Dicatat tidak muncul (regresi)', () => {
+  const doc = buildThermalReceiptDoc(receipt({}), 58);
+  assert.doesNotMatch(doc.textLines.join('\n'), /Dicatat:/);
+});
