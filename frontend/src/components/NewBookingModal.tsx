@@ -440,6 +440,16 @@ export function NewBookingModal({
   // eksplisit di ketiga cabang efek init (prefill/kosong/draf).
   const [transactionNote, setTransactionNote] = useState('');
   const [depositAmount, setDepositAmount] = useState('');
+  // Peringatan inline jumlah deposit Uang (brief 18 Des 2026) -- pesan
+  // error sebelumnya cuma muncul di bawah form (jauh dari field ini di
+  // layar HP). True SETELAH field ini blur ATAU setelah Simpan gagal
+  // karena validasi ini -- TIDAK langsung merah begitu "Uang" baru
+  // dipilih (koreksi dari kesalahan versi awal: itu akan terasa
+  // menghakimi staf yang belum sempat mengisi apa pun). Direset di
+  // ketiga cabang efek init (pola sama dpMatchedTotal), modal ini tidak
+  // unmount antar buka-tutup.
+  const [depositAmountTouched, setDepositAmountTouched] = useState(false);
+  const depositAmountWrapperRef = useRef<HTMLDivElement>(null);
   // Brief 15 Nov 2026 (Bagian B, "Sewa Alat Pendakian": "sering kelupaan
   // minta kartu jaminan ke costumer") — pendekatan PALING RINGAN: cuma
   // muncul untuk walk-in (langsung 'aktif', jaminan sungguhan diterima
@@ -623,6 +633,7 @@ export function NewBookingModal({
       setApplyDiscount(true);
       setSelectedVoucherId(null);
       setDpMatchedTotal(false);
+      setDepositAmountTouched(false);
       // Potongan Harga Manual (migration 092) -- TIDAK pernah ikut
       // prefill Pesanan Online (bukan bagian booking_requests), dan modal
       // ini TIDAK unmount antar buka-tutup -- WAJIB direset eksplisit di
@@ -666,6 +677,7 @@ export function NewBookingModal({
         setExtraCharges([]);
         setDpPaid('0');
         setDpMatchedTotal(false);
+        setDepositAmountTouched(false);
         setDpMethod('');
         setDraftResumeWarning(null);
         setDraftHadPhoto(false);
@@ -757,6 +769,7 @@ export function NewBookingModal({
         setExtraCharges([]);
         setDpPaid(sanitizePastedAmount(d.dpPaid));
         setDpMatchedTotal(false);
+        setDepositAmountTouched(false);
         setDpMethod(d.dpMethod);
         setAutoOpenWA(d.autoOpenWA);
         setDraftHadPhoto(d.hadPhoto);
@@ -1364,6 +1377,14 @@ export function NewBookingModal({
     // tidak bisa melewati validasi ini.
     if (depositType === 'uang' && !(Number(depositAmount) > 0)) {
       setError('Jumlah Deposit Uang wajib diisi (lebih dari 0) untuk jenis jaminan Uang.');
+      // Peringatan inline (brief 18 Des 2026) -- pesan di bawah form
+      // (setError di atas) tetap ada, TAPI staf di HP sering tidak
+      // melihatnya karena field-nya jauh di atas -- scroll+focus ke
+      // field supaya langsung kelihatan.
+      setDepositAmountTouched(true);
+      const input = depositAmountWrapperRef.current?.querySelector('input');
+      input?.scrollIntoView({ block: 'center' });
+      input?.focus();
       return;
     }
     // Brief 15 Nov 2026 Bagian B — walk-in tanpa jaminan wajib dikonfirmasi
@@ -2436,13 +2457,21 @@ export function NewBookingModal({
               </div>
 
               {depositType === 'uang' && (
-                <div className="sm:col-span-2">
+                <div className="sm:col-span-2" ref={depositAmountWrapperRef}>
                   <label className="block font-semibold text-[#26302B] mb-1">Jumlah Deposit Uang (Rp) *</label>
                   <MoneyInput
                     value={depositAmount}
                     onChange={setDepositAmount}
-                    className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold text-base focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+                    onBlur={() => setDepositAmountTouched(true)}
+                    className={`w-full px-3 py-2 rounded-lg bg-white border text-[#26302B] font-bold text-base focus:outline-none focus:ring-1 ${
+                      depositAmountTouched && !(Number(depositAmount) > 0)
+                        ? 'border-[#A8412E] focus:ring-[#A8412E]'
+                        : 'border-[#DBD5C1] focus:ring-[#2B4739]'
+                    }`}
                   />
+                  {depositAmountTouched && !(Number(depositAmount) > 0) && (
+                    <p className="text-xs text-[#A8412E] mt-1">Isi jumlah deposit (lebih dari 0).</p>
+                  )}
                 </div>
               )}
 

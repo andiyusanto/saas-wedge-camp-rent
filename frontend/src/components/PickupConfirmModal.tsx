@@ -43,6 +43,11 @@ export function PickupConfirmModal({
   const [depositType, setDepositType] = useState<DepositType>('');
   const [depositNote, setDepositNote] = useState('');
   const [depositAmount, setDepositAmount] = useState('');
+  // Peringatan inline jumlah deposit Uang (brief 18 Des 2026) -- pola
+  // sama NewBookingModal.tsx: true setelah field ini blur ATAU Simpan
+  // gagal karena validasi ini, direset tiap sesi init di bawah.
+  const [depositAmountTouched, setDepositAmountTouched] = useState(false);
+  const depositAmountWrapperRef = useRef<HTMLDivElement>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,6 +91,7 @@ export function PickupConfirmModal({
     setDepositType((existingDeposit?.type as DepositType) ?? '');
     setDepositNote(existingDeposit?.note ?? '');
     setDepositAmount(numberToCanonicalDigits(existingDeposit?.amount));
+    setDepositAmountTouched(false);
     setConfirmed(false);
     setError(null);
     setLunasiSekarang(false);
@@ -132,6 +138,10 @@ export function PickupConfirmModal({
     if (!booking) return;
     if (depositType === 'uang' && !(Number(depositAmount) > 0)) {
       setError('Jumlah Deposit Uang wajib diisi (lebih dari 0) untuk jenis jaminan Uang.');
+      setDepositAmountTouched(true);
+      const input = depositAmountWrapperRef.current?.querySelector('input');
+      input?.scrollIntoView({ block: 'center' });
+      input?.focus();
       return;
     }
     if (!confirmed) {
@@ -234,13 +244,19 @@ export function PickupConfirmModal({
           </div>
 
           {depositType === 'uang' && (
-            <div>
+            <div ref={depositAmountWrapperRef}>
               <label className="block font-semibold text-[#26302B] mb-1">Jumlah Deposit Uang (Rp) *</label>
               <MoneyInput
                 value={depositAmount}
                 onChange={setDepositAmount}
-                className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] font-bold text-base"
+                onBlur={() => setDepositAmountTouched(true)}
+                className={`w-full px-3 py-2 rounded-lg bg-white border text-[#26302B] font-bold text-base ${
+                  depositAmountTouched && !(Number(depositAmount) > 0) ? 'border-[#A8412E]' : 'border-[#DBD5C1]'
+                }`}
               />
+              {depositAmountTouched && !(Number(depositAmount) > 0) && (
+                <p className="text-xs text-[#A8412E] mt-1">Isi jumlah deposit (lebih dari 0).</p>
+              )}
             </div>
           )}
 
