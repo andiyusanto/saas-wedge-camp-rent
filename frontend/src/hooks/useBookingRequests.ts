@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { isDocumentVisible } from '../utils/visibility';
 
 // Penanda paket (migration 065, Paket Alat Tahap 2) -- null untuk alat
 // lepas, pola sama booking_items Tahap 1.
@@ -146,16 +147,48 @@ export function useBookingRequests(businessId: string | null) {
     setLoading(false);
   }, [businessId]);
 
+  // Brief biaya 18 Des 2026: Log Ingestion Supabase membengkak karena
+  // polling tetap jalan walau tab tersembunyi. Interval di sini sekarang
+  // berhenti total (clearInterval) saat tersembunyi, dan jalan lagi +
+  // langsung refresh() sekali begitu terlihat lagi -- pola sama
+  // useApiResource.ts. Listener `focus`/`visibilitychange` yang sudah
+  // ada tetap memanggil refresh, TAPI sekarang digerbang
+  // isDocumentVisible() supaya tidak ikut refresh pas tab baru saja
+  // disembunyikan (visibilitychange juga fire ke arah hidden).
   useEffect(() => {
     refresh();
-    pollRef.current = setInterval(refresh, POLL_INTERVAL_MS);
-    const onFocus = () => refresh();
+
+    function startPolling() {
+      if (pollRef.current) return;
+      pollRef.current = setInterval(refresh, POLL_INTERVAL_MS);
+    }
+    function stopPolling() {
+      if (pollRef.current) {
+        clearInterval(pollRef.current);
+        pollRef.current = null;
+      }
+    }
+
+    if (isDocumentVisible()) startPolling();
+
+    const onFocus = () => {
+      if (isDocumentVisible()) refresh();
+    };
+    function onVisibilityChange() {
+      if (isDocumentVisible()) {
+        refresh();
+        startPolling();
+      } else {
+        stopPolling();
+      }
+    }
+
     window.addEventListener('focus', onFocus);
-    document.addEventListener('visibilitychange', onFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
-      if (pollRef.current) clearInterval(pollRef.current);
+      stopPolling();
       window.removeEventListener('focus', onFocus);
-      document.removeEventListener('visibilitychange', onFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [refresh]);
 
