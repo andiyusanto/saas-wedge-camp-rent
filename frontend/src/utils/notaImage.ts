@@ -28,6 +28,7 @@ import {
   formatPickedUpEarlyLine,
   formatSaleReceiptDateTime,
   formatReceiptPrintedDate,
+  toDateStrInTz,
   PAYMENT_METHOD_LABEL,
   PAYMENT_KIND_LABEL,
 } from './formatters';
@@ -220,7 +221,7 @@ export function buildNotaImageLines(data: ReceiptData): NotaImageModel {
     lines.push({ kind: 'divider' });
     lines.push({ kind: 'section-title', text: 'Riwayat Pembayaran' });
     for (const p of data.payments ?? []) {
-      const text = `${formatDateIndo(p.paidAt.slice(0, 10))} — ${PAYMENT_KIND_LABEL[p.kind] ?? p.kind}${p.method ? ` (${PAYMENT_METHOD_LABEL[p.method] ?? p.method})` : ''}`;
+      const text = `${formatDateIndo(toDateStrInTz(p.paidAt, data.timezone))} — ${PAYMENT_KIND_LABEL[p.kind] ?? p.kind}${p.method ? ` (${PAYMENT_METHOD_LABEL[p.method] ?? p.method})` : ''}`;
       lines.push({ kind: 'payment-row', text, amount: formatIDR(p.amount) });
     }
   }

@@ -507,3 +507,56 @@ test('buildMonthlyReport: tanpa DP hangus, pembatalanHangus=0 (regresi)', () => 
   assert.equal(may.pembatalanHangus, 0);
   assert.equal(may.totalPemasukan, 100_000);
 });
+
+// Perbaikan bug tanggal dari timestamp UTC (brief 18 Des 2026,
+// research/brief-perbaikan-tanggal-utc-2026-12.md) -- buildCashReceivedByMonth/
+// buildCancelForfeitByMonth/buildMonthlyReport dapat parameter timezone,
+// supaya kejadian dini hari WIB (sebelum jam 7 pagi) tidak jatuh ke bulan/
+// tahun SEBELUMNYA hanya karena timestamp mentahnya masih UTC hari kemarin.
+test('buildCashReceivedByMonth: pembayaran 1 Des 05.00 WIB (UTC 30 Nov 22.00) masuk Desember, bukan November', () => {
+  const byMonthWib = buildCashReceivedByMonth([{ amount: 50_000, paid_at: '2026-11-30T22:00:00Z' }], 'Asia/Jakarta');
+  assert.equal(byMonthWib.get(12), 50_000);
+  assert.equal(byMonthWib.get(11), undefined);
+});
+
+test('buildCashReceivedByMonth: tanpa timezone (default WIB), perilaku sama seperti eksplisit Asia/Jakarta', () => {
+  const byMonth = buildCashReceivedByMonth([{ amount: 50_000, paid_at: '2026-11-30T22:00:00Z' }]);
+  assert.equal(byMonth.get(12), 50_000);
+});
+
+test('buildCashReceivedByMonth: bulan lain (bukan dekat batas) tidak bergeser oleh konversi zona', () => {
+  const byMonth = buildCashReceivedByMonth([{ amount: 50_000, paid_at: '2026-06-15T10:00:00Z' }], 'Asia/Jakarta');
+  assert.equal(byMonth.get(6), 50_000);
+});
+
+test('buildCashReceivedByMonth: WITA (+8) menggeser kejadian yang di WIB masih bulan lama', () => {
+  // 2026-11-30T16:30:00Z -> 2026-11-30 23:30 WIB (tetap November),
+  // tapi 2026-12-01 00:30 WITA (sudah Desember).
+  const byMonthWib = buildCashReceivedByMonth([{ amount: 10_000, paid_at: '2026-11-30T16:30:00Z' }], 'Asia/Jakarta');
+  const byMonthWita = buildCashReceivedByMonth([{ amount: 10_000, paid_at: '2026-11-30T16:30:00Z' }], 'Asia/Makassar');
+  assert.equal(byMonthWib.get(11), 10_000);
+  assert.equal(byMonthWita.get(12), 10_000);
+});
+
+test('buildCancelForfeitByMonth: forfeit 1 Jan 03.00 WIB (UTC 31 Des 20.00) masuk tahun baru, bukan Desember tahun lalu', () => {
+  const map = buildCancelForfeitByMonth([{ amount: 40_000, cancel_forfeit_at: '2026-12-31T20:00:00Z' }], 'Asia/Jakarta');
+  assert.equal(map.get(1), 40_000);
+  assert.equal(map.get(12), undefined);
+});
+
+test('buildMonthlyReport: penjualan (sales) 1 Des 05.00 WIB masuk Desember, bukan November (timezone param ke-5)', () => {
+  const sales = [{ id: 's1', total_price: 60_000, created_at: '2026-11-30T22:00:00Z' } as unknown as HistorySale];
+  const rows = buildMonthlyReport([], new Map(), sales, new Map(), 'Asia/Jakarta');
+  const nov = rows.find((r) => r.month === 11)!;
+  const des = rows.find((r) => r.month === 12)!;
+  assert.equal(nov.pendapatanBarangJual, 0);
+  assert.equal(des.pendapatanBarangJual, 60_000);
+  assert.equal(des.totalPemasukan, 60_000);
+});
+
+test('buildMonthlyReport: tanpa param timezone, penjualan tetap dihitung default WIB (regresi)', () => {
+  const sales = [{ id: 's1', total_price: 60_000, created_at: '2026-11-30T22:00:00Z' } as unknown as HistorySale];
+  const rows = buildMonthlyReport([], new Map(), sales);
+  const des = rows.find((r) => r.month === 12)!;
+  assert.equal(des.pendapatanBarangJual, 60_000);
+});

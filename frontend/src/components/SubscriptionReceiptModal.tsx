@@ -2,7 +2,7 @@ import { Printer, X } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
 import type { SubscriptionPayment } from '../hooks/useSubscriptionPayments';
 import { SUBSCRIPTION_CONFIG } from '../lib/subscriptionConfig';
-import { formatIDR, formatDateIndo } from '../utils/formatters';
+import { formatIDR, formatDateIndo, toDateStrInTz } from '../utils/formatters';
 
 const METHOD_LABEL: Record<string, string> = {
   transfer: 'Transfer Bank',
@@ -57,7 +57,7 @@ export function SubscriptionReceiptModal({
             </div>
             <div className="text-right">
               <p className="text-[#6E6853]">Tanggal</p>
-              <p className="font-bold">{formatDateIndo(payment.created_at.slice(0, 10))}</p>
+              <p className="font-bold">{formatDateIndo(toDateStrInTz(payment.created_at, 'Asia/Jakarta'))}</p>
             </div>
           </div>
 

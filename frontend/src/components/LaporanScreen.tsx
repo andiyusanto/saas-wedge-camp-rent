@@ -28,7 +28,7 @@ function lastDayOfMonth(year: number, month: number): number {
 // periode bulan/tahun/rentang). Data diambil langsung lewat
 // fetchHistoryBookings() (pola sama useHistory.ts, paginasi paralel) —
 // TIDAK ada backend/RPC baru, lihat rencana yang disetujui koordinator.
-export function LaporanScreen({ businessId }: { businessId: string }) {
+export function LaporanScreen({ businessId, businessTimezone }: { businessId: string; businessTimezone?: string | null }) {
   const [reportTab, setReportTab] = useState<'bulanan' | 'per-alat'>('bulanan');
   const { items: activeItems } = useItems(businessId);
 
@@ -57,9 +57,9 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
     setMonthlyLoading(true);
     Promise.all([
       fetchHistoryBookings(businessId, `${year}-01-01`, `${year}-12-31`, 'start_date'),
-      fetchPaymentsInYear(businessId, year),
-      fetchHistorySales(businessId, `${year}-01-01`, `${year}-12-31`),
-      fetchCancelForfeitsInYear(businessId, year),
+      fetchPaymentsInYear(businessId, year, businessTimezone),
+      fetchHistorySales(businessId, `${year}-01-01`, `${year}-12-31`, businessTimezone),
+      fetchCancelForfeitsInYear(businessId, year, businessTimezone),
     ]).then(([bookingsRes, paymentsRes, salesRes, cancelForfeitsRes]) => {
       if (cancelled) return;
       setMonthlyBookings(bookingsRes.error ? [] : bookingsRes.rows);
@@ -71,7 +71,7 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [businessId, year]);
+  }, [businessId, year, businessTimezone]);
 
   const salesInYearSelesai = useMemo(() => salesInYear.filter((s) => s.status !== 'dibatalkan'), [salesInYear]);
 
@@ -94,10 +94,13 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
         ? s.payments.map((p) => ({ amount: p.amount, paid_at: p.paid_at }))
         : [{ amount: s.total_price, paid_at: s.created_at }],
     );
-    return buildCashReceivedByMonth([...paymentsInYear, ...salesAsPayments]);
-  }, [paymentsInYear, salesInYearSelesai]);
+    return buildCashReceivedByMonth([...paymentsInYear, ...salesAsPayments], businessTimezone);
+  }, [paymentsInYear, salesInYearSelesai, businessTimezone]);
 
-  const cancelForfeitByMonth = useMemo(() => buildCancelForfeitByMonth(cancelForfeitsInYear), [cancelForfeitsInYear]);
+  const cancelForfeitByMonth = useMemo(
+    () => buildCancelForfeitByMonth(cancelForfeitsInYear, businessTimezone),
+    [cancelForfeitsInYear, businessTimezone],
+  );
 
   const monthlyRows = useMemo(
     () =>
@@ -106,8 +109,9 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
         cashReceivedByMonth,
         salesInYearSelesai,
         cancelForfeitByMonth,
+        businessTimezone,
       ),
-    [monthlyBookings, cashReceivedByMonth, salesInYearSelesai, cancelForfeitByMonth],
+    [monthlyBookings, cashReceivedByMonth, salesInYearSelesai, cancelForfeitByMonth, businessTimezone],
   );
   const hasPenjualanDataMonthly = monthlyRows.some((r) => r.jumlahPenjualan > 0);
   const hasPembatalanHangusDataMonthly = monthlyRows.some((r) => r.pembatalanHangus > 0);
@@ -175,7 +179,7 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
     // lihat clipOccupiedDaysToPeriod() di reportAggregation.ts.
     Promise.all([
       fetchHistoryBookings(businessId, periodStart, periodEnd, 'overlap'),
-      fetchHistorySales(businessId, periodStart, periodEnd),
+      fetchHistorySales(businessId, periodStart, periodEnd, businessTimezone),
     ]).then(([bookingsRes, salesRes]) => {
       if (cancelled) return;
       setPerAlatBookings(bookingsRes.error ? [] : bookingsRes.rows);
@@ -185,7 +189,7 @@ export function LaporanScreen({ businessId }: { businessId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [businessId, periodStart, periodEnd]);
+  }, [businessId, periodStart, periodEnd, businessTimezone]);
 
   const perAlatResult: PerAlatReportResult = useMemo(() => {
     const activeItemRefs = activeItems.map((i) => ({ id: i.id, name: i.name, total_units: i.total_units, category: i.category }));

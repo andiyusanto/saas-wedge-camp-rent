@@ -1,5 +1,5 @@
 import type { HistoryBooking, HistorySale } from '../hooks/useHistory';
-import { rentalDays, formatDateIndo, bookingStatusLabel, computeRemainingBalance, PAYMENT_METHOD_LABEL } from './formatters';
+import { rentalDays, formatDateIndo, bookingStatusLabel, computeRemainingBalance, PAYMENT_METHOD_LABEL, toDateStrInTz } from './formatters';
 
 // Export Excel Riwayat Transaksi — permintaan Andi 29 Okt, dikoreksi 3x
 // (lihat commit message). exceljs di-import DINAMIS di buildAndDownload()
@@ -364,6 +364,9 @@ export async function downloadHistoryExcel(
   // (regresi, pola sama Barang Jual/Pembayaran di bawah: sheet "Penjualan"
   // cuma dibuat kalau ada baris).
   allFilteredSales: HistorySale[] = [],
+  // Perbaikan bug tanggal dari timestamp UTC (brief 18 Des 2026) --
+  // opsional, default 'Asia/Jakarta' (regresi aman untuk pemanggil lama).
+  timezone?: string | null,
 ): Promise<void> {
   const ExcelJS = (await import('exceljs')).default;
   const workbook = new ExcelJS.Workbook();
@@ -535,7 +538,7 @@ export async function downloadHistoryExcel(
     b.payments.map((p) => ({
       booking_number: b.booking_number ?? '',
       customer_name: b.customer?.name ?? '',
-      paid_at: excelDate(p.paid_at.slice(0, 10)),
+      paid_at: excelDate(toDateStrInTz(p.paid_at, timezone)),
       kind: p.kind,
       amount: p.amount,
     })),
@@ -582,7 +585,7 @@ export async function downloadHistoryExcel(
       const row = penjualanJualCepatSheet.addRow({
         sale_number: s.sale_number,
         customer_name: s.customer_name || 'Pembeli umum',
-        created_at: excelDate(s.created_at.slice(0, 10)),
+        created_at: excelDate(toDateStrInTz(s.created_at, timezone)),
         lines: s.lines.map((l) => `${l.name} (${l.quantity}x)`).join('; '),
         payment_method: s.payment_method ? (PAYMENT_METHOD_LABEL[s.payment_method] ?? s.payment_method) : s.serviceOrder && s.serviceOrder.work_status !== 'diambil' ? 'Bayar saat ambil' : '-',
         total_price: s.total_price,

@@ -16,7 +16,7 @@ import {
   founderInterviewNoteVisible,
   type BillingPeriod,
 } from '../lib/subscriptionConfig';
-import { getWhatsAppShareUrl, formatIDR, formatDateIndo, todayStr, addDaysStr } from '../utils/formatters';
+import { getWhatsAppShareUrl, formatIDR, formatDateIndo, todayStr, addDaysStr, toDateStrInTz } from '../utils/formatters';
 import { REFERRAL_STATUS_LABEL } from '../lib/referralLabels';
 import { copyToClipboard } from '../utils/clipboard';
 
@@ -493,7 +493,7 @@ export function LanggananScreen({
                     <p className="font-semibold text-[#26302B] truncate">{r.referred_business_name}</p>
                     <p className="text-[#6E6853]">
                       {REFERRAL_STATUS_LABEL[r.status] ?? r.status}
-                      {r.status === 'diklaim' && r.claimed_at ? ` · ${formatDateIndo(r.claimed_at.slice(0, 10))}` : ''}
+                      {r.status === 'diklaim' && r.claimed_at ? ` · ${formatDateIndo(toDateStrInTz(r.claimed_at, 'Asia/Jakarta'))}` : ''}
                     </p>
                   </div>
                   {r.status === 'siap_diklaim' && (
@@ -624,7 +624,7 @@ export function LanggananScreen({
             className="w-full flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#F1EEE2] border border-[#DBD5C1] text-xs hover:bg-[#E6E1D2] transition text-left"
           >
             <div className="min-w-0">
-              <p className="font-semibold text-[#26302B]">{formatDateIndo(p.created_at.slice(0, 10))}</p>
+              <p className="font-semibold text-[#26302B]">{formatDateIndo(toDateStrInTz(p.created_at, 'Asia/Jakarta'))}</p>
               <p className="text-[#6E6853]">
                 {METHOD_LABEL[p.method] ?? p.method} · {p.period_days} hari
               </p>

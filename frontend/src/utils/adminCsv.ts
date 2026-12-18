@@ -1,4 +1,5 @@
 import type { AdminBusinessRow } from '../hooks/useAdminBusinesses';
+import { toDateStrInTz } from './formatters';
 
 // CSV ringan (brief admin-metrik-rental 24 Nov 2026, "opsional kalau
 // ringan") -- TANPA library baru (exceljs cuma dipakai Riwayat/export
@@ -35,7 +36,7 @@ export function buildAdminBusinessesCsv(rows: AdminBusinessRow[], showTxnValue: 
       row.owner_email,
       row.status,
       row.active_until ?? '',
-      row.signed_up_at.slice(0, 10),
+      toDateStrInTz(row.signed_up_at, 'Asia/Jakarta'),
       String(row.active_items_count),
       String(row.txn_count_month),
       ...(showTxnValue ? [String(row.txn_value_month)] : []),

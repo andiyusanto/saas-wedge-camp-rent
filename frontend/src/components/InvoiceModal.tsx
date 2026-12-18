@@ -17,6 +17,7 @@ import {
   formatPickedUpEarlyLine,
   formatSaleReceiptDateTime,
   formatReceiptPrintedDate,
+  toDateStrInTz,
   PAYMENT_METHOD_LABEL,
   PAYMENT_KIND_LABEL,
 } from '../utils/formatters';
@@ -403,7 +404,7 @@ export function InvoiceModal({
           {(data.payments ?? []).map((p, i) => (
             <div key={i} className="flex justify-between">
               <span>
-                {formatDateIndo(p.paidAt.slice(0, 10))} — {PAYMENT_KIND_LABEL[p.kind] ?? p.kind}
+                {formatDateIndo(toDateStrInTz(p.paidAt, data.timezone))} — {PAYMENT_KIND_LABEL[p.kind] ?? p.kind}
                 {p.method ? ` (${PAYMENT_METHOD_LABEL[p.method] ?? p.method})` : ''}
               </span>
               <span>{formatIDR(p.amount)}</span>

@@ -6,7 +6,7 @@ import { useAdminBusinesses } from '../hooks/useAdminBusinesses';
 import type { AdminBusinessRow } from '../hooks/useAdminBusinesses';
 import { useAdminConfig } from '../hooks/useAdminConfig';
 import { AdminPaymentModal } from './AdminPaymentModal';
-import { formatDateIndo, formatIDR } from '../utils/formatters';
+import { formatDateIndo, formatIDR, toDateStrInTz } from '../utils/formatters';
 import { FOUNDER_CUTOFF_ISO, isFounderEligible } from '../lib/subscriptionConfig';
 import { buildAdminBusinessesCsv, downloadCsv } from '../utils/adminCsv';
 
@@ -269,7 +269,7 @@ export function AdminScreen({ session }: { session: Session }) {
               </div>
               <p className="text-xs text-[#6E6853] break-all min-w-0">{row.owner_email}</p>
               <p className="text-xs text-[#6E6853]">
-                Aktif sampai {row.active_until ? formatDateIndo(row.active_until) : '-'} · sejak {formatDateIndo(row.signed_up_at.slice(0, 10))}
+                Aktif sampai {row.active_until ? formatDateIndo(row.active_until) : '-'} · sejak {formatDateIndo(toDateStrInTz(row.signed_up_at, 'Asia/Jakarta'))}
               </p>
               {/* Metrik per rental (migration 076, brief admin-metrik-rental) --
                   "Nilai transaksi" ikut gerbang showTxnValue, konsisten CSV. */}

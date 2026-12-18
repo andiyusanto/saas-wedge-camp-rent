@@ -289,3 +289,23 @@ test('formatReceiptPrintedDate: createdAt kosong/undefined -> fallback ke todayS
   assert.match(todayLabel, /^\w+, \d{2}-\d{2}-\d{4}$/);
   assert.equal(formatReceiptPrintedDate(undefined, 'Asia/Jakarta'), formatReceiptPrintedDate(null, 'Asia/Jakarta'));
 });
+
+// toDateStrInTz (brief 18 Des 2026, research/brief-perbaikan-tanggal-utc-2026-12.md)
+// -- perbaikan bug ".slice(0,10)"/".slice(5,7)" langsung dari timestamp
+// UTC tanpa konversi zona (00.00-06.59 WIB jatuh ke tanggal kemarin).
+import { toDateStrInTz } from '../formatters.js';
+
+test('toDateStrInTz: 2026-11-30T18:00:00Z -> 2026-12-01 di WIB dan WITA', () => {
+  assert.equal(toDateStrInTz('2026-11-30T18:00:00Z', 'Asia/Jakarta'), '2026-12-01');
+  assert.equal(toDateStrInTz('2026-11-30T18:00:00Z', 'Asia/Makassar'), '2026-12-01');
+});
+
+test('toDateStrInTz: 2026-11-30T16:30:00Z -> 2026-11-30 di WIB, 2026-12-01 di WITA', () => {
+  assert.equal(toDateStrInTz('2026-11-30T16:30:00Z', 'Asia/Jakarta'), '2026-11-30');
+  assert.equal(toDateStrInTz('2026-11-30T16:30:00Z', 'Asia/Makassar'), '2026-12-01');
+});
+
+test('toDateStrInTz: timezone null/undefined default WIB', () => {
+  assert.equal(toDateStrInTz('2026-11-30T18:00:00Z', null), '2026-12-01');
+  assert.equal(toDateStrInTz('2026-11-30T18:00:00Z', undefined), '2026-12-01');
+});

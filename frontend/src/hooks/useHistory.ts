@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
-import { todayStr } from '../utils/formatters';
+import { todayStr, tzOffsetSuffix } from '../utils/formatters';
 import type { RentalDayMode } from '../utils/formatters';
 
 export type HistoryBookingItem = {
@@ -287,12 +287,18 @@ export async function fetchHistoryBookings(
 export async function fetchPaymentsInYear(
   businessId: string,
   year: number,
+  // Perbaikan bug tanggal dari timestamp UTC (brief 18 Des 2026) --
+  // batas tahun SEKARANG disertai offset zona RENTAL (mis. "+07:00"),
+  // bukan naive timestamp yang dibaca Postgres sebagai UTC. Opsional,
+  // default 'Asia/Jakarta' (WIB) -- regresi aman untuk pemanggil lama.
+  timezone?: string | null,
 ): Promise<{ rows: { amount: number; paid_at: string }[]; error: string | null }> {
   if (!supabase) return { rows: [], error: null };
 
   const PAGE_SIZE = 1000;
-  const from = `${year}-01-01T00:00:00`;
-  const to = `${year}-12-31T23:59:59.999`;
+  const tzOffset = tzOffsetSuffix(timezone);
+  const from = `${year}-01-01T00:00:00${tzOffset}`;
+  const to = `${year}-12-31T23:59:59.999${tzOffset}`;
 
   const { count, error: countError } = await supabase
     .from('booking_payments')
@@ -333,12 +339,16 @@ export async function fetchPaymentsInYear(
 export async function fetchCancelForfeitsInYear(
   businessId: string,
   year: number,
+  // Perbaikan bug tanggal dari timestamp UTC (brief 18 Des 2026) -- lihat
+  // catatan fetchPaymentsInYear di atas.
+  timezone?: string | null,
 ): Promise<{ rows: { amount: number; cancel_forfeit_at: string }[]; error: string | null }> {
   if (!supabase) return { rows: [], error: null };
 
   const PAGE_SIZE = 1000;
-  const from = `${year}-01-01T00:00:00`;
-  const to = `${year}-12-31T23:59:59.999`;
+  const tzOffset = tzOffsetSuffix(timezone);
+  const from = `${year}-01-01T00:00:00${tzOffset}`;
+  const to = `${year}-12-31T23:59:59.999${tzOffset}`;
 
   const { count, error: countError } = await supabase
     .from('bookings')
@@ -488,12 +498,19 @@ export async function fetchHistorySales(
   businessId: string,
   from: string,
   to: string,
+  // Perbaikan bug tanggal dari timestamp UTC (brief 18 Des 2026) -- `from`/
+  // `to` adalah tanggal KALENDER (dipilih staf di filter Riwayat), batas
+  // query terhadap created_at (timestamptz) WAJIB disertai offset zona
+  // RENTAL supaya "hari ini" di filter benar-benar cocok dengan zona
+  // tempat rental beroperasi, bukan UTC.
+  timezone?: string | null,
 ): Promise<{ rows: HistorySale[]; error: string | null }> {
   if (!supabase) return { rows: [], error: null };
 
   const PAGE_SIZE = 1000;
-  const fromTs = `${from}T00:00:00`;
-  const toTs = `${to}T23:59:59.999`;
+  const tzOffset = tzOffsetSuffix(timezone);
+  const fromTs = `${from}T00:00:00${tzOffset}`;
+  const toTs = `${to}T23:59:59.999${tzOffset}`;
 
   const { count, error: countError } = await supabase
     .from('sales')
@@ -535,12 +552,16 @@ export async function fetchHistorySales(
 export async function fetchSalesInYear(
   businessId: string,
   year: number,
+  // Perbaikan bug tanggal dari timestamp UTC (brief 18 Des 2026) -- lihat
+  // catatan fetchPaymentsInYear di atas.
+  timezone?: string | null,
 ): Promise<{ rows: { amount: number; paid_at: string }[]; error: string | null }> {
   if (!supabase) return { rows: [], error: null };
 
   const PAGE_SIZE = 1000;
-  const from = `${year}-01-01T00:00:00`;
-  const to = `${year}-12-31T23:59:59.999`;
+  const tzOffset = tzOffsetSuffix(timezone);
+  const from = `${year}-01-01T00:00:00${tzOffset}`;
+  const to = `${year}-12-31T23:59:59.999${tzOffset}`;
 
   const { count, error: countError } = await supabase
     .from('sales')
@@ -579,7 +600,7 @@ export async function fetchSalesInYear(
 // lewat/ditutup) — tidak perlu perhitungan live is_overdue/suggested_late_fee
 // seperti useTrackings, jadi query langsung ke Supabase (pola sama seperti
 // useItems.ts), bukan lewat backend.
-export function useHistory(businessId: string | undefined, from: string, to: string) {
+export function useHistory(businessId: string | undefined, from: string, to: string, timezone?: string | null) {
   const [bookings, setBookings] = useState<HistoryBooking[]>([]);
   const [sales, setSales] = useState<HistorySale[]>([]);
   const [dueTodayCount, setDueTodayCount] = useState(0);
@@ -600,7 +621,7 @@ export function useHistory(businessId: string | undefined, from: string, to: str
 
     const [{ rows: allRows, error: pageError }, { rows: saleRows, error: saleError }, dueTodayResult] = await Promise.all([
       fetchHistoryBookings(businessId, from, to, 'start_date'),
-      fetchHistorySales(businessId, from, to),
+      fetchHistorySales(businessId, from, to, timezone),
       supabase
         .from('bookings')
         .select('id', { count: 'exact', head: true })
@@ -619,7 +640,7 @@ export function useHistory(businessId: string | undefined, from: string, to: str
     setSales(saleRows);
     setDueTodayCount(dueTodayResult.count ?? 0);
     setLoading(false);
-  }, [businessId, from, to]);
+  }, [businessId, from, to, timezone]);
 
   useEffect(() => {
     refresh();

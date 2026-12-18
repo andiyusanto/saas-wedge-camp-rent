@@ -13,6 +13,7 @@ import {
   computePackageTierRates,
   detectPackageDaysFromTiers,
   tierAfterPackageDays,
+  toDateStrInTz,
   buildTierAnomalyMessage,
   tierColumnStatusText,
 } from '../utils/formatters';
@@ -667,7 +668,7 @@ function ItemFormModal({
   );
 }
 
-function ItemCard({ item, emailByUserId, onEdit, onDeactivate, onReactivate, onPreviewImage, editDisabled }: {
+function ItemCard({ item, emailByUserId, onEdit, onDeactivate, onReactivate, onPreviewImage, editDisabled, businessTimezone }: {
   item: Item;
   emailByUserId: Record<string, string>;
   onEdit: () => void;
@@ -678,6 +679,8 @@ function ItemCard({ item, emailByUserId, onEdit, onDeactivate, onReactivate, onP
   // (items UPDATE, migration 044) sudah menegakkan ini sungguhan, ini
   // cuma supaya tombolnya tidak kelihatan bisa diklik padahal akan gagal.
   editDisabled?: boolean;
+  // Perbaikan bug tanggal dari timestamp UTC (brief 18 Des 2026).
+  businessTimezone?: string | null;
 }) {
   const editorEmail = item.updated_by ? emailByUserId[item.updated_by] : null;
   const creatorEmail = item.created_by ? emailByUserId[item.created_by] : null;
@@ -755,8 +758,8 @@ function ItemCard({ item, emailByUserId, onEdit, onDeactivate, onReactivate, onP
         {item.condition_note && <p className="text-[11px] text-[#6E6853] mt-2 italic">{item.condition_note}</p>}
         <p className="text-[10px] text-[#6E6853] mt-2">
           {editorEmail && item.updated_at
-            ? `Diperbarui oleh ${editorEmail} · ${formatDateIndo(item.updated_at.slice(0, 10), false)}`
-            : `Ditambahkan${creatorEmail ? ` oleh ${creatorEmail}` : ''} · ${formatDateIndo(item.created_at.slice(0, 10), false)}`}
+            ? `Diperbarui oleh ${editorEmail} · ${formatDateIndo(toDateStrInTz(item.updated_at, businessTimezone), false)}`
+            : `Ditambahkan${creatorEmail ? ` oleh ${creatorEmail}` : ''} · ${formatDateIndo(toDateStrInTz(item.created_at, businessTimezone), false)}`}
         </p>
       </div>
 
@@ -798,6 +801,7 @@ export function ItemsScreen({
   writable = true,
   lateFeeMode,
   minRentalDays,
+  businessTimezone,
 }: {
   businessId: string;
   session: Session;
@@ -812,6 +816,10 @@ export function ItemsScreen({
   // panjang paket (N) lebih presisi daripada menghitung 0 beruntun saja.
   lateFeeMode: 'bertahap_12jam' | 'per_hari_24jam' | 'per_jam' | 'tanpa_denda' | 'custom_tiers';
   minRentalDays: number | null;
+  // Perbaikan bug tanggal dari timestamp UTC (brief 18 Des 2026) -- data
+  // alat milik rental ini, dipakai menampilkan "Ditambahkan/Diperbarui"
+  // di zona RENTAL, bukan WIB/browser.
+  businessTimezone?: string | null;
 }) {
   const { items, inactiveItems, loading, addItem, updateItem, setItemActive, refresh } = useItems(businessId);
   const { members } = useTeam(session, businessId);
@@ -981,6 +989,7 @@ export function ItemsScreen({
               onDeactivate={() => setDeactivateTarget(item)}
               onPreviewImage={setPreviewImageUrl}
               editDisabled={!writable}
+              businessTimezone={businessTimezone}
             />
           ))}
         </div>
@@ -998,6 +1007,7 @@ export function ItemsScreen({
                 onEdit={() => {}}
                 onReactivate={() => setItemActive(item.id, true)}
                 onPreviewImage={setPreviewImageUrl}
+                businessTimezone={businessTimezone}
               />
             ))}
           </div>

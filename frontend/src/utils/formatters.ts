@@ -919,6 +919,29 @@ export function formatDateTimeInTz(isoString: string, timezone: string | null | 
   return { dateStr, hh: pad2(local.getUTCHours()), mm: pad2(local.getUTCMinutes()) };
 }
 
+// Perbaikan bug tanggal dari timestamp UTC (brief 18 Des 2026,
+// research/brief-perbaikan-tanggal-utc-2026-12.md) -- SATU fungsi murni
+// dipakai di SELURUH tempat yang sebelumnya mengambil tanggal lewat
+// `isoString.slice(0, 10)`/`slice(5, 7)` langsung dari timestamp UTC
+// (created_at/paid_at/cancel_forfeit_at/dll) tanpa konversi zona --
+// kejadian 00.00-06.59 WIB jatuh ke tanggal KEMARIN (bahkan bulan/tahun
+// sebelumnya kalau pas tanggal 1), karena UTC selalu 7+ jam di belakang
+// WIB/WITA/WIT. Pola sama `toDateStrInTz()` backend (`dates.ts`), offset
+// manual (Indonesia tanpa DST) -- tapi fungsi TERPISAH, bukan dipanggil
+// lintas backend/frontend (keduanya murni, duplikasi kecil ini sengaja).
+export function toDateStrInTz(isoString: string, timezone: string | null | undefined): string {
+  return formatDateTimeInTz(isoString, timezone).dateStr;
+}
+
+// Suffix offset ISO ("+07:00" dst) untuk batas query rentang tanggal/
+// tahun (mis. `${year}-01-01T00:00:00${tzOffsetSuffix(tz)}`) -- supaya
+// Postgres membandingkan timestamptz terhadap batas zona RENTAL yang
+// benar, bukan UTC/WIB tetap kalau rentalnya WITA/WIT (migration 053).
+export function tzOffsetSuffix(timezone: string | null | undefined): string {
+  const offsetHours = TZ_OFFSET_HOURS[timezone ?? 'Asia/Jakarta'] ?? 7;
+  return `+${pad2(offsetHours)}:00`;
+}
+
 const TZ_LABEL: Record<string, string> = {
   'Asia/Jakarta': 'WIB',
   'Asia/Makassar': 'WITA',
@@ -1265,7 +1288,7 @@ export function generateWhatsAppReceipt(data: ReceiptData): string {
   const paymentsText = (data.payments ?? [])
     .map(
       (p) =>
-        `• ${formatDateIndo(p.paidAt.slice(0, 10))} ${PAYMENT_KIND_LABEL[p.kind] ?? p.kind}${p.method ? ` (${PAYMENT_METHOD_LABEL[p.method] ?? p.method})` : ''}: ${formatIDR(p.amount)}`,
+        `• ${formatDateIndo(toDateStrInTz(p.paidAt, data.timezone))} ${PAYMENT_KIND_LABEL[p.kind] ?? p.kind}${p.method ? ` (${PAYMENT_METHOD_LABEL[p.method] ?? p.method})` : ''}: ${formatIDR(p.amount)}`,
     )
     .join('\n');
 

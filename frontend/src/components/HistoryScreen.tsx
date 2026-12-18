@@ -4,7 +4,7 @@ import { History, Receipt, Wallet, AlertCircle, CalendarClock, Download, Search,
 import { ModalBackdrop, ModalPanel } from './ModalShell';
 import { useHistory } from '../hooks/useHistory';
 import { StatCard } from './StatCard';
-import { formatDateIndo, formatIDR, bookingStatusLabel, computeRemainingBalance, buildCancellationMessage, getWhatsAppShareUrl } from '../utils/formatters';
+import { formatDateIndo, formatIDR, bookingStatusLabel, computeRemainingBalance, buildCancellationMessage, getWhatsAppShareUrl, toDateStrInTz } from '../utils/formatters';
 import { MoneyInput } from './MoneyInput';
 import type { ReceiptData } from '../utils/formatters';
 import { computeHistorySummary, computeSalesSummary, downloadHistoryExcel } from '../utils/historyExport';
@@ -121,7 +121,7 @@ export function HistoryScreen({
   const [saleInvoiceData, setSaleInvoiceData] = useState<SaleReceiptData | null>(null);
   const [voidSaleTarget, setVoidSaleTarget] = useState<HistorySale | null>(null);
 
-  const { bookings, sales, dueTodayCount, loading, error, refresh } = useHistory(businessId, from, to);
+  const { bookings, sales, dueTodayCount, loading, error, refresh } = useHistory(businessId, from, to, businessTimezone);
 
   const filteredSales = sales.filter((s) => {
     const matchesCancelledVisibility = showCancelled || s.status !== 'dibatalkan';
@@ -316,7 +316,7 @@ export function HistoryScreen({
   async function handleExport() {
     setExporting(true);
     try {
-      await downloadHistoryExcel(filtered, { from, to, statusFilter, searchQuery, salesFirst: typeFilter === 'penjualan' }, visibleFilteredSales);
+      await downloadHistoryExcel(filtered, { from, to, statusFilter, searchQuery, salesFirst: typeFilter === 'penjualan' }, visibleFilteredSales, businessTimezone);
     } finally {
       setExporting(false);
     }
@@ -450,7 +450,7 @@ export function HistoryScreen({
       </div>
 
       {screenTab === 'laporan' ? (
-        <LaporanScreen businessId={businessId} />
+        <LaporanScreen businessId={businessId} businessTimezone={businessTimezone} />
       ) : (
       <>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -631,7 +631,7 @@ export function HistoryScreen({
                           DP hangus: {formatIDR(b.cancel_forfeit_amount)}
                           {b.cancel_forfeit_reason ? ` -- ${b.cancel_forfeit_reason}` : ''}
                           {b.cancel_forfeit_by_name ? ` -- oleh ${b.cancel_forfeit_by_name}` : ''}
-                          {b.cancel_forfeit_at ? ` -- ${formatDateIndo(b.cancel_forfeit_at.slice(0, 10))}` : ''}
+                          {b.cancel_forfeit_at ? ` -- ${formatDateIndo(toDateStrInTz(b.cancel_forfeit_at, businessTimezone))}` : ''}
                         </p>
                       )}
                     </td>
@@ -756,7 +756,7 @@ export function HistoryScreen({
                 <tr key={s.id} className="border-b border-[#E6E1D2] last:border-0">
                   <td className="p-3 font-semibold text-[#26302B]">{s.sale_number}</td>
                   <td className="p-3">{s.customer_name || 'Pembeli umum'}</td>
-                  <td className="p-3">{formatDateIndo(s.created_at.slice(0, 10))}</td>
+                  <td className="p-3">{formatDateIndo(toDateStrInTz(s.created_at, businessTimezone))}</td>
                   <td className="p-3 text-right font-semibold">{formatIDR(s.total_price)}</td>
                   <td className="p-3">
                     <span

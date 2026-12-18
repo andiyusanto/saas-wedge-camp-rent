@@ -1,5 +1,5 @@
 import type { HistoryBooking, HistorySale } from '../hooks/useHistory';
-import { rentalDays, computeRemainingBalance } from './formatters';
+import { rentalDays, computeRemainingBalance, toDateStrInTz } from './formatters';
 import { itemSubtotal, bookingPenaltyByType } from './historyExport';
 
 // Laporan (Riwayat Transaksi -> tab "Laporan", brief 16 Nov 2026,
@@ -106,10 +106,18 @@ export type MonthlyReportRow = {
 // ikut dijumlah apa adanya, tanpa filter status booking apa pun -- sudah
 // benar secara aritmatika (refund pada booking dibatalkan menetralkan
 // payment aslinya di bulan yang sama).
-export function buildCashReceivedByMonth(paymentsInYear: { amount: number; paid_at: string }[]): Map<number, number> {
+// timezone opsional, default 'Asia/Jakarta' (regresi aman untuk pemanggil
+// lama yang belum diperbarui) -- perbaikan bug tanggal dari timestamp UTC
+// (brief 18 Des 2026): bulan SEKARANG dibaca dari tanggal di zona RENTAL
+// (toDateStrInTz), bukan slice(5,7) mentah dari paid_at UTC (pembayaran
+// jam 00.00-06.59 WIB sebelumnya salah masuk bulan sebelumnya).
+export function buildCashReceivedByMonth(
+  paymentsInYear: { amount: number; paid_at: string }[],
+  timezone?: string | null,
+): Map<number, number> {
   const byMonth = new Map<number, number>();
   for (const p of paymentsInYear) {
-    const month = Number(p.paid_at.slice(5, 7));
+    const month = Number(toDateStrInTz(p.paid_at, timezone).slice(5, 7));
     byMonth.set(month, (byMonth.get(month) ?? 0) + p.amount);
   }
   return byMonth;
@@ -118,10 +126,13 @@ export function buildCashReceivedByMonth(paymentsInYear: { amount: number; paid_
 // DP hangus saat batal (Bagian B Gelombang 3, migration 088) -- pola
 // PERSIS buildCashReceivedByMonth di atas, basis cancel_forfeit_at (dari
 // fetchCancelForfeitsInYear(), useHistory.ts) BUKAN start_date.
-export function buildCancelForfeitByMonth(cancelForfeitsInYear: { amount: number; cancel_forfeit_at: string }[]): Map<number, number> {
+export function buildCancelForfeitByMonth(
+  cancelForfeitsInYear: { amount: number; cancel_forfeit_at: string }[],
+  timezone?: string | null,
+): Map<number, number> {
   const byMonth = new Map<number, number>();
   for (const c of cancelForfeitsInYear) {
-    const month = Number(c.cancel_forfeit_at.slice(5, 7));
+    const month = Number(toDateStrInTz(c.cancel_forfeit_at, timezone).slice(5, 7));
     byMonth.set(month, (byMonth.get(month) ?? 0) + c.amount);
   }
   return byMonth;
@@ -145,6 +156,11 @@ export function buildMonthlyReport(
   // opsional, default Map kosong (regresi aman untuk pemanggil lama/
   // rental tanpa forfeit sama sekali). Dari buildCancelForfeitByMonth().
   cancelForfeitByMonth: Map<number, number> = new Map(),
+  // Perbaikan bug tanggal dari timestamp UTC (brief 18 Des 2026) --
+  // dipakai HANYA untuk s.created_at (timestamp sungguhan). b.start_date
+  // SENGAJA TIDAK disentuh -- itu kolom DATE biasa (tanggal kalender yang
+  // dipilih staf), bukan timestamp UTC yang perlu dikonversi zona.
+  timezone?: string | null,
 ): MonthlyReportRow[] {
   const byMonth = new Map<number, HistoryBooking[]>();
   for (const b of bookingsInYearExcludingCancelled) {
@@ -156,7 +172,7 @@ export function buildMonthlyReport(
 
   const salesByMonth = new Map<number, HistorySale[]>();
   for (const s of salesInYearExcludingCancelled) {
-    const month = Number(s.created_at.slice(5, 7));
+    const month = Number(toDateStrInTz(s.created_at, timezone).slice(5, 7));
     const list = salesByMonth.get(month) ?? [];
     list.push(s);
     salesByMonth.set(month, list);

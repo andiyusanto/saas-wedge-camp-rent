@@ -18,6 +18,7 @@ import {
   formatRentalDuration,
   formatPickedUpEarlyLine,
   formatSaleReceiptDateTime,
+  toDateStrInTz,
   PAYMENT_METHOD_LABEL,
   PAYMENT_KIND_LABEL,
 } from './formatters';
@@ -230,7 +231,7 @@ export function buildThermalReceiptDoc(data: ReceiptData, paperWidth: PaperWidth
     addRule();
     addText('RIWAYAT PEMBAYARAN', { bold: true });
     for (const p of data.payments ?? []) {
-      const label = `${formatDateIndo(p.paidAt.slice(0, 10))} ${PAYMENT_KIND_LABEL[p.kind] ?? p.kind}${p.method ? ` (${PAYMENT_METHOD_LABEL[p.method] ?? p.method})` : ''}`;
+      const label = `${formatDateIndo(toDateStrInTz(p.paidAt, data.timezone))} ${PAYMENT_KIND_LABEL[p.kind] ?? p.kind}${p.method ? ` (${PAYMENT_METHOD_LABEL[p.method] ?? p.method})` : ''}`;
       addPriceRow(label, formatIDR(p.amount));
     }
   }

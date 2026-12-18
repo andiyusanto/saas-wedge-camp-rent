@@ -8,7 +8,7 @@ import type { CustomerType } from '../hooks/useCustomerTypes';
 import { useCustomerVouchers, fetchVoucherProgress } from '../hooks/useCustomerVouchers';
 import { supabase } from '../lib/supabaseClient';
 import type { MemberRole } from '../hooks/useBusiness';
-import { formatDateIndo, formatIDR } from '../utils/formatters';
+import { formatDateIndo, formatIDR, todayStr, toDateStrInTz } from '../utils/formatters';
 import type { ReceiptData, SaleReceiptData } from '../utils/formatters';
 import { InvoiceModal } from './InvoiceModal';
 import { SaleInvoiceModal } from './SaleInvoiceModal';
@@ -200,7 +200,7 @@ function CustomerDetailModal({
           }
         : null,
       isReprint: true,
-      reprintedAt: formatDateIndo(new Date().toISOString().slice(0, 10), false),
+      reprintedAt: todayStr(),
     });
   }
 
@@ -245,7 +245,7 @@ function CustomerDetailModal({
       rentalDayMode: extras.rentalDayMode,
       payments: extras.payments.map((p) => ({ amount: p.amount, method: p.method, kind: p.kind, note: p.note, paidAt: p.paid_at })),
       isReprint: true,
-      reprintedAt: formatDateIndo(new Date().toISOString().slice(0, 10), false),
+      reprintedAt: todayStr(),
       createdAt: h.created_at,
       discountTypeName: extras.discountTypeName,
       discountPercent: extras.discountPercent,
@@ -365,7 +365,7 @@ function CustomerDetailModal({
                             {s.status === 'dibatalkan' && <span className="ml-1.5 text-[#A8412E]">(Dibatalkan)</span>}
                           </p>
                           <p className="text-[#6E6853]">
-                            {formatDateIndo(s.created_at.slice(0, 10), false)} {isOwner && `· ${formatIDR(s.total_price)}`}
+                            {formatDateIndo(toDateStrInTz(s.created_at, businessTimezone), false)} {isOwner && `· ${formatIDR(s.total_price)}`}
                           </p>
                         </div>
                         <button onClick={() => openSaleNota(s)} className="p-1.5 rounded-lg bg-white border border-[#DBD5C1] text-[#2B4739] shrink-0" title="Lihat Nota">

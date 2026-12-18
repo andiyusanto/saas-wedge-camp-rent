@@ -9,7 +9,7 @@ import { BusinessInfoSection } from './BusinessInfoSection';
 import { RentalSchemeCard } from './RentalSchemeCard';
 import { CustomerTypesSection } from './CustomerTypesSection';
 import { VoucherSettingsCard } from './VoucherSettingsCard';
-import { formatDateIndo } from '../utils/formatters';
+import { formatDateIndo, toDateStrInTz } from '../utils/formatters';
 
 function inviteUrl(code: string) {
   return `${window.location.origin}${window.location.pathname}?invite=${code}`;
@@ -124,7 +124,7 @@ export function TeamScreen({
                 <p className="font-semibold text-[#26302B]">
                   {inv.role === 'owner' ? 'Pemilik (co-owner)' : 'Karyawan'}
                 </p>
-                <p className="text-[#6E6853]">Kedaluwarsa {formatDateIndo(inv.expires_at.slice(0, 10))}</p>
+                <p className="text-[#6E6853]">Kedaluwarsa {formatDateIndo(toDateStrInTz(inv.expires_at, 'Asia/Jakarta'))}</p>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
@@ -153,7 +153,7 @@ export function TeamScreen({
           <div key={m.id} className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#F1EEE2] border border-[#DBD5C1] text-xs">
             <div className="min-w-0">
               <p className="font-semibold text-[#26302B] truncate">{m.email}</p>
-              <p className="text-[#6E6853]">{m.role === 'owner' ? 'Pemilik' : 'Karyawan'} · sejak {formatDateIndo(m.created_at.slice(0, 10))}</p>
+              <p className="text-[#6E6853]">{m.role === 'owner' ? 'Pemilik' : 'Karyawan'} · sejak {formatDateIndo(toDateStrInTz(m.created_at, 'Asia/Jakarta'))}</p>
             </div>
             {m.user_id !== session.user.id && (
               <button
