@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import sharp from 'sharp';
 import { createRequestClient } from '../lib/supabaseClient.js';
 import { uploadToR2, uploadToR2Private } from '../lib/r2.js';
-import { reencodeToWebp } from '../lib/imageEncode.js';
+import { reencodeToWebp, CUSTOMER_PHOTO_WEBP_QUALITY, LOGO_MAX_DIMENSION } from '../lib/imageEncode.js';
 
 const router = Router();
 
@@ -254,10 +254,25 @@ router.post('/uploads/customer-photo', async (req, res) => {
     return;
   }
 
-  const key = `customers/${businessId}/${crypto.randomUUID()}.${decoded.extension}`;
+  // Re-encode WebP (brief lanjutan 20 Des 2026, sama akar masalah item-
+  // image di atas: Safari diam-diam substitusi PNG lossless, buffer asli
+  // sebelumnya disimpan apa adanya) -- quality LEBIH TINGGI (85) daripada
+  // foto alat (80) karena dipakai mengenali wajah saat sengketa jaminan.
+  // Yang TIDAK berubah: key tetap PRIVAT (bucket private, tanpa URL
+  // publik baru), pola folder sama (customers/{businessId}/...), satu-
+  // satunya perubahan ekstensi jadi .webp.
+  let reencoded: Buffer;
+  try {
+    reencoded = await reencodeToWebp(decoded.buffer, undefined, CUSTOMER_PHOTO_WEBP_QUALITY);
+  } catch {
+    res.status(400).json({ error: 'Gambar tidak bisa diproses, coba file lain.' });
+    return;
+  }
+
+  const key = `customers/${businessId}/${crypto.randomUUID()}.webp`;
 
   try {
-    await uploadToR2Private(key, decoded.buffer, decoded.mimeType);
+    await uploadToR2Private(key, reencoded, 'image/webp');
     res.status(201).json({ key });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
@@ -296,10 +311,21 @@ router.post('/uploads/business-logo', async (req, res) => {
     return;
   }
 
-  const key = `logos/${businessId}/${crypto.randomUUID()}.${decoded.extension}`;
+  // Re-encode WebP (brief lanjutan 20 Des 2026, sama pola item-image) --
+  // dimensi MAKS TETAP 512px (tidak diubah, resize browser sudah ke situ),
+  // quality default item (80) sudah cukup untuk logo kecil.
+  let reencoded: Buffer;
+  try {
+    reencoded = await reencodeToWebp(decoded.buffer, LOGO_MAX_DIMENSION);
+  } catch {
+    res.status(400).json({ error: 'Gambar tidak bisa diproses, coba file lain.' });
+    return;
+  }
+
+  const key = `logos/${businessId}/${crypto.randomUUID()}.webp`;
 
   try {
-    const url = await uploadToR2(key, decoded.buffer, decoded.mimeType);
+    const url = await uploadToR2(key, reencoded, 'image/webp');
     res.status(201).json({ url });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });

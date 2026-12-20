@@ -5,7 +5,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
-import { reencodeToWebp, ITEM_PHOTO_MAX_DIMENSION } from '../imageEncode.js';
+import {
+  reencodeToWebp,
+  ITEM_PHOTO_MAX_DIMENSION,
+  CUSTOMER_PHOTO_WEBP_QUALITY,
+  LOGO_MAX_DIMENSION,
+} from '../imageEncode.js';
 
 async function makePng(width: number, height: number): Promise<Buffer> {
   // Noise acak (bukan warna solid) supaya PNG-nya BENAR-BENAR besar --
@@ -90,4 +95,31 @@ test('quality/maxDimension kustom dihormati', async () => {
   const meta = await sharp(webp).metadata();
   assert.ok(meta.width! <= 500);
   assert.ok(meta.height! <= 500);
+});
+
+// Brief lanjutan 20 Des 2026 -- foto penyewa & logo usaha dikompres lewat
+// konstanta bernama yang sama dipakai uploads.ts (/uploads/customer-photo,
+// /uploads/business-logo), bukan angka ditulis ulang di dua tempat.
+test('foto penyewa: dimensi default (maxDimension=undefined jatuh ke 1000) tapi quality 85, lebih besar dari quality item 80', async () => {
+  const png = await makePng(2000, 2000);
+  const customerWebp = await reencodeToWebp(png, undefined, CUSTOMER_PHOTO_WEBP_QUALITY);
+  const itemWebp = await reencodeToWebp(png, undefined, 80);
+  const meta = await sharp(customerWebp).metadata();
+
+  assert.equal(meta.format, 'webp');
+  assert.ok(meta.width! <= ITEM_PHOTO_MAX_DIMENSION);
+  assert.ok(meta.height! <= ITEM_PHOTO_MAX_DIMENSION);
+  // Quality lebih tinggi untuk wajah -> ukuran file TIDAK LEBIH KECIL dari quality 80.
+  assert.ok(customerWebp.length >= itemWebp.length, `quality 85 (${customerWebp.length}) harus >= quality 80 (${itemWebp.length})`);
+});
+
+test('logo usaha: dimensi di-cap ke 512px (LOGO_MAX_DIMENSION), bukan 1000px default item', async () => {
+  const png = await makePng(2000, 2000);
+  const webp = await reencodeToWebp(png, LOGO_MAX_DIMENSION);
+  const meta = await sharp(webp).metadata();
+
+  assert.equal(meta.format, 'webp');
+  assert.equal(LOGO_MAX_DIMENSION, 512);
+  assert.ok(meta.width! <= 512, `lebar ${meta.width} harus <= 512`);
+  assert.ok(meta.height! <= 512, `tinggi ${meta.height} harus <= 512`);
 });
