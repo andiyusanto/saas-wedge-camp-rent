@@ -99,6 +99,13 @@ router.post('/bookings', async (req, res) => {
     manual_discount_reason,
     // Catatan Transaksi (migration 095) -- opsional, teks bebas <=500.
     note,
+    // Alamat pelanggan lama diperbarui lewat Catat Transaksi (brief 20 Des
+    // 2026, bug alamat hilang) -- HANYA kalau customer_id dikirim (staf
+    // sudah memilih pelanggan existing) DAN klien sudah memutuskan nilai
+    // ini beda dari yang tersimpan (resolveCustomerAddressUpdate di
+    // NewBookingModal.tsx) -- bukan dipakai untuk membuat pelanggan baru,
+    // itu tetap lewat `customer.address` di atas.
+    customer_address_update,
   } = req.body ?? {};
 
   const requestedItems = items as BookingItemInput[] | undefined;
@@ -494,6 +501,30 @@ router.post('/bookings', async (req, res) => {
     }
   }
 
+  // Alamat pelanggan lama diperbarui (brief 20 Des 2026, bug alamat
+  // hilang) -- pola SAMA PERSIS catatan transaksi di atas: ditulis
+  // TERPISAH setelah create_booking_atomic sukses (RPC inti tidak
+  // diubah di masa freeze), non-blocking kalau gagal. customer_id wajib
+  // ada (pelanggan existing, bukan yang baru dibuat RPC di atas) --
+  // customer_address_update sendiri sudah dipastikan NewBookingModal.tsx
+  // tidak pernah string kosong (resolveCustomerAddressUpdate), tapi
+  // dicek ulang di sini juga (defense in depth, konsisten pola endpoint
+  // lain yang tidak mempercayai payload client mentah-mentah untuk
+  // keputusan "tulis atau tidak").
+  let addressUpdateWarning: string | null = null;
+  if (customer_id && typeof customer_address_update === 'string' && customer_address_update.trim() !== '') {
+    const { data: addrRows, error: addrUpdateError } = await supabase
+      .from('customers')
+      .update({ address: customer_address_update.trim() })
+      .eq('id', customer_id)
+      .eq('business_id', businessId)
+      .select('id');
+    if (addrUpdateError || !addrRows || addrRows.length !== 1) {
+      console.error('[bookings] gagal memperbarui alamat pelanggan', customer_id, addrUpdateError?.message);
+      addressUpdateWarning = 'Transaksi tersimpan, tapi alamat pelanggan gagal diperbarui.';
+    }
+  }
+
   res.status(201).json({
     id: bookingRow.booking_id,
     booking_number: bookingRow.booking_number,
@@ -519,6 +550,7 @@ router.post('/bookings', async (req, res) => {
     manual_discount_amount: bookingRow.manual_discount_amount ?? 0,
     note: noteWarning ? null : noteStr,
     noteWarning,
+    addressUpdateWarning,
   });
 });
 

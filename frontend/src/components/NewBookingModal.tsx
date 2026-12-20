@@ -17,6 +17,7 @@ import { saveBookingDraft, deleteBookingDraft, getBookingDraft, isDraftDataMeani
 import type { BookingDraftData } from '../hooks/useBookingDrafts';
 import { uploadCustomerPhoto } from '../utils/customerPhotoUpload';
 import { filterKeepingSelected, matchesSearchQuery } from '../utils/search';
+import { resolveAutoMatchFieldValue, resolveCustomerAddressUpdate } from '../utils/customerFieldMerge';
 import { MoneyInput } from './MoneyInput';
 import { sanitizePastedAmount, numberToCanonicalDigits } from '../utils/money';
 import {
@@ -1272,7 +1273,7 @@ export function NewBookingModal({
     phoneMatchDebounceRef.current = setTimeout(async () => {
       const match = await findCustomerByPhone(business.id, customerPhone);
       if (match) {
-        await selectCustomer(match);
+        await selectCustomer(match, { preserveTyped: true });
         setAutoMatchedByPhone(true);
       }
     }, 500);
@@ -1313,10 +1314,21 @@ export function NewBookingModal({
     searchDebounceRef.current = setTimeout(() => searchCustomers(value), 300);
   }
 
-  async function selectCustomer(match: CustomerMatch) {
-    setCustomerName(match.name);
+  // `preserveTyped` dipakai HANYA oleh auto-match WA (jalur otomatis,
+  // bukan staf memilih dari daftar saran nama) -- field yang staf SUDAH
+  // ketik (non-kosong) tidak boleh ditimpa balik oleh data pelanggan
+  // tersimpan (brief 20 Des 2026, bug alamat hilang). Memilih manual dari
+  // daftar saran TETAP mengisi penuh seperti sebelumnya (preserveTyped
+  // default false).
+  async function selectCustomer(match: CustomerMatch, options?: { preserveTyped?: boolean }) {
+    if (options?.preserveTyped) {
+      setCustomerName((prev) => resolveAutoMatchFieldValue(prev, match.name));
+      setCustomerAddress((prev) => resolveAutoMatchFieldValue(prev, match.address ?? null));
+    } else {
+      setCustomerName(match.name);
+      setCustomerAddress(match.address ?? '');
+    }
     setCustomerPhone(match.phone ?? '');
-    setCustomerAddress(match.address ?? '');
     setSelectedCustomerId(match.id);
     setSelectedCustomer(match);
     setApplyDiscount(true);
@@ -1423,6 +1435,9 @@ export function NewBookingModal({
       // transaksi tersimpan tapi catatannya gagal disimpan (non-blocking).
       note?: string | null;
       noteWarning?: string | null;
+      // Alamat pelanggan lama (brief 20 Des 2026) -- non-blocking, pola
+      // sama noteWarning.
+      addressUpdateWarning?: string | null;
     };
     try {
       body = await apiFetch(session, '/api/bookings', {
@@ -1430,7 +1445,15 @@ export function NewBookingModal({
         body: JSON.stringify({
           businessId: business.id,
           ...(selectedCustomerId
-            ? { customer_id: selectedCustomerId }
+            ? {
+                customer_id: selectedCustomerId,
+                // Alamat yang staf ketik untuk pelanggan LAMA (brief 20 Des
+                // 2026) -- cuma dikirim kalau beda dari yang tersimpan
+                // (trimmed) DAN tidak kosong (mengosongkan tidak pernah
+                // menghapus alamat lama). null = tidak perlu menulis apa
+                // pun, backend tidak menyentuh customers.address sama sekali.
+                customer_address_update: resolveCustomerAddressUpdate(customerAddress, selectedCustomer?.address ?? null),
+              }
             : { customer: { name: customerName, phone: customerPhone || null, address: customerAddress || null } }),
           customer_photo_key: customerPhotoKey || null,
           start_date: startDate,
@@ -1573,6 +1596,9 @@ export function NewBookingModal({
     }
     if (body.noteWarning) {
       window.alert(body.noteWarning);
+    }
+    if (body.addressUpdateWarning) {
+      window.alert(body.addressUpdateWarning);
     }
     onSaved(body.id);
   }
@@ -1840,10 +1866,14 @@ export function NewBookingModal({
                 <input
                   type="text"
                   value={customerAddress}
-                  onChange={(e) => {
-                    setCustomerAddress(e.target.value);
-                    dropSelectionIfAny();
-                  }}
+                  // Mengetik alamat TIDAK melepas pelanggan terpilih (bug
+                  // 20 Des 2026: dulu dropSelectionIfAny() di sini bikin
+                  // auto-match WA re-fire ~500ms kemudian dan menimpa balik
+                  // ketikan staf dengan alamat lama/kosong dari DB). Beda
+                  // dari Nama/No. WA yang memang sengaja tetap melepas
+                  // pilihan kalau diubah (keputusan Andi, nomor/nama beda =
+                  // kemungkinan pelanggan lain).
+                  onChange={(e) => setCustomerAddress(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
                 />
               </div>
