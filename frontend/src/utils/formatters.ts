@@ -853,6 +853,12 @@ export type SaleReceiptData = {
   isReprint?: boolean;
   reprintedAt?: string | null;
   serviceOrder?: SaleServiceOrderData | null;
+  // Potongan Harga Manual (brief Varisha 2, migration 096) -- HANYA
+  // Jual Cepat biasa (tanpa serviceOrder, RPC menolak kombinasi
+  // keduanya). totalPrice SUDAH net-potongan -- field ini murni untuk
+  // baris "Potongan: -Rp X" di struk, kosong/0 = tampilan persis
+  // sebelum fitur ini (pola manualDiscountAmount ReceiptData sewa).
+  manualDiscountAmount?: number;
 };
 
 const SALE_PAYMENT_METHOD_LABEL: Record<string, string> = {
@@ -894,7 +900,7 @@ Tanggal: ${formatSaleReceiptDateTime(data.createdAt, data.timezone)}
 *BARANG/JASA:*
 ${linesText}
 ---------------------------------------${so ? `\n${serviceOrderDueLine(so)}${so.itemNote ? `\nCatatan: ${so.itemNote}` : ''}\n---------------------------------------` : ''}
-Cara Bayar: ${saleReceiptPaymentLabel(data)}
+${data.manualDiscountAmount && data.manualDiscountAmount > 0 ? `Potongan: -${formatIDR(data.manualDiscountAmount)}\n` : ''}Cara Bayar: ${saleReceiptPaymentLabel(data)}
 *TOTAL: ${formatIDR(data.totalPrice)}*${data.status === 'dibatalkan' ? '\n\n*PENJUALAN INI SUDAH DIBATALKAN*' : ''}
 ---------------------------------------
 ${data.businessName}${data.businessAddress ? `\n${data.businessAddress}` : ''}`;

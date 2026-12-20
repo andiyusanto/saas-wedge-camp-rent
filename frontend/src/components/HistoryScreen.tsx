@@ -125,8 +125,12 @@ export function HistoryScreen({
   const [typeFilter, setTypeFilter] = useState<'semua' | 'sewa' | 'penjualan'>('semua');
   const [saleInvoiceData, setSaleInvoiceData] = useState<SaleReceiptData | null>(null);
   const [voidSaleTarget, setVoidSaleTarget] = useState<HistorySale | null>(null);
+  // Berdasarkan Mulai Sewa/Tanggal dicatat (brief Varisha 2) -- default
+  // 'start_date', regresi aman. Dropdown opsional di bawah: hanya 2
+  // pilihan yang relevan untuk Riwayat ('overlap' khusus Laporan).
+  const [dateMode, setDateMode] = useState<'start_date' | 'created_at'>('start_date');
 
-  const { bookings, sales, dueTodayCount, loading, error, refresh } = useHistory(businessId, from, to, businessTimezone);
+  const { bookings, sales, dueTodayCount, loading, error, refresh } = useHistory(businessId, from, to, businessTimezone, dateMode);
 
   const filteredSales = sales.filter((s) => {
     const matchesCancelledVisibility = showCancelled || s.status !== 'dibatalkan';
@@ -143,6 +147,7 @@ export function HistoryScreen({
       lines: s.lines.map((l) => ({ name: l.name, quantity: l.quantity, unitPrice: l.price_at_sale, subtotal: l.subtotal })),
       paymentMethod: s.payment_method,
       totalPrice: s.total_price,
+      manualDiscountAmount: s.manual_discount_amount > 0 ? s.manual_discount_amount : undefined,
       status: s.status,
       businessName,
       businessAddress,
@@ -387,6 +392,17 @@ export function HistoryScreen({
               <option value="semua">Semua</option>
               <option value="sewa">Sewa</option>
               <option value="penjualan">Penjualan</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-[#6E6853]">
+            Berdasarkan
+            <select
+              value={dateMode}
+              onChange={(e) => setDateMode(e.target.value as 'start_date' | 'created_at')}
+              className="px-3 py-1.5 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-xs"
+            >
+              <option value="start_date">Mulai Sewa</option>
+              <option value="created_at">Tanggal dicatat</option>
             </select>
           </label>
           <label className="flex flex-col gap-1 text-xs text-[#6E6853]">
@@ -770,7 +786,15 @@ export function HistoryScreen({
                   <td className="p-3 font-semibold text-[#26302B]">{s.sale_number}</td>
                   <td className="p-3">{s.customer_name || 'Pembeli umum'}</td>
                   <td className="p-3">{formatDateIndo(toDateStrInTz(s.created_at, businessTimezone))}</td>
-                  <td className="p-3 text-right font-semibold">{formatIDR(s.total_price)}</td>
+                  <td className="p-3 text-right font-semibold">
+                    {formatIDR(s.total_price)}
+                    {s.manual_discount_amount > 0 && (
+                      <p className="text-[10px] font-normal text-[#A65C2A]">
+                        Potongan ({formatIDR(s.manual_discount_amount)}) {s.manual_discount_reason ? `— ${s.manual_discount_reason}` : ''}{' '}
+                        {s.manual_discount_by_name ? `— oleh ${s.manual_discount_by_name}` : ''}
+                      </p>
+                    )}
+                  </td>
                   <td className="p-3">
                     <span
                       className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { createRequestClient } from '../lib/supabaseClient.js';
 import { resolveActorName } from '../lib/audit.js';
+import { validateManualDiscount } from '../lib/validation.js';
 
 const router = Router();
 
@@ -16,7 +17,16 @@ router.post('/sales', async (req, res) => {
     return;
   }
 
-  const { businessId, items, payment_method, customer_id, customer_name, service_order } = req.body as {
+  const {
+    businessId,
+    items,
+    payment_method,
+    customer_id,
+    customer_name,
+    service_order,
+    manual_discount_amount,
+    manual_discount_reason,
+  } = req.body as {
     businessId?: string;
     items?: { sale_item_id: string; quantity: number }[];
     payment_method?: string | null;
@@ -28,6 +38,12 @@ router.post('/sales', async (req, res) => {
     // WAJIB payment_method null -- cara bayarnya belum ditentukan,
     // baru dipilih nanti saat Sudah Diambil.
     service_order?: { due_date: string; due_time?: string | null; item_note?: string | null; pay_now: boolean } | null;
+    // Potongan Harga Manual (brief Varisha 2, migration 096) -- HANYA
+    // untuk Jual Cepat biasa, RPC menolak keras kalau dipakai bersama
+    // service_order (lihat migration 096). QuickSaleModal.tsx sudah
+    // menyembunyikan/mereset kontrolnya saat service order dicentang.
+    manual_discount_amount?: number | null;
+    manual_discount_reason?: string | null;
   };
 
   if (!businessId) {
@@ -36,6 +52,16 @@ router.post('/sales', async (req, res) => {
   }
   if (!Array.isArray(items) || items.length < 1) {
     res.status(400).json({ error: 'Pilih minimal satu barang/jasa' });
+    return;
+  }
+
+  const discount = validateManualDiscount(manual_discount_amount, manual_discount_reason);
+  if (discount.error) {
+    res.status(400).json({ error: discount.error });
+    return;
+  }
+  if (discount.amount > 0 && service_order) {
+    res.status(400).json({ error: 'Potongan belum didukung untuk Order Jasa' });
     return;
   }
 
@@ -84,6 +110,8 @@ router.post('/sales', async (req, res) => {
     p_service_order: service_order
       ? { due_date: service_order.due_date, due_time: service_order.due_time ?? null, item_note: service_order.item_note ?? null, pay_now: service_order.pay_now }
       : null,
+    p_manual_discount_amount: discount.amount,
+    p_manual_discount_reason: discount.reason,
   });
 
   if (error) {

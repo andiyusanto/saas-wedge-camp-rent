@@ -214,7 +214,12 @@ function mapBooking(row: RawBooking): HistoryBooking {
 // keterpakaian bisa dipotong ke periode (koordinator 16 Nov 2026, lihat
 // utils/reportAggregation.ts clipOccupiedDaysToPeriod()) tanpa
 // kehilangan booking yang melintasi batas periode.
-export type HistoryDateFilterMode = 'start_date' | 'overlap';
+// 'created_at' -- booking yang DICATAT (bookings.created_at, di zona
+// RENTAL, pola fetchPaymentsInYear/fetchHistorySales) di [from,to] --
+// brief Varisha 2 (toggle Riwayat "Berdasarkan: Mulai Sewa/Tanggal
+// dicatat"), default tetap 'start_date' (regresi aman). Laporan TIDAK
+// memakai mode ini sama sekali.
+export type HistoryDateFilterMode = 'start_date' | 'overlap' | 'created_at';
 
 // Diekstrak dari useHistory() di bawah (TIDAK diubah perilakunya) supaya
 // bisa dipakai juga oleh useLaporanData.ts dengan filter tanggal yang
@@ -232,22 +237,38 @@ export async function fetchHistoryBookings(
   from: string,
   to: string,
   mode: HistoryDateFilterMode = 'start_date',
+  // Dipakai HANYA untuk mode 'created_at' (timestamptz, zona RENTAL --
+  // pola fetchHistorySales/fetchPaymentsInYear). Diabaikan untuk
+  // 'start_date'/'overlap' (kolom date, tidak perlu offset zona).
+  timezone?: string | null,
 ): Promise<{ rows: HistoryBooking[]; error: string | null }> {
   if (!supabase) return { rows: [], error: null };
 
   const PAGE_SIZE = 1000;
+  const tzOffset = tzOffsetSuffix(timezone);
+  const createdFromTs = `${from}T00:00:00${tzOffset}`;
+  const createdToTs = `${to}T23:59:59.999${tzOffset}`;
 
   // mode 'overlap': booking yang rentangnya bersinggungan dengan [from,to]
   // -- start_date <= to DAN end_date >= from (termasuk booking yang mulai
   // sebelum `from` tapi masih berlangsung, atau berakhir sesudah `to`).
+  // mode 'created_at': booking yang DICATAT (bookings.created_at) di
+  // [from,to], timestamptz dengan offset zona rental (brief Varisha 2,
+  // toggle Riwayat "Tanggal dicatat").
   const countBase = supabase.from('bookings').select('id', { count: 'exact', head: true }).eq('business_id', businessId);
-  const countQuery = mode === 'start_date' ? countBase.gte('start_date', from).lte('start_date', to) : countBase.lte('start_date', to).gte('end_date', from);
+  const countQuery =
+    mode === 'start_date'
+      ? countBase.gte('start_date', from).lte('start_date', to)
+      : mode === 'created_at'
+        ? countBase.gte('created_at', createdFromTs).lte('created_at', createdToTs)
+        : countBase.lte('start_date', to).gte('end_date', from);
   const { count, error: countError } = await countQuery;
   if (countError) return { rows: [], error: countError.message };
 
   const totalPages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE));
   const pageIndexes = Array.from({ length: totalPages }, (_, i) => i);
 
+  const orderCol = mode === 'created_at' ? 'created_at' : 'start_date';
   const pageResults = await Promise.all(
     pageIndexes.map((pageIndex) => {
       const offset = pageIndex * PAGE_SIZE;
@@ -255,9 +276,14 @@ export async function fetchHistoryBookings(
         .from('bookings')
         .select(SELECT_FIELDS)
         .eq('business_id', businessId)
-        .order('start_date', { ascending: false })
+        .order(orderCol, { ascending: false })
         .order('id', { ascending: false });
-      const filtered = mode === 'start_date' ? base.gte('start_date', from).lte('start_date', to) : base.lte('start_date', to).gte('end_date', from);
+      const filtered =
+        mode === 'start_date'
+          ? base.gte('start_date', from).lte('start_date', to)
+          : mode === 'created_at'
+            ? base.gte('created_at', createdFromTs).lte('created_at', createdToTs)
+            : base.lte('start_date', to).gte('end_date', from);
       return filtered.range(offset, offset + PAGE_SIZE - 1);
     }),
   );
@@ -424,6 +450,11 @@ export type HistorySale = {
   lines: { line_id: string; sale_item_id: string | null; name: string; quantity: number; price_at_sale: number; subtotal: number; is_service: boolean }[];
   serviceOrder: HistorySaleServiceOrder | null;
   payments: HistorySalePayment[];
+  // Potongan Harga Manual (brief Varisha 2, migration 096) -- HANYA
+  // Jual Cepat biasa (serviceOrder null). total_price SUDAH net-potongan.
+  manual_discount_amount: number;
+  manual_discount_reason: string | null;
+  manual_discount_by_name: string | null;
 };
 
 type RawSale = {
@@ -445,10 +476,14 @@ type RawSale = {
     | null;
   service_orders: HistorySaleServiceOrder | HistorySaleServiceOrder[] | null;
   sale_payments: HistorySalePayment[] | null;
+  manual_discount_amount: number;
+  manual_discount_reason: string | null;
+  manual_discount_by_name: string | null;
 };
 
 const SALES_SELECT_FIELDS =
   'id, sale_number, customer_name, customers(name), payment_method, total_price, status, cancel_reason, created_at, ' +
+  'manual_discount_amount, manual_discount_reason, manual_discount_by_name, ' +
   'sale_lines(id, sale_item_id, name, quantity, price_at_sale, subtotal, sale_items(is_service)), ' +
   'service_orders(id, work_status, due_date, due_time, item_note), sale_payments(amount, kind, method, paid_at)';
 
@@ -479,6 +514,9 @@ function mapSale(row: RawSale): HistorySale {
     })),
     serviceOrder: serviceOrder ?? null,
     payments: row.sale_payments ?? [],
+    manual_discount_amount: row.manual_discount_amount ?? 0,
+    manual_discount_reason: row.manual_discount_reason,
+    manual_discount_by_name: row.manual_discount_by_name,
   };
 }
 
@@ -600,7 +638,16 @@ export async function fetchSalesInYear(
 // lewat/ditutup) — tidak perlu perhitungan live is_overdue/suggested_late_fee
 // seperti useTrackings, jadi query langsung ke Supabase (pola sama seperti
 // useItems.ts), bukan lewat backend.
-export function useHistory(businessId: string | undefined, from: string, to: string, timezone?: string | null) {
+export function useHistory(
+  businessId: string | undefined,
+  from: string,
+  to: string,
+  timezone?: string | null,
+  // Toggle Riwayat "Berdasarkan: Mulai Sewa/Tanggal dicatat" (brief
+  // Varisha 2) -- default 'start_date', regresi aman. 'overlap' tidak
+  // dipakai di sini (khusus Laporan per Alat).
+  dateMode: HistoryDateFilterMode = 'start_date',
+) {
   const [bookings, setBookings] = useState<HistoryBooking[]>([]);
   const [sales, setSales] = useState<HistorySale[]>([]);
   const [dueTodayCount, setDueTodayCount] = useState(0);
@@ -620,7 +667,7 @@ export function useHistory(businessId: string | undefined, from: string, to: str
     setError(null);
 
     const [{ rows: allRows, error: pageError }, { rows: saleRows, error: saleError }, dueTodayResult] = await Promise.all([
-      fetchHistoryBookings(businessId, from, to, 'start_date'),
+      fetchHistoryBookings(businessId, from, to, dateMode, timezone),
       fetchHistorySales(businessId, from, to, timezone),
       supabase
         .from('bookings')
@@ -640,7 +687,7 @@ export function useHistory(businessId: string | undefined, from: string, to: str
     setSales(saleRows);
     setDueTodayCount(dueTodayResult.count ?? 0);
     setLoading(false);
-  }, [businessId, from, to, timezone]);
+  }, [businessId, from, to, timezone, dateMode]);
 
   useEffect(() => {
     refresh();

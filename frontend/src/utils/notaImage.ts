@@ -332,6 +332,9 @@ export function buildSaleNotaImageLines(data: SaleReceiptData): NotaImageModel {
     }
     lines.push({ kind: 'divider' });
   }
+  if (data.manualDiscountAmount && data.manualDiscountAmount > 0) {
+    lines.push({ kind: 'summary-row', label: 'Potongan', value: `-${formatIDR(data.manualDiscountAmount)}`, bold: false });
+  }
   lines.push({ kind: 'summary-row', label: 'Cara Bayar', value: saleReceiptPaymentLabel(data), bold: false });
   lines.push({ kind: 'summary-row', label: 'TOTAL', value: formatIDR(data.totalPrice), bold: true, accent: 'primary' });
   if (data.status === 'dibatalkan') {

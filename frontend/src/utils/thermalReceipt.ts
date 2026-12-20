@@ -319,6 +319,9 @@ export function buildThermalSaleReceiptDoc(data: SaleReceiptData, paperWidth: Pa
     addRule();
   }
 
+  if (data.manualDiscountAmount && data.manualDiscountAmount > 0) {
+    addPriceRow('Potongan', `-${formatIDR(data.manualDiscountAmount)}`);
+  }
   addPriceRow('Cara Bayar', saleReceiptPaymentLabel(data));
   addPriceRow('TOTAL', formatIDR(data.totalPrice));
   if (data.status === 'dibatalkan') {

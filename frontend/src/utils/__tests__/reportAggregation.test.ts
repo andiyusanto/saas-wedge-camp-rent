@@ -560,3 +560,25 @@ test('buildMonthlyReport: tanpa param timezone, penjualan tetap dihitung default
   const des = rows.find((r) => r.month === 12)!;
   assert.equal(des.pendapatanBarangJual, 60_000);
 });
+
+// Potongan Harga Manual di Jual Cepat (brief Varisha 2, migration 096) --
+// murni INFORMASI, TIDAK ikut rumus totalPemasukan (total_price sudah
+// net-potongan, pola sama potongan sisi sewa).
+test('buildMonthlyReport: potonganPenjualan dijumlah per bulan, TIDAK ikut totalPemasukan (total_price sudah net)', () => {
+  const sales = [
+    { id: 's1', total_price: 15_000, created_at: '2026-12-01', manual_discount_amount: 5_000 } as unknown as HistorySale,
+    { id: 's2', total_price: 20_000, created_at: '2026-12-02', manual_discount_amount: 0 } as unknown as HistorySale,
+  ];
+  const rows = buildMonthlyReport([], new Map(), sales, new Map(), 'Asia/Jakarta');
+  const des = rows.find((r) => r.month === 12)!;
+  assert.equal(des.potonganPenjualan, 5_000);
+  assert.equal(des.pendapatanBarangJual, 35_000);
+  assert.equal(des.totalPemasukan, 35_000);
+});
+
+test('buildMonthlyReport: tanpa penjualan berpotongan -> potonganPenjualan 0 (regresi)', () => {
+  const sales = [{ id: 's1', total_price: 60_000, created_at: '2026-12-01' } as unknown as HistorySale];
+  const rows = buildMonthlyReport([], new Map(), sales);
+  const des = rows.find((r) => r.month === 12)!;
+  assert.equal(des.potonganPenjualan, 0);
+});

@@ -10,6 +10,7 @@ import { formatIDR } from '../utils/formatters';
 import type { SaleReceiptData } from '../utils/formatters';
 import { filterKeepingSelected } from '../utils/search';
 import { apiFetch } from '../lib/api';
+import { MoneyInput } from './MoneyInput';
 
 type CartLine = { saleItem: SaleItem; quantity: number };
 
@@ -18,6 +19,11 @@ const PAYMENT_METHODS: { value: 'tunai' | 'transfer' | 'qris'; label: string }[]
   { value: 'transfer', label: 'Transfer' },
   { value: 'qris', label: 'QRIS' },
 ];
+
+// Potongan Harga Manual -- pola sama MANUAL_DISCOUNT_REASON_PRESETS di
+// NewBookingModal.tsx (migration 092), dipakai ulang persis supaya
+// kosakata alasan konsisten antara Catat Transaksi dan Jual Barang.
+const MANUAL_DISCOUNT_REASON_PRESETS = ['Langganan', 'Negosiasi', 'Promo'];
 
 // Jual Cepat (brief 1 Des 2026) -- penjualan barang/jasa TANPA sewa
 // alat. Pola kotak cari + stepper REUSE filterKeepingSelected (sama
@@ -63,6 +69,14 @@ export function QuickSaleModal({
   const [payNow, setPayNow] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Potongan Harga Manual (brief Varisha 2, migration 096) -- HANYA
+  // untuk Jual Cepat biasa, RPC menolak keras kalau dipakai bersama
+  // service_order (lihat migration 096) -- disembunyikan+direset di
+  // bawah begitu "Barang pelanggan dititipkan" dicentang, supaya staf
+  // tidak pernah memukul jalur tolak RPC itu (follow-up review
+  // koordinator).
+  const [manualDiscountAmountInput, setManualDiscountAmountInput] = useState('0');
+  const [manualDiscountReason, setManualDiscountReason] = useState('');
 
   const cartLines: CartLine[] = useMemo(
     () =>
@@ -113,6 +127,22 @@ export function QuickSaleModal({
   const wantsServiceOrder = isServiceOrder && hasService;
   const payLater = wantsServiceOrder && !payNow;
 
+  // Potongan dilarang bersama Order Jasa (RPC menolak keras, migration
+  // 096) -- reset nominal/alasan begitu wantsServiceOrder jadi true,
+  // supaya kontrolnya juga tidak sempat tersembunyi sambil masih berisi
+  // nilai lama yang akan ikut terkirim.
+  useEffect(() => {
+    if (wantsServiceOrder) {
+      setManualDiscountAmountInput('0');
+      setManualDiscountReason('');
+    }
+  }, [wantsServiceOrder]);
+
+  const manualDiscountRequested = wantsServiceOrder ? 0 : Math.min(Number(manualDiscountAmountInput) || 0, total);
+  const manualDiscountReasonTrimmed = manualDiscountReason.trim();
+  const manualDiscountReasonMissing = manualDiscountRequested > 0 && manualDiscountReasonTrimmed === '';
+  const netTotal = total - manualDiscountRequested;
+
   async function handleSubmit() {
     setError(null);
     if (cartLines.length === 0) {
@@ -121,6 +151,10 @@ export function QuickSaleModal({
     }
     if (wantsServiceOrder && !dueDate) {
       setError('Janji selesai wajib diisi.');
+      return;
+    }
+    if (manualDiscountReasonMissing) {
+      setError('Alasan potongan wajib diisi kalau ada potongan.');
       return;
     }
     setSaving(true);
@@ -139,6 +173,8 @@ export function QuickSaleModal({
             service_order: wantsServiceOrder
               ? { due_date: dueDate, due_time: dueTime || null, item_note: itemNote.trim() || null, pay_now: payNow }
               : null,
+            manual_discount_amount: manualDiscountRequested > 0 ? manualDiscountRequested : null,
+            manual_discount_reason: manualDiscountRequested > 0 ? manualDiscountReasonTrimmed : null,
           }),
         },
       );
@@ -156,7 +192,8 @@ export function QuickSaleModal({
           subtotal: l.saleItem.price * l.quantity,
         })),
         paymentMethod: payLater ? null : paymentMethod,
-        totalPrice: total,
+        totalPrice: netTotal,
+        manualDiscountAmount: manualDiscountRequested > 0 ? manualDiscountRequested : undefined,
         status: 'selesai',
         businessName,
         businessAddress,
@@ -291,6 +328,49 @@ export function QuickSaleModal({
                       <span>{formatIDR(l.saleItem.price * l.quantity)}</span>
                     </div>
                   ))}
+                </div>
+              )}
+
+              {!wantsServiceOrder && (
+                <div className="space-y-2 bg-[#F1EEE2] p-3 rounded-xl border border-[#DBD5C1]">
+                  <p className="font-semibold text-[#26302B] text-xs">Potongan Harga Manual (opsional)</p>
+                  <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                    <div className="w-full sm:w-32 min-w-0">
+                      <label className="text-[11px] text-[#6E6853] block mb-0.5 sm:hidden">Nominal</label>
+                      <MoneyInput
+                        value={manualDiscountAmountInput}
+                        onChange={setManualDiscountAmountInput}
+                        className="w-full px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+                      />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <label className="text-[11px] text-[#6E6853] block mb-0.5 sm:hidden">Alasan</label>
+                      <input
+                        type="text"
+                        value={manualDiscountReason}
+                        onChange={(e) => setManualDiscountReason(e.target.value)}
+                        placeholder="Alasan (wajib kalau diisi)"
+                        className="w-full px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+                      />
+                    </div>
+                  </div>
+                  {manualDiscountRequested > 0 && (
+                    <div className="flex gap-2 flex-wrap items-center">
+                      {MANUAL_DISCOUNT_REASON_PRESETS.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setManualDiscountReason(preset)}
+                          className="px-2 py-1 rounded-full text-[11px] font-bold bg-white border border-[#DBD5C1] text-[#26302B]"
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {manualDiscountReasonMissing && (
+                    <p className="text-[11px] text-[#A8412E] font-semibold">Alasan wajib diisi kalau ada potongan.</p>
+                  )}
                 </div>
               )}
 
@@ -431,9 +511,23 @@ export function QuickSaleModal({
                 </div>
               )}
 
-              <div className="p-3 rounded-xl bg-[#2B4739]/5 border border-[#2B4739]/20 flex items-center justify-between">
-                <span className="font-bold text-[#26302B]">Total</span>
-                <span className="font-bold text-lg text-[#2B4739]">{formatIDR(total)}</span>
+              <div className="p-3 rounded-xl bg-[#2B4739]/5 border border-[#2B4739]/20 space-y-1">
+                {manualDiscountRequested > 0 && (
+                  <>
+                    <div className="flex items-center justify-between text-xs text-[#26302B]">
+                      <span>Subtotal</span>
+                      <span>{formatIDR(total)}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-[#A65C2A]">
+                      <span>Potongan</span>
+                      <span>-{formatIDR(manualDiscountRequested)}</span>
+                    </div>
+                  </>
+                )}
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-[#26302B]">Total</span>
+                  <span className="font-bold text-lg text-[#2B4739]">{formatIDR(netTotal)}</span>
+                </div>
               </div>
             </>
           )}
@@ -442,7 +536,7 @@ export function QuickSaleModal({
         <div className="p-4 border-t border-[#DBD5C1] shrink-0">
           <button
             onClick={handleSubmit}
-            disabled={saving || cartLines.length === 0}
+            disabled={saving || cartLines.length === 0 || manualDiscountReasonMissing}
             className="w-full px-4 py-2.5 rounded-xl bg-[#2B4739] hover:bg-[#1E3429] text-white font-bold text-sm shadow-md transition disabled:opacity-60"
           >
             {saving ? 'Menyimpan...' : 'Simpan Penjualan'}

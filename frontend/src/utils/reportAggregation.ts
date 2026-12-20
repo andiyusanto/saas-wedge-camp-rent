@@ -83,6 +83,13 @@ export type MonthlyReportRow = {
   // transaksi) -- kolom ini murni tambahan terpisah. Kolom cuma muncul
   // di LaporanScreen.tsx kalau ada forfeit di tahun itu (pola Biaya Lain).
   pembatalanHangus: number;
+  // Potongan Harga Manual di Jual Cepat (brief Varisha 2, migration 096)
+  // -- murni INFORMASI, pola PERSIS potongan (sewa) di atas (Σ
+  // sales.manual_discount_amount, TIDAK ikut rumus totalPemasukan --
+  // sales.total_price yang sudah dipakai di pendapatanBarangJual SUDAH
+  // net-potongan). Kolom cuma muncul di LaporanScreen.tsx kalau ada
+  // penjualan berpotongan di periode itu.
+  potonganPenjualan: number;
   // "Transaksi Sewa" / rata-rata per transaksi TIDAK berubah (tetap
   // jumlahTransaksi booking saja) -- jumlahPenjualan dihitung TERPISAH,
   // bukan ditambahkan ke jumlahTransaksi.
@@ -231,8 +238,10 @@ export function buildMonthlyReport(
     // yang sama). jumlahPenjualan DIHITUNG TERPISAH, tidak ikut
     // jumlahTransaksi/rataRata di bawah (yang tetap murni booking sewa).
     const sales = salesByMonth.get(month) ?? [];
+    let potonganPenjualan = 0;
     for (const s of sales) {
       pendapatanBarangJual += s.total_price;
+      potonganPenjualan += s.manual_discount_amount ?? 0;
     }
     const jumlahPenjualan = sales.length;
 
@@ -271,6 +280,7 @@ export function buildMonthlyReport(
       dendaDibebaskanNilai,
       biayaLain,
       pembatalanHangus,
+      potonganPenjualan,
       jumlahPenjualan,
       jumlahTransaksi,
       rataRata,

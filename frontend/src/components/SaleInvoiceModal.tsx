@@ -148,6 +148,12 @@ export function SaleInvoiceModal({
         </div>
       )}
       <div className="space-y-1 text-sm">
+        {!!data.manualDiscountAmount && data.manualDiscountAmount > 0 && (
+          <div className="flex justify-between text-xs text-[#A65C2A]">
+            <span>Potongan</span>
+            <span>-{formatIDR(data.manualDiscountAmount)}</span>
+          </div>
+        )}
         <div className="flex justify-between text-xs text-[#6E6853]">
           <span>Cara Bayar</span>
           <span>{saleReceiptPaymentLabel(data)}</span>

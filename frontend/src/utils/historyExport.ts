@@ -574,6 +574,7 @@ export async function downloadHistoryExcel(
       { header: 'Tanggal', key: 'created_at', width: 14 },
       { header: 'Barang/Jasa', key: 'lines', width: 32 },
       { header: 'Cara Bayar', key: 'payment_method', width: 14 },
+      { header: 'Potongan (Rp)', key: 'manual_discount_amount', width: 14 },
       { header: 'Total (Rp)', key: 'total_price', width: 16 },
       { header: 'Status', key: 'status', width: 14 },
     ];
@@ -588,10 +589,12 @@ export async function downloadHistoryExcel(
         created_at: excelDate(toDateStrInTz(s.created_at, timezone)),
         lines: s.lines.map((l) => `${l.name} (${l.quantity}x)`).join('; '),
         payment_method: s.payment_method ? (PAYMENT_METHOD_LABEL[s.payment_method] ?? s.payment_method) : s.serviceOrder && s.serviceOrder.work_status !== 'diambil' ? 'Bayar saat ambil' : '-',
+        manual_discount_amount: s.manual_discount_amount,
         total_price: s.total_price,
         status: s.status === 'dibatalkan' ? 'Dibatalkan' : 'Selesai',
       });
       row.getCell('created_at').numFmt = 'dd-mm-yyyy';
+      row.getCell('manual_discount_amount').numFmt = '#,##0';
       row.getCell('total_price').numFmt = '#,##0';
     }
   }

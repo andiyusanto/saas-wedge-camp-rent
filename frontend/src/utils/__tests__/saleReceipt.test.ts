@@ -188,3 +188,49 @@ test('generateSaleWhatsAppReceipt: timezone tidak diisi (legacy) -> default WIB,
   const text = generateSaleWhatsAppReceipt(sale({ createdAt: '2026-12-17T22:00:00Z' }));
   assert.match(text, /18 Des 2026, 05\.00 WIB/);
 });
+
+// Potongan Harga Manual di Jual Cepat (brief Varisha 2, migration 096) --
+// HANYA Jual Cepat biasa (tanpa serviceOrder, RPC menolak kombinasi
+// keduanya). totalPrice SUDAH net-potongan di ketiga surface ini --
+// baris "Potongan: -Rp X" murni tambahan tampilan.
+test('generateSaleWhatsAppReceipt: potongan > 0 -> baris Potongan tampil, total net', () => {
+  const text = generateSaleWhatsAppReceipt(sale({ totalPrice: 15_000, manualDiscountAmount: 5_000 }));
+  assert.match(text, /Potongan: -Rp\s?5\.000/);
+  assert.match(text, /TOTAL: Rp\s?15\.000/);
+});
+
+test('generateSaleWhatsAppReceipt: tanpa potongan (default) -> tanpa baris Potongan (regresi)', () => {
+  const text = generateSaleWhatsAppReceipt(sale({}));
+  assert.doesNotMatch(text, /Potongan/);
+});
+
+test('generateSaleWhatsAppReceipt: manualDiscountAmount=0 eksplisit -> tanpa baris Potongan', () => {
+  const text = generateSaleWhatsAppReceipt(sale({ manualDiscountAmount: 0 }));
+  assert.doesNotMatch(text, /Potongan/);
+});
+
+test('buildThermalSaleReceiptDoc: potongan > 0 -> baris Potongan tampil, ASCII, <=32 kolom', () => {
+  const doc = buildThermalSaleReceiptDoc(sale({ totalPrice: 15_000, manualDiscountAmount: 5_000 }), 58);
+  const discountLine = doc.textLines.find((l) => l.includes('Potongan'));
+  assert.ok(discountLine, 'baris Potongan harus ada di struk thermal');
+  assert.match(discountLine!, /5\.000/);
+  for (const line of doc.textLines) {
+    assert.ok(line.length <= 32, `baris "${line}" melebihi 32 kolom`);
+  }
+});
+
+test('buildThermalSaleReceiptDoc: tanpa potongan -> tanpa baris Potongan (regresi)', () => {
+  const doc = buildThermalSaleReceiptDoc(sale({}), 58);
+  assert.ok(!doc.textLines.some((l) => l.includes('Potongan')));
+});
+
+test('buildSaleNotaImageLines: potongan > 0 -> summary-row Potongan tampil', () => {
+  const { lines } = buildSaleNotaImageLines(sale({ totalPrice: 15_000, manualDiscountAmount: 5_000 }));
+  const discountRow = lines.find((l) => l.kind === 'summary-row' && l.label === 'Potongan');
+  assert.ok(discountRow, 'summary-row Potongan harus ada');
+});
+
+test('buildSaleNotaImageLines: tanpa potongan -> tanpa summary-row Potongan (regresi)', () => {
+  const { lines } = buildSaleNotaImageLines(sale({}));
+  assert.ok(!lines.some((l) => l.kind === 'summary-row' && l.label === 'Potongan'));
+});
