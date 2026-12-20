@@ -1192,6 +1192,21 @@ export function renderPage(
   // Kartu TETAP tampil sebagai katalog walau Pesanan Online OFF --
   // tombol keranjang (`data-bundle-action`) digerbang orderingEnabled
   // persis sama seperti kartu alat (catatan koordinator poin 4).
+  // Foto Etalase lambat/gagal dimuat (brief 20 Des 2026, Bagian B) --
+  // beberapa kartu PERTAMA (paling mungkin terlihat tanpa scroll di HP)
+  // dimuat EAGER (bukan lazy), kartu ke-1 dapat fetchpriority="high" --
+  // mencegah browser menunda request foto yang justru paling dibutuhkan
+  // duluan. Counter BERSAMA lintas paket+alat+barang jual (urutan render
+  // SUNGGUHAN di halaman, bukan dihitung per kelompok sendiri-sendiri).
+  let photoCardIndex = 0;
+  const EAGER_PHOTO_CARDS = 6;
+  function imgLoadingAttrs(): string {
+    photoCardIndex += 1;
+    if (photoCardIndex === 1) return 'fetchpriority="high"';
+    if (photoCardIndex <= EAGER_PHOTO_CARDS) return '';
+    return 'loading="lazy"';
+  }
+
   const bundles = page.bundles ?? [];
   const bundlesHtml = bundles.length
     ? bundles
@@ -1235,7 +1250,7 @@ export function renderPage(
           return `<div class="item-card bundle-card" data-cat="${PAKET_SENTINEL}" style="background:#FBFAF4;border:1px solid #DBD5C1;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;">
   ${
     bundleImage
-      ? `<img src="${escapeHtml(bundleImage)}" alt="${escapeHtml(bundle.name)}" class="zoomable" style="width:100%;height:160px;object-fit:cover;display:block;" loading="lazy" onclick="openZoom(this)" />`
+      ? `<img src="${escapeHtml(bundleImage)}" alt="${escapeHtml(bundle.name)}" class="zoomable" width="400" height="160" style="width:100%;height:160px;object-fit:cover;display:block;" ${imgLoadingAttrs()} onclick="openZoom(this)" />`
       : NO_PHOTO_ICON
   }
   <div style="padding:12px;display:flex;flex-direction:column;flex:1;">
@@ -1291,7 +1306,7 @@ export function renderPage(
           return `<div class="item-card" data-cat="${escapeHtml(itemCat)}" style="background:#FBFAF4;border:1px solid #DBD5C1;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;">
   ${
     item.image_url
-      ? `<img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.name)}" class="zoomable" style="width:100%;height:160px;object-fit:cover;display:block;" loading="lazy" onclick="openZoom(this)" />`
+      ? `<img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.name)}" class="zoomable" width="400" height="160" style="width:100%;height:160px;object-fit:cover;display:block;" ${imgLoadingAttrs()} onclick="openZoom(this)" />`
       : NO_PHOTO_ICON
   }
   <div style="padding:12px;display:flex;flex-direction:column;flex:1;">
@@ -1345,7 +1360,7 @@ export function renderPage(
           return `<div class="item-card" data-cat="${SALE_ITEM_SENTINEL}" style="background:#FBFAF4;border:1px solid #DBD5C1;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;${saleItem.in_stock ? '' : 'opacity:0.6;'}">
   ${
     saleItem.image_url
-      ? `<img src="${escapeHtml(saleItem.image_url)}" alt="${escapeHtml(saleItem.name)}" class="zoomable" style="width:100%;height:160px;object-fit:cover;display:block;" loading="lazy" onclick="openZoom(this)" />`
+      ? `<img src="${escapeHtml(saleItem.image_url)}" alt="${escapeHtml(saleItem.name)}" class="zoomable" width="400" height="160" style="width:100%;height:160px;object-fit:cover;display:block;" ${imgLoadingAttrs()} onclick="openZoom(this)" />`
       : NO_PHOTO_ICON
   }
   <div style="padding:12px;display:flex;flex-direction:column;flex:1;">

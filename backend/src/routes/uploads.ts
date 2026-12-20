@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import sharp from 'sharp';
 import { createRequestClient } from '../lib/supabaseClient.js';
 import { uploadToR2, uploadToR2Private } from '../lib/r2.js';
+import { reencodeToWebp } from '../lib/imageEncode.js';
 
 const router = Router();
 
@@ -96,10 +97,23 @@ router.post('/uploads/item-image', async (req, res) => {
     return;
   }
 
-  const key = `items/${businessId}/${crypto.randomUUID()}.${decoded.extension}`;
+  // Foto Etalase lambat/gagal dimuat (brief 20 Des 2026) -- decode-reencode
+  // via sharp WAJIB di sini (pola PERSIS qris-image di bawah), bukan
+  // simpan `decoded.buffer` asli apa adanya -- Safari diam-diam
+  // substitusi PNG lossless 1280px kalau WebP tidak didukung (lihat
+  // lib/imageEncode.ts), jadi tanpa ini foto dari Safari selalu besar.
+  let reencoded: Buffer;
+  try {
+    reencoded = await reencodeToWebp(decoded.buffer);
+  } catch {
+    res.status(400).json({ error: 'Gambar tidak bisa diproses, coba file lain.' });
+    return;
+  }
+
+  const key = `items/${businessId}/${crypto.randomUUID()}.webp`;
 
   try {
-    const url = await uploadToR2(key, decoded.buffer, decoded.mimeType);
+    const url = await uploadToR2(key, reencoded, 'image/webp');
     res.status(201).json({ url });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
@@ -135,10 +149,18 @@ router.post('/uploads/bundle-image', async (req, res) => {
     return;
   }
 
-  const key = `bundles/${businessId}/${crypto.randomUUID()}.${decoded.extension}`;
+  let reencoded: Buffer;
+  try {
+    reencoded = await reencodeToWebp(decoded.buffer);
+  } catch {
+    res.status(400).json({ error: 'Gambar tidak bisa diproses, coba file lain.' });
+    return;
+  }
+
+  const key = `bundles/${businessId}/${crypto.randomUUID()}.webp`;
 
   try {
-    const url = await uploadToR2(key, decoded.buffer, decoded.mimeType);
+    const url = await uploadToR2(key, reencoded, 'image/webp');
     res.status(201).json({ url });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
@@ -173,10 +195,18 @@ router.post('/uploads/sale-item-image', async (req, res) => {
     return;
   }
 
-  const key = `sale-items/${businessId}/${crypto.randomUUID()}.${decoded.extension}`;
+  let reencoded: Buffer;
+  try {
+    reencoded = await reencodeToWebp(decoded.buffer);
+  } catch {
+    res.status(400).json({ error: 'Gambar tidak bisa diproses, coba file lain.' });
+    return;
+  }
+
+  const key = `sale-items/${businessId}/${crypto.randomUUID()}.webp`;
 
   try {
-    const url = await uploadToR2(key, decoded.buffer, decoded.mimeType);
+    const url = await uploadToR2(key, reencoded, 'image/webp');
     res.status(201).json({ url });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
