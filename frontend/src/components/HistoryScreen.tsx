@@ -259,6 +259,39 @@ export function HistoryScreen({
   const sudahDiterima = summaryParts.reduce((sum, p) => sum + p.sudahDiterima, 0);
   const piutang = summaryParts.reduce((sum, p) => sum + p.piutang, 0);
 
+  // Rincian kartu ringkasan (brief kejelasan 20 Des 2026, re-review
+  // keputusan 2026-12-17-riwayat-kartu-ikut-filter-jenis) -- kartu "Total
+  // Transaksi 10" sebelumnya tidak menjelaskan isinya, sementara teks di
+  // samping Unduh pakai hitungan BEDA (filtered/visibleFilteredSales,
+  // yang ikut status/pencarian/showCancelled) -- dua teks itu bisa
+  // kelihatan kontradiktif. Breakdown "N sewa · M penjualan" di bawah ini
+  // SELALU dari rentalSummary/salesSummary (sumber yang sama dengan
+  // totalTransaksi/sudahDiterima/piutang di atas, bukan hitungan baru) --
+  // cuma tampil saat Jenis=Semua DAN ada penjualan sama sekali di
+  // rentang/filter ini, supaya rental tanpa penjualan sama sekali tidak
+  // pernah melihat "· 0 penjualan" (regresi, poin 5 brief).
+  const showTypeBreakdown = typeFilter === 'semua' && salesSummary.totalTransaksi > 0;
+  const totalTransaksiLabel = typeFilter === 'sewa' ? 'Total Sewa' : typeFilter === 'penjualan' ? 'Total Penjualan' : 'Total Transaksi';
+  const totalTransaksiSub = showTypeBreakdown
+    ? `${rentalSummary.totalTransaksi} sewa · ${salesSummary.totalTransaksi} penjualan`
+    : `${from} s/d ${to}`;
+  const sudahDiterimaSub = showTypeBreakdown
+    ? `Sewa ${formatIDR(rentalSummary.sudahDiterima)} · Jual ${formatIDR(salesSummary.sudahDiterima)}`
+    : 'Total DP/pembayaran';
+  const piutangSub = showTypeBreakdown
+    ? `Sewa ${formatIDR(rentalSummary.piutang)} · Jual ${formatIDR(salesSummary.piutang)}`
+    : 'Belum lunas';
+  // Teks "sesuai filter" di samping Unduh dihitung dari `filtered`/
+  // `visibleFilteredSales` (ikut status/pencarian/showCancelled) --
+  // SENGAJA beda dari KPI di atas (yang selalu "non-dibatalkan, rentang
+  // tanggal saja"), karena teks ini soal APA YANG AKAN DIUNDUH, bukan
+  // ringkasan tetap. Di filter DEFAULT (status=semua, showCancelled off,
+  // tanpa pencarian) dua angka ini SELALU sama persis (dibuktikan dari
+  // logika filter yang identik) -- makanya label "termasuk dibatalkan"
+  // di bawah cuma tampil kalau filter yang bisa membuatnya beda sedang
+  // aktif, supaya tidak pernah terlihat kontradiktif tanpa penjelasan.
+  const exportCountMayDiffer = showCancelled || statusFilter !== 'semua' || searchQuery.trim() !== '';
+
   // Peralatan terlaris — dijumlah dari transaksi non-batal pada rentang
   // yang sama dengan KPI di atas, bukan flat sepanjang waktu. Dikelompokkan
   // per item_id dulu (bukan cuma nama, supaya tidak salah gabung kalau ada
@@ -465,6 +498,7 @@ export function HistoryScreen({
               {typeFilter === 'sewa' && `${filtered.length} transaksi sesuai filter`}
               {typeFilter === 'penjualan' && `${visibleFilteredSales.length} transaksi sesuai filter`}
               {typeFilter === 'semua' && `${filtered.length} sewa · ${visibleFilteredSales.length} penjualan`}
+              {exportCountMayDiffer && ' (sesuai filter status/pencarian, termasuk dibatalkan kalau dicentang)'}
             </span>
           </div>
         </div>
@@ -476,10 +510,10 @@ export function HistoryScreen({
       ) : (
       <>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard label="Total Transaksi" value={totalTransaksi} color="primary" icon={Receipt} sub={`${from} s/d ${to}`} />
-        <StatCard label="Sudah Diterima" value={formatIDR(sudahDiterima)} color="primary" icon={Wallet} sub="Total DP/pembayaran" isText />
-        <StatCard label="Piutang" value={formatIDR(piutang)} color="warning" icon={AlertCircle} sub="Belum lunas" isText />
-        <StatCard label="Jatuh Tempo Hari Ini" value={dueTodayCount} color="danger" icon={CalendarClock} sub="Harus kembali hari ini" />
+        <StatCard label={totalTransaksiLabel} value={totalTransaksi} color="primary" icon={Receipt} sub={totalTransaksiSub} />
+        <StatCard label="Sudah Diterima" value={formatIDR(sudahDiterima)} color="primary" icon={Wallet} sub={sudahDiterimaSub} isText />
+        <StatCard label="Piutang" value={formatIDR(piutang)} color="warning" icon={AlertCircle} sub={piutangSub} isText />
+        <StatCard label="Jatuh Tempo Hari Ini" value={dueTodayCount} color="danger" icon={CalendarClock} sub="Khusus sewa · harus kembali hari ini" />
       </div>
 
       {!loading && categoryGroups.length > 0 && (
