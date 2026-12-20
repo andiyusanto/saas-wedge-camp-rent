@@ -2434,6 +2434,45 @@ function loadMapsEmbed() {
 
       cartBarPanel.appendChild(row);
     });
+
+    // Barang Jual di bar ringkas (brief 20 Des 2026) -- panel sebelumnya
+    // cuma membaca cart (alat+paket), saleCart diam-diam tidak pernah
+    // tampil walau totalnya (cartTotalPrice) sudah benar menjumlahkannya.
+    // Sub-judul "Barang dibeli" sama persis pola modal keranjang
+    // (renderCart() di atas) -- cuma dirender kalau saleCart berisi
+    // sesuatu, regresi aman untuk pesanan tanpa barang jual.
+    if (saleCart.length > 0) {
+      var salePanelHeader = document.createElement('div');
+      salePanelHeader.className = 'cart-panel-row';
+      salePanelHeader.style.fontWeight = '700';
+      salePanelHeader.style.marginTop = cart.length > 0 ? '8px' : '0';
+      salePanelHeader.textContent = 'Barang dibeli';
+      cartBarPanel.appendChild(salePanelHeader);
+
+      saleCart.forEach(function (s) {
+        var saleRow = document.createElement('div');
+        saleRow.className = 'cart-panel-row';
+
+        var saleLeft = document.createElement('div');
+        var saleNameEl = document.createElement('div');
+        saleNameEl.className = 'cart-panel-name';
+        saleNameEl.textContent = s.name;
+        saleLeft.appendChild(saleNameEl);
+        saleRow.appendChild(saleLeft);
+
+        var saleQtyEl = document.createElement('span');
+        saleQtyEl.className = 'cart-panel-qty';
+        saleQtyEl.textContent = '×' + s.quantity;
+        saleRow.appendChild(saleQtyEl);
+
+        var saleSubtotalEl = document.createElement('span');
+        saleSubtotalEl.className = 'cart-panel-subtotal';
+        saleSubtotalEl.textContent = formatIDRClient(s.price * s.quantity);
+        saleRow.appendChild(saleSubtotalEl);
+
+        cartBarPanel.appendChild(saleRow);
+      });
+    }
   }
 
   function renderCart() {
@@ -2445,9 +2484,14 @@ function loadMapsEmbed() {
       // "N alat") karena keranjang sekarang bisa berisi dua-duanya.
       var itemQty = cart.reduce(function (sum, c) { return sum + (c.bundle_id ? 0 : c.quantity); }, 0);
       var bundleQty = cart.reduce(function (sum, c) { return sum + (c.bundle_id ? c.quantity : 0); }, 0);
+      // Barang Jual (brief 20 Des 2026) -- ikut label, pola SAMA dengan
+      // teks push notifikasi (buildNewOrderPayload, webPush.ts): "N paket
+      // + M alat + K barang jual", bagian nol dihilangkan.
+      var saleQty = saleCart.reduce(function (sum, s) { return sum + s.quantity; }, 0);
       var qtyParts = [];
       if (bundleQty > 0) qtyParts.push(bundleQty + ' paket');
       if (itemQty > 0) qtyParts.push(itemQty + ' alat');
+      if (saleQty > 0) qtyParts.push(saleQty + ' barang jual');
       var totalLabel = (qtyParts.length ? qtyParts.join(' + ') : totalQty + ' alat') + ' · ' + formatIDRClient(cartTotalPrice());
       // Ringkasan desktop: nama tiap alat (maks 3, sisanya "+N lainnya")
       // + ringkasan total — permintaan Andi, beda dari HP yang cuma
@@ -2463,12 +2507,18 @@ function loadMapsEmbed() {
       // ini). Alat dengan nama unik TETAP tanpa kurung, tidak perlu.
       var nameCounts = {};
       cart.forEach(function (c) { nameCounts[c.name] = (nameCounts[c.name] || 0) + 1; });
-      var shown = cart.slice(0, 3).map(function (c) {
+      // Barang Jual (brief 20 Des 2026) -- ikut daftar nama ringkasan
+      // desktop (atau minimal masuk hitungan "+N lainnya"), digabung ke
+      // entry cart yang sama lewat array campuran -- bukan dua daftar
+      // terpisah, supaya "maks 3, sisanya +N lainnya" tetap satu hitungan
+      // yang konsisten dengan jumlah baris SUNGGUHAN di panel/modal.
+      var combinedEntries = cart.concat(saleCart);
+      var shown = combinedEntries.slice(0, 3).map(function (c) {
         var label = c.name;
         if (nameCounts[c.name] > 1 && c.detail) label += ' (' + c.detail + ')';
         return label + ' ×' + c.quantity;
       }).join(', ');
-      var extra = cart.length > 3 ? ', +' + (cart.length - 3) + ' lainnya' : '';
+      var extra = combinedEntries.length > 3 ? ', +' + (combinedEntries.length - 3) + ' lainnya' : '';
       cartSummaryDesktop.textContent = shown + extra + ' · ' + totalLabel;
       cartSummaryMobile.textContent = totalLabel;
       var days = orderDates.start && orderDates.end ? rentalDaysCount(orderDates.start, orderDates.end) : 1;
