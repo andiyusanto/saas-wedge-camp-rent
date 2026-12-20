@@ -9,6 +9,7 @@ import {
   buildCancelForfeitByMonth,
   buildPerAlatReport,
   buildBarangJualReport,
+  buildBarangJualTotals,
   clipOccupiedDaysToPeriod,
   formatKeterpakaianPersen,
 } from '../reportAggregation.js';
@@ -250,7 +251,7 @@ test('buildPerAlatReport: category fallback "Lainnya" kalau null di katalog', ()
 
 // Barang Jual (habis pakai), v1 (brief 16 Nov 2026, migration 066).
 
-test('buildMonthlyReport: pendapatanBarangJual dipisah, pendapatanSewa dibalik dari total_price (bukan dijumlah dobel)', () => {
+test('buildMonthlyReport: pendapatanBarang dipisah, pendapatanSewa dibalik dari total_price (bukan dijumlah dobel)', () => {
   const b = booking({
     start_date: '2026-03-05',
     end_date: '2026-03-06',
@@ -259,7 +260,8 @@ test('buildMonthlyReport: pendapatanBarangJual dipisah, pendapatanSewa dibalik d
   });
   const rows = buildMonthlyReport([b], new Map());
   const march = rows.find((r) => r.month === 3)!;
-  assert.equal(march.pendapatanBarangJual, 20_000);
+  assert.equal(march.pendapatanBarang, 20_000);
+  assert.equal(march.pendapatanJasa, 0); // saleItem fixture default is_service=false
   assert.equal(march.pendapatanSewa, 10_000); // 30.000 - 20.000
   assert.equal(march.totalPemasukan, 30_000); // rumus TIDAK berubah
 });
@@ -269,7 +271,8 @@ test('buildMonthlyReport: tanpa barang jual, pendapatanSewa = total_price PERSIS
   const rows = buildMonthlyReport([b], new Map());
   const april = rows.find((r) => r.month === 4)!;
   assert.equal(april.pendapatanSewa, 50_000);
-  assert.equal(april.pendapatanBarangJual, 0);
+  assert.equal(april.pendapatanBarang, 0);
+  assert.equal(april.pendapatanJasa, 0);
   assert.equal(april.totalPemasukan, 50_000);
 });
 
@@ -360,17 +363,19 @@ test('buildMonthlyReport: tanpa param sales (default []) -> jumlahPenjualan 0, t
   const bookings = [booking({ id: 'b1', start_date: '2026-07-05', total_price: 50_000, dp_paid: 50_000 })];
   const rows = buildMonthlyReport(bookings, new Map());
   assert.equal(rows[6].jumlahPenjualan, 0);
-  assert.equal(rows[6].pendapatanBarangJual, 0);
+  assert.equal(rows[6].pendapatanBarang, 0);
+  assert.equal(rows[6].pendapatanJasa, 0);
   assert.equal(rows[6].totalPemasukan, 50_000);
 });
 
-test('buildMonthlyReport: penjualan Jual Cepat ikut pendapatanBarangJual + totalPemasukan, jumlahPenjualan dihitung terpisah dari jumlahTransaksi', () => {
+test('buildMonthlyReport: penjualan Jual Cepat ikut pendapatanBarang + totalPemasukan, jumlahPenjualan dihitung terpisah dari jumlahTransaksi', () => {
   const bookings = [booking({ id: 'b1', start_date: '2026-07-05', total_price: 50_000, dp_paid: 50_000 })];
   const sales = [sale({ id: 's1', created_at: '2026-07-10', total_price: 30_000 }), sale({ id: 's2', created_at: '2026-07-20', total_price: 20_000 })];
   const rows = buildMonthlyReport(bookings, new Map(), sales);
   const juli = rows[6];
   assert.equal(juli.jumlahPenjualan, 2);
-  assert.equal(juli.pendapatanBarangJual, 50_000);
+  assert.equal(juli.pendapatanBarang, 50_000); // sale() fixture lines default is_service=false
+  assert.equal(juli.pendapatanJasa, 0);
   assert.equal(juli.totalPemasukan, 50_000 + 50_000);
   // jumlahTransaksi/rataRata TETAP murni booking sewa (brief eksplisit:
   // "Transaksi Sewa / rata-rata per transaksi tidak berubah").
@@ -384,7 +389,52 @@ test('buildMonthlyReport: penjualan dibatalkan TIDAK dihitung (caller wajib suda
   const rows = buildMonthlyReport(bookings, new Map(), sales);
   // Fungsi murni tidak menyaring -- kalau caller lupa filter, baris
   // dibatalkan tetap ikut masuk (pola sama test booking batal di atas).
-  assert.equal(rows[7].pendapatanBarangJual, 999_999);
+  assert.equal(rows[7].pendapatanBarang, 999_999);
+});
+
+test('buildMonthlyReport: penjualan Jual Cepat campuran barang+jasa -- dipisah berdasar is_service CURRENT per baris', () => {
+  const sales = [
+    sale({
+      id: 's1',
+      created_at: '2026-09-05',
+      total_price: 80_000,
+      lines: [
+        { sale_item_id: 'baterai', name: 'Baterai AA', quantity: 2, price_at_sale: 10_000, subtotal: 20_000, is_service: false },
+        { sale_item_id: 'cuci-tenda', name: 'Jasa Cuci Tenda', quantity: 1, price_at_sale: 60_000, subtotal: 60_000, is_service: true },
+      ],
+    }),
+  ];
+  const rows = buildMonthlyReport([], new Map(), sales);
+  const sept = rows.find((r) => r.month === 9)!;
+  assert.equal(sept.pendapatanBarang, 20_000);
+  assert.equal(sept.pendapatanJasa, 60_000);
+  assert.equal(sept.pendapatanBarang + sept.pendapatanJasa, 80_000); // MUST sum exactly to the old merged total
+  assert.equal(sept.totalPemasukan, 80_000);
+});
+
+test('buildMonthlyReport: barang jual DI DALAM transaksi sewa (booking_sale_items) + jasa Jual Cepat -- gabungan lintas sumber tetap konsisten', () => {
+  const bookings = [
+    booking({
+      id: 'b1',
+      start_date: '2026-10-05',
+      total_price: 40_000, // sewa 10.000 (default item) + barang jual 30.000
+      saleItems: [saleItem({ sale_item_id: 'headlamp', name: 'Headlamp', subtotal: 30_000, is_service: false })],
+    }),
+  ];
+  const sales = [
+    sale({
+      id: 's1',
+      created_at: '2026-10-10',
+      total_price: 60_000,
+      lines: [{ sale_item_id: 'cuci-carrier', name: 'Jasa Cuci Carrier', quantity: 1, price_at_sale: 60_000, subtotal: 60_000, is_service: true }],
+    }),
+  ];
+  const rows = buildMonthlyReport(bookings, new Map(), sales);
+  const okt = rows.find((r) => r.month === 10)!;
+  assert.equal(okt.pendapatanSewa, 10_000);
+  assert.equal(okt.pendapatanBarang, 30_000); // dari booking_sale_items
+  assert.equal(okt.pendapatanJasa, 60_000); // dari Jual Cepat is_service=true
+  assert.equal(okt.totalPemasukan, 100_000);
 });
 
 test('buildCashReceivedByMonth: Uang Diterima Jual Cepat digabung lewat concat (pola brief), bukan dihitung ulang di dalam fungsi', () => {
@@ -549,8 +599,8 @@ test('buildMonthlyReport: penjualan (sales) 1 Des 05.00 WIB masuk Desember, buka
   const rows = buildMonthlyReport([], new Map(), sales, new Map(), 'Asia/Jakarta');
   const nov = rows.find((r) => r.month === 11)!;
   const des = rows.find((r) => r.month === 12)!;
-  assert.equal(nov.pendapatanBarangJual, 0);
-  assert.equal(des.pendapatanBarangJual, 60_000);
+  assert.equal(nov.pendapatanBarang, 0);
+  assert.equal(des.pendapatanBarang, 60_000); // tanpa `lines` (fixture minimal) -> fallback seluruhnya ke goods
   assert.equal(des.totalPemasukan, 60_000);
 });
 
@@ -558,7 +608,7 @@ test('buildMonthlyReport: tanpa param timezone, penjualan tetap dihitung default
   const sales = [{ id: 's1', total_price: 60_000, created_at: '2026-11-30T22:00:00Z' } as unknown as HistorySale];
   const rows = buildMonthlyReport([], new Map(), sales);
   const des = rows.find((r) => r.month === 12)!;
-  assert.equal(des.pendapatanBarangJual, 60_000);
+  assert.equal(des.pendapatanBarang, 60_000);
 });
 
 // Potongan Harga Manual di Jual Cepat (brief Varisha 2, migration 096) --
@@ -572,7 +622,7 @@ test('buildMonthlyReport: potonganPenjualan dijumlah per bulan, TIDAK ikut total
   const rows = buildMonthlyReport([], new Map(), sales, new Map(), 'Asia/Jakarta');
   const des = rows.find((r) => r.month === 12)!;
   assert.equal(des.potonganPenjualan, 5_000);
-  assert.equal(des.pendapatanBarangJual, 35_000);
+  assert.equal(des.pendapatanBarang, 35_000); // tanpa `lines` -> fallback seluruhnya ke goods
   assert.equal(des.totalPemasukan, 35_000);
 });
 
@@ -581,4 +631,62 @@ test('buildMonthlyReport: tanpa penjualan berpotongan -> potonganPenjualan 0 (re
   const rows = buildMonthlyReport([], new Map(), sales);
   const des = rows.find((r) => r.month === 12)!;
   assert.equal(des.potonganPenjualan, 0);
+});
+
+// Barang vs Jasa (brief Varisha 2, 20 Des 2026) -- pemisahan
+// pendapatanBarangJual LAMA jadi pendapatanBarang + pendapatanJasa.
+test('buildMonthlyReport: Jual Cepat campuran goods+services BERPOTONGAN -- dialokasikan proporsional, jumlah tetap persis total_price net', () => {
+  const sales = [
+    sale({
+      id: 's1',
+      created_at: '2026-12-10',
+      total_price: 90_000, // bruto 100.000 (75.000 barang + 25.000 jasa) dipotong 10.000
+      manual_discount_amount: 10_000,
+      lines: [
+        { sale_item_id: 'baterai', name: 'Baterai AA', quantity: 3, price_at_sale: 25_000, subtotal: 75_000, is_service: false },
+        { sale_item_id: 'cuci-tenda', name: 'Jasa Cuci Tenda', quantity: 1, price_at_sale: 25_000, subtotal: 25_000, is_service: true },
+      ],
+    }),
+  ];
+  const rows = buildMonthlyReport([], new Map(), sales, new Map(), 'Asia/Jakarta');
+  const des = rows.find((r) => r.month === 12)!;
+  // Proporsi bruto 75:25 -> net goods = 90.000 * 0.75 = 67.500, sisanya (22.500) ke jasa.
+  assert.equal(des.pendapatanBarang, 67_500);
+  assert.equal(des.pendapatanJasa, 22_500);
+  // Invarian WAJIB: jumlah keduanya PERSIS = total_price net (bukan bruto).
+  assert.equal(des.pendapatanBarang + des.pendapatanJasa, 90_000);
+  assert.equal(des.potonganPenjualan, 10_000);
+  assert.equal(des.totalPemasukan, 90_000);
+});
+
+test('buildMonthlyReport: Jual Cepat 100% jasa -> pendapatanBarang 0, pendapatanJasa = total_price penuh', () => {
+  const sales = [
+    sale({
+      id: 's1',
+      created_at: '2026-12-15',
+      total_price: 60_000,
+      lines: [{ sale_item_id: 'cuci-tenda', name: 'Jasa Cuci Tenda', quantity: 1, price_at_sale: 60_000, subtotal: 60_000, is_service: true }],
+    }),
+  ];
+  const rows = buildMonthlyReport([], new Map(), sales);
+  const des = rows.find((r) => r.month === 12)!;
+  assert.equal(des.pendapatanBarang, 0);
+  assert.equal(des.pendapatanJasa, 60_000);
+});
+
+test('buildBarangJualTotals: subtotal Barang/Jasa dijumlah dari badge isService per baris', () => {
+  const totals = buildBarangJualTotals([
+    { saleItemId: 'baterai', name: 'Baterai AA', jumlahTransaksi: 2, jumlahTerjual: 3, pendapatan: 30_000, isService: false },
+    { saleItemId: 'cuci-tenda', name: 'Jasa Cuci Tenda', jumlahTransaksi: 1, jumlahTerjual: 1, pendapatan: 60_000, isService: true },
+  ]);
+  assert.equal(totals.totalBarang, 30_000);
+  assert.equal(totals.totalJasa, 60_000);
+});
+
+test('buildBarangJualTotals: tanpa jasa sama sekali -> totalJasa 0 (regresi)', () => {
+  const totals = buildBarangJualTotals([
+    { saleItemId: 'baterai', name: 'Baterai AA', jumlahTransaksi: 1, jumlahTerjual: 1, pendapatan: 10_000, isService: false },
+  ]);
+  assert.equal(totals.totalBarang, 10_000);
+  assert.equal(totals.totalJasa, 0);
 });

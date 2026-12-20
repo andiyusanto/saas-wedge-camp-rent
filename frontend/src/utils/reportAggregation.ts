@@ -18,11 +18,21 @@ import { itemSubtotal, bookingPenaltyByType } from './historyExport';
 export type MonthlyReportRow = {
   month: number; // 1-12
   pendapatanSewa: number;
-  // Barang Jual (habis pakai), v1 (brief 16 Nov 2026, migration 066) --
-  // dipisah dari pendapatanSewa (yang DIBALIK dari b.total_price dikurangi
-  // ini, bukan dijumlah dobel -- lihat buildMonthlyReport di bawah).
-  // totalPemasukan TIDAK berubah rumusnya sama sekali (regresi aman).
-  pendapatanBarangJual: number;
+  // Barang vs Jasa (brief Varisha 2, 20 Des 2026) -- pendapatanBarangJual
+  // LAMA dipecah jadi dua ("Penjualan Barang" + "Pendapatan Jasa"),
+  // sumbernya SAMA (booking_sale_items + Jual Cepat/Order Jasa
+  // sale_lines), dibedakan is_service CURRENT per sale_item_id (join
+  // `sale_items(is_service)`, bukan snapshot -- lihat useHistory.ts
+  // SELECT_FIELDS/mapBooking, pola PERSIS join yang sudah dipakai
+  // sale_lines Jual Cepat/HistorySale.lines). pendapatanBarang +
+  // pendapatanJasa SELALU = pendapatanBarangJual lama persis (diuji),
+  // dipisah dari pendapatanSewa (yang DIBALIK dari b.total_price
+  // dikurangi keduanya, bukan dijumlah dobel -- lihat buildMonthlyReport
+  // di bawah). totalPemasukan TIDAK berubah rumusnya sama sekali
+  // (regresi aman, dihitung dari pendapatanBarang+pendapatanJasa yang
+  // kalau dijumlah = nilai lama persis).
+  pendapatanBarang: number;
+  pendapatanJasa: number;
   dendaTelat: number;
   dendaKerusakan: number;
   totalPemasukan: number;
@@ -86,8 +96,8 @@ export type MonthlyReportRow = {
   // Potongan Harga Manual di Jual Cepat (brief Varisha 2, migration 096)
   // -- murni INFORMASI, pola PERSIS potongan (sewa) di atas (Σ
   // sales.manual_discount_amount, TIDAK ikut rumus totalPemasukan --
-  // sales.total_price yang sudah dipakai di pendapatanBarangJual SUDAH
-  // net-potongan). Kolom cuma muncul di LaporanScreen.tsx kalau ada
+  // sales.total_price yang sudah dipakai di pendapatanBarang/pendapatanJasa
+  // SUDAH net-potongan). Kolom cuma muncul di LaporanScreen.tsx kalau ada
   // penjualan berpotongan di periode itu.
   potonganPenjualan: number;
   // "Transaksi Sewa" / rata-rata per transaksi TIDAK berubah (tetap
@@ -149,6 +159,29 @@ export function buildCancelForfeitByMonth(
 // diawali `${year}-`) DAN dikecualikan 'dibatalkan' -- fungsi ini cuma
 // mengelompokkan per bulan dari `start_date`, konsisten Riwayat.
 // `uangDiterimaByMonth` dari `buildCashReceivedByMonth()` di atas.
+// Barang vs Jasa untuk Jual Cepat (brief Varisha 2, 20 Des 2026) -- satu
+// sale punya `manual_discount_amount` (migration 096) yang mengurangi
+// `total_price` TOTAL penjualan, bukan per baris. Dialokasikan
+// PROPORSIONAL ke goods/services berdasar porsi subtotal BRUTO
+// masing-masing (bukan baris terpisah di Laporan -- pilihan paling
+// sederhana&jujur: tidak ada baris "potongan" baru di tabel Bagian A,
+// dan goods+services tetap persis = total_price net, sama seperti kalau
+// digabung satu pendapatanBarangJual). sisanya (bukan goods*rasio)
+// dihitung dari pengurangan supaya goods+services SELALU persis net,
+// tidak pernah meleset karena pembulatan floating point.
+function splitSaleNetByService(s: HistorySale): { netGoods: number; netServices: number } {
+  let grossGoods = 0;
+  let grossServices = 0;
+  for (const l of s.lines ?? []) {
+    if (l.is_service) grossServices += l.subtotal;
+    else grossGoods += l.subtotal;
+  }
+  const grossTotal = grossGoods + grossServices;
+  if (grossTotal <= 0) return { netGoods: s.total_price, netServices: 0 };
+  const netGoods = s.total_price * (grossGoods / grossTotal);
+  return { netGoods, netServices: s.total_price - netGoods };
+}
+
 export function buildMonthlyReport(
   bookingsInYearExcludingCancelled: HistoryBooking[],
   uangDiterimaByMonth: Map<number, number>,
@@ -191,7 +224,8 @@ export function buildMonthlyReport(
   for (let month = 1; month <= 12; month++) {
     const bookings = byMonth.get(month) ?? [];
     let pendapatanSewa = 0;
-    let pendapatanBarangJual = 0;
+    let pendapatanBarang = 0;
+    let pendapatanJasa = 0;
     let sudahDiterima = 0;
     let piutang = 0;
     let dendaTelat = 0;
@@ -210,8 +244,11 @@ export function buildMonthlyReport(
       // berubah sama sekali (rental tanpa barang jual: saleTotal=0,
       // pendapatanSewa=b.total_price PERSIS seperti sebelum fitur ini).
       const saleTotal = b.saleItems.reduce((sum, s) => sum + s.subtotal, 0);
+      const bookingGoodsTotal = b.saleItems.reduce((sum, s) => sum + (s.is_service ? 0 : s.subtotal), 0);
+      const bookingServicesTotal = b.saleItems.reduce((sum, s) => sum + (s.is_service ? s.subtotal : 0), 0);
       pendapatanSewa += b.total_price - saleTotal;
-      pendapatanBarangJual += saleTotal;
+      pendapatanBarang += bookingGoodsTotal;
+      pendapatanJasa += bookingServicesTotal;
       sudahDiterima += b.dp_paid;
       // Pelunasan (brief 17 Nov 2026) -- piutang SEKARANG termasuk denda
       // (computeRemainingBalance), di-clamp 0 PER TRANSAKSI (keputusan
@@ -240,7 +277,9 @@ export function buildMonthlyReport(
     const sales = salesByMonth.get(month) ?? [];
     let potonganPenjualan = 0;
     for (const s of sales) {
-      pendapatanBarangJual += s.total_price;
+      const { netGoods, netServices } = splitSaleNetByService(s);
+      pendapatanBarang += netGoods;
+      pendapatanJasa += netServices;
       potonganPenjualan += s.manual_discount_amount ?? 0;
     }
     const jumlahPenjualan = sales.length;
@@ -254,7 +293,7 @@ export function buildMonthlyReport(
     // Biaya Lain (087) + DP hangus (088) -- PEMASUKAN sungguhan, IKUT
     // totalPemasukan (beda dari Diskon yang murni informasi, sudah net
     // di total_price).
-    const totalPemasukan = pendapatanSewa + pendapatanBarangJual + dendaTelat + dendaKerusakan + biayaLain + pembatalanHangus;
+    const totalPemasukan = pendapatanSewa + pendapatanBarang + pendapatanJasa + dendaTelat + dendaKerusakan + biayaLain + pembatalanHangus;
     const jumlahTransaksi = bookings.length;
     const rataRata = jumlahTransaksi > 0 ? totalPemasukan / jumlahTransaksi : null;
 
@@ -266,7 +305,8 @@ export function buildMonthlyReport(
     rows.push({
       month,
       pendapatanSewa,
-      pendapatanBarangJual,
+      pendapatanBarang,
+      pendapatanJasa,
       dendaTelat,
       dendaKerusakan,
       totalPemasukan,
@@ -565,4 +605,20 @@ export function buildBarangJualReport(
       isService: agg.serviceCount > 0 && agg.serviceCount === agg.totalLineCount,
     }))
     .sort((a, b) => b.pendapatan - a.pendapatan);
+}
+
+// Total Barang / Total Jasa (brief Varisha 2, 20 Des 2026) -- subtotal di
+// bawah daftar Bagian B, murni Σ pendapatan per baris dibagi isService
+// (badge per-baris yang SUDAH ADA) -- TIDAK melibatkan alokasi potongan
+// proporsional seperti Bagian A (granularitas per sale_item_id di sini,
+// bukan per sale, jadi potongan Jual Cepat tetap melebur apa adanya di
+// `pendapatan` masing-masing baris seperti sebelum fitur split ini).
+export function buildBarangJualTotals(rows: BarangJualReportRow[]): { totalBarang: number; totalJasa: number } {
+  let totalBarang = 0;
+  let totalJasa = 0;
+  for (const r of rows) {
+    if (r.isService) totalJasa += r.pendapatan;
+    else totalBarang += r.pendapatan;
+  }
+  return { totalBarang, totalJasa };
 }

@@ -10,6 +10,7 @@ import {
   buildCancelForfeitByMonth,
   buildPerAlatReport,
   buildBarangJualReport,
+  buildBarangJualTotals,
   formatKeterpakaianPersen,
 } from '../utils/reportAggregation';
 import type { MonthlyReportRow, PerAlatReportResult } from '../utils/reportAggregation';
@@ -119,7 +120,11 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
   // HANYA tampil kalau business ini memang pernah menjual sesuatu di
   // tahun yang dipilih, supaya rental tanpa barang jual sama sekali
   // tampil PERSIS seperti sebelum fitur ini ada (regresi).
-  const hasBarangJualDataMonthly = monthlyRows.some((r) => r.pendapatanBarangJual > 0);
+  const hasBarangJualDataMonthly = monthlyRows.some((r) => r.pendapatanBarang + r.pendapatanJasa > 0);
+  // Barang vs Jasa (brief Varisha 2, 20 Des 2026) -- kolom "Jasa" TERPISAH
+  // cuma tampil kalau ADA pendapatan jasa di tahun ini; tanpa jasa sama
+  // sekali, tampilan harus persis seperti sebelum fitur ini ada (regresi).
+  const hasJasaDataMonthly = monthlyRows.some((r) => r.pendapatanJasa > 0);
   // Biaya Lain (Bagian A Gelombang 3, migration 087).
   const hasBiayaLainDataMonthly = monthlyRows.some((r) => r.biayaLain > 0);
   // Pelanggan + Member/Diskon (brief 23 Nov 2026) -- kolom HANYA tampil
@@ -212,6 +217,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
     () => buildBarangJualReport(perAlatBookings.filter((b) => b.status !== 'dibatalkan'), periodStart, periodEnd, perAlatSales),
     [perAlatBookings, periodStart, periodEnd, perAlatSales],
   );
+  const barangJualTotals = useMemo(() => buildBarangJualTotals(barangJualRows), [barangJualRows]);
 
   const sortedRows = useMemo(() => {
     const rows = [...perAlatResult.rows];
@@ -337,7 +343,13 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                   {hasBarangJualDataMonthly && (
                     <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
                       <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Penjualan Barang</p>
-                      <p className="text-sm font-bold text-[#26302B]">{formatIDR(highlightRow.pendapatanBarangJual)}</p>
+                      <p className="text-sm font-bold text-[#26302B]">{formatIDR(highlightRow.pendapatanBarang)}</p>
+                    </div>
+                  )}
+                  {hasJasaDataMonthly && (
+                    <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                      <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Pendapatan Jasa</p>
+                      <p className="text-sm font-bold text-[#26302B]">{formatIDR(highlightRow.pendapatanJasa)}</p>
                     </div>
                   )}
                   {hasBiayaLainDataMonthly && (
@@ -385,6 +397,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                       <th className="p-2.5 font-semibold">Bulan</th>
                       <th className="p-2.5 font-semibold text-right">Pendapatan Sewa</th>
                       {hasBarangJualDataMonthly && <th className="p-2.5 font-semibold text-right">Penjualan Barang</th>}
+                      {hasJasaDataMonthly && <th className="p-2.5 font-semibold text-right">Pendapatan Jasa</th>}
                       {hasDiscountDataMonthly && <th className="p-2.5 font-semibold text-right">Diskon</th>}
                       {hasVoucherDataMonthly && <th className="p-2.5 font-semibold text-right">Voucher</th>}
                       {hasManualDiscountDataMonthly && <th className="p-2.5 font-semibold text-right">Potongan</th>}
@@ -408,7 +421,8 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                       <tr key={row.month} className={`border-b border-[#E6E1D2] last:border-0 ${row.month === highlightMonth ? 'bg-[#E8EFEA]' : ''}`}>
                         <td className="p-2.5 font-bold text-[#26302B]">{MONTH_NAMES[row.month - 1]}</td>
                         <td className="p-2.5 text-right">{formatIDR(row.pendapatanSewa)}</td>
-                        {hasBarangJualDataMonthly && <td className="p-2.5 text-right">{formatIDR(row.pendapatanBarangJual)}</td>}
+                        {hasBarangJualDataMonthly && <td className="p-2.5 text-right">{formatIDR(row.pendapatanBarang)}</td>}
+                        {hasJasaDataMonthly && <td className="p-2.5 text-right">{formatIDR(row.pendapatanJasa)}</td>}
                         {hasDiscountDataMonthly && <td className="p-2.5 text-right text-[#A65C2A]">{formatIDR(row.diskon)}</td>}
                         {hasVoucherDataMonthly && <td className="p-2.5 text-right text-[#A65C2A]">{formatIDR(row.voucher)}</td>}
                         {hasManualDiscountDataMonthly && <td className="p-2.5 text-right text-[#A65C2A]">{formatIDR(row.potongan)}</td>}
@@ -639,6 +653,18 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                       </div>
                     ))}
                   </div>
+                  {barangJualTotals.totalJasa > 0 && (
+                    <div className="mt-3 pt-2 border-t border-[#DBD5C1] space-y-1 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-[#26302B]">Total Barang</span>
+                        <strong className="text-[#26302B]">{formatIDR(barangJualTotals.totalBarang)}</strong>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-[#26302B]">Total Jasa</span>
+                        <strong className="text-[#26302B]">{formatIDR(barangJualTotals.totalJasa)}</strong>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </>

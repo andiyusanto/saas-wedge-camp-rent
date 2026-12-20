@@ -221,6 +221,7 @@ const STATUS_LABEL_FOR_FILTER: Record<string, string> = {
 // Nama sheet persis permintaan brief: "Laporan Bulanan" & "Laporan per
 // Alat".
 import type { MonthlyReportRow, PerAlatReportResult, BarangJualReportRow } from './reportAggregation';
+import { buildBarangJualTotals } from './reportAggregation';
 
 export async function downloadLaporanExcel(args: {
   year: number;
@@ -238,11 +239,18 @@ export async function downloadLaporanExcel(args: {
   const workbook = new ExcelJS.Workbook();
   const MONTH_NAMES_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
+  // Barang vs Jasa (brief Varisha 2, 20 Des 2026) -- kolom "Pendapatan
+  // Jasa" HANYA ditambahkan kalau ada pendapatan jasa di tahun ini,
+  // supaya rental tanpa jasa sama sekali tetap dapat sheet PERSIS seperti
+  // sebelum fitur ini ada (regresi).
+  const hasJasaExport = args.monthlyRows.some((r) => r.pendapatanJasa > 0);
+
   const bulananSheet = workbook.addWorksheet('Laporan Bulanan');
   bulananSheet.columns = [
     { header: 'Bulan', key: 'month', width: 14 },
     { header: 'Pendapatan Sewa (Rp)', key: 'pendapatanSewa', width: 18 },
-    { header: 'Penjualan Barang (Rp)', key: 'pendapatanBarangJual', width: 18 },
+    { header: 'Penjualan Barang (Rp)', key: 'pendapatanBarang', width: 18 },
+    ...(hasJasaExport ? [{ header: 'Pendapatan Jasa (Rp)', key: 'pendapatanJasa', width: 18 }] : []),
     { header: 'Denda Telat (Rp)', key: 'dendaTelat', width: 16 },
     { header: 'Denda Rusak/Hilang (Rp)', key: 'dendaKerusakan', width: 18 },
     { header: 'Total Pemasukan (Rp)', key: 'totalPemasukan', width: 18 },
@@ -258,7 +266,8 @@ export async function downloadLaporanExcel(args: {
     const r = bulananSheet.addRow({
       month: MONTH_NAMES_ID[row.month - 1],
       pendapatanSewa: row.pendapatanSewa,
-      pendapatanBarangJual: row.pendapatanBarangJual,
+      pendapatanBarang: row.pendapatanBarang,
+      pendapatanJasa: row.pendapatanJasa,
       dendaTelat: row.dendaTelat,
       dendaKerusakan: row.dendaKerusakan,
       totalPemasukan: row.totalPemasukan,
@@ -269,7 +278,9 @@ export async function downloadLaporanExcel(args: {
       rataRata: row.rataRata ?? 0,
       perubahan: row.perubahanPersenVsBulanLalu == null ? 'Tidak ada pembanding' : `${row.perubahanPersenVsBulanLalu.toFixed(1)}%`,
     });
-    for (const key of ['pendapatanSewa', 'pendapatanBarangJual', 'dendaTelat', 'dendaKerusakan', 'totalPemasukan', 'sudahDiterima', 'piutang', 'uangDiterima', 'rataRata']) {
+    const numericKeys = ['pendapatanSewa', 'pendapatanBarang', 'dendaTelat', 'dendaKerusakan', 'totalPemasukan', 'sudahDiterima', 'piutang', 'uangDiterima', 'rataRata'];
+    if (hasJasaExport) numericKeys.push('pendapatanJasa');
+    for (const key of numericKeys) {
       r.getCell(key).numFmt = '#,##0';
     }
   }
@@ -332,14 +343,28 @@ export async function downloadLaporanExcel(args: {
     const barangJualSheet = workbook.addWorksheet('Penjualan Barang');
     barangJualSheet.columns = [
       { header: 'Nama Barang', key: 'name', width: 28 },
+      { header: 'Jenis', key: 'jenis', width: 10 },
       { header: 'Jumlah Transaksi', key: 'jumlahTransaksi', width: 16 },
       { header: 'Jumlah Terjual', key: 'jumlahTerjual', width: 16 },
       { header: 'Pendapatan (Rp)', key: 'pendapatan', width: 18 },
     ];
     barangJualSheet.getRow(1).font = { bold: true };
     for (const row of args.barangJualRows) {
-      const r = barangJualSheet.addRow(row);
+      const r = barangJualSheet.addRow({ ...row, jenis: row.isService ? 'Jasa' : 'Barang' });
       r.getCell('pendapatan').numFmt = '#,##0';
+    }
+    // Total Barang / Total Jasa (brief Varisha 2, 20 Des 2026) -- subtotal
+    // HANYA ditambahkan kalau ada pendapatan jasa (regresi aman untuk
+    // rental tanpa jasa sama sekali).
+    const { totalBarang, totalJasa } = buildBarangJualTotals(args.barangJualRows);
+    if (totalJasa > 0) {
+      barangJualSheet.addRow([]);
+      const rowBarang = barangJualSheet.addRow({ name: 'Total Barang', pendapatan: totalBarang });
+      rowBarang.getCell('name').font = { bold: true };
+      rowBarang.getCell('pendapatan').numFmt = '#,##0';
+      const rowJasa = barangJualSheet.addRow({ name: 'Total Jasa', pendapatan: totalJasa });
+      rowJasa.getCell('name').font = { bold: true };
+      rowJasa.getCell('pendapatan').numFmt = '#,##0';
     }
   }
 

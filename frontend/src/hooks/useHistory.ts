@@ -33,6 +33,13 @@ export type HistorySaleItem = {
   quantity: number;
   price_at_booking: number;
   subtotal: number;
+  // Barang vs Jasa di Laporan (brief Varisha 2, 20 Des 2026) -- is_service
+  // CURRENT dari katalog `sale_items` (join, bukan snapshot) karena
+  // booking_sale_items sendiri tidak punya kolom ini -- pola PERSIS join
+  // `sale_items(is_service)` yang sudah dipakai `sale_lines` (Jual Cepat)
+  // di HistorySale.lines di bawah. false kalau baris katalognya sudah
+  // dihapus (tidak mungkin sebenarnya, soft-delete saja, jaga-jaga null).
+  is_service: boolean;
 };
 
 export type HistoryBooking = {
@@ -100,7 +107,7 @@ export type HistoryBooking = {
 // persis InvoiceModal.tsx (baris lama sebelum migration 034, tidak
 // di-backfill).
 const SELECT_FIELDS =
-  'id, booking_number, status, start_date, end_date, created_at, total_price, dp_paid, rental_day_mode, discount_type_name, discount_percent, discount_amount, voucher_discount_amount, manual_discount_amount, manual_discount_reason, manual_discount_by_name, note, payment_plan, late_fee_waived_amount, late_fee_waived_reason, cancel_settled_at, cancel_settled_choice, cancel_forfeit_amount, cancel_forfeit_reason, cancel_forfeit_by_name, cancel_forfeit_at, customers(name, phone), booking_items(quantity, subtotal, price_at_booking, bundle_id, bundle_instance_id, bundle_name, items(id, name, category, variant, size, color, total_units)), booking_sale_items(sale_item_id, name, quantity, price_at_booking, subtotal), penalties(type, amount, item_id), booking_payments(amount, paid_at, kind), booking_extra_charges(name, amount, deleted_at)';
+  'id, booking_number, status, start_date, end_date, created_at, total_price, dp_paid, rental_day_mode, discount_type_name, discount_percent, discount_amount, voucher_discount_amount, manual_discount_amount, manual_discount_reason, manual_discount_by_name, note, payment_plan, late_fee_waived_amount, late_fee_waived_reason, cancel_settled_at, cancel_settled_choice, cancel_forfeit_amount, cancel_forfeit_reason, cancel_forfeit_by_name, cancel_forfeit_at, customers(name, phone), booking_items(quantity, subtotal, price_at_booking, bundle_id, bundle_instance_id, bundle_name, items(id, name, category, variant, size, color, total_units)), booking_sale_items(sale_item_id, name, quantity, price_at_booking, subtotal, sale_items(is_service)), penalties(type, amount, item_id), booking_payments(amount, paid_at, kind), booking_extra_charges(name, amount, deleted_at)';
 
 type RawBooking = {
   id: string;
@@ -150,7 +157,9 @@ type RawBooking = {
         } | null;
       }[]
     | null;
-  booking_sale_items: { sale_item_id: string; name: string; quantity: number; price_at_booking: number; subtotal: number }[] | null;
+  booking_sale_items:
+    | { sale_item_id: string; name: string; quantity: number; price_at_booking: number; subtotal: number; sale_items: { is_service: boolean } | null }[]
+    | null;
   penalties: { type: string; amount: number; item_id: string | null }[] | null;
   booking_payments: { amount: number; paid_at: string; kind: string }[] | null;
   booking_extra_charges: { name: string; amount: number; deleted_at: string | null }[] | null;
@@ -200,7 +209,14 @@ function mapBooking(row: RawBooking): HistoryBooking {
       bundle_name: bi.bundle_name,
       total_units: bi.items?.total_units ?? null,
     })),
-    saleItems: row.booking_sale_items ?? [],
+    saleItems: (row.booking_sale_items ?? []).map((si) => ({
+      sale_item_id: si.sale_item_id,
+      name: si.name,
+      quantity: si.quantity,
+      price_at_booking: si.price_at_booking,
+      subtotal: si.subtotal,
+      is_service: si.sale_items?.is_service ?? false,
+    })),
     penalties: row.penalties ?? [],
     payments: row.booking_payments ?? [],
     extra_charges: (row.booking_extra_charges ?? []).filter((c) => !c.deleted_at).map((c) => ({ name: c.name, amount: c.amount })),
