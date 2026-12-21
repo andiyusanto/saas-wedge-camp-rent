@@ -5,7 +5,14 @@ import { ModalBackdrop, ModalPanel } from './ModalShell';
 import { ImagePreviewModal } from './ImagePreviewModal';
 import { supabase } from '../lib/supabaseClient';
 import { apiFetch } from '../lib/api';
-import { formatDateIndo, formatIDR, bookingStatusLabel, computeRemainingBalance } from '../utils/formatters';
+import {
+  formatDateIndo,
+  formatIDR,
+  bookingStatusLabel,
+  computeRemainingBalance,
+  depositLabel,
+  groupReceiptItemsByBundle,
+} from '../utils/formatters';
 import { buildBookingTimeline } from '../utils/bookingTimeline';
 import type {
   BookingTimelineEvent,
@@ -27,7 +34,7 @@ import type { HistoryBooking } from '../hooks/useHistory';
 // Promise.allSettled -- masing-masing SUMBER independen, satu gagal
 // tidak menjatuhkan bagian lain ("Gagal dimuat" per bagian, bukan modal
 // gagal total).
-type DepositRow = { type: string; status: string; note: string | null };
+type DepositRow = { type: string; status: string; note: string | null; amount: number | null };
 type CustomerExtraRow = { picked_up_at: string | null; actual_return_at: string | null; note: string | null; is_watchlisted: boolean };
 
 type TimelineSources = {
@@ -81,7 +88,7 @@ async function fetchBookingDetail(bookingId: string): Promise<FetchedDetail> {
         .select('picked_up_at, actual_return_at, customers(note, is_watchlisted)')
         .eq('id', bookingId)
         .maybeSingle(),
-      supabase.from('deposits').select('type, status, note').eq('booking_id', bookingId),
+      supabase.from('deposits').select('type, status, note, amount').eq('booking_id', bookingId),
       supabase.from('booking_status_history').select('status, changed_by_name, created_at, reason').eq('booking_id', bookingId).order('created_at'),
       supabase
         .from('booking_reschedules')
@@ -237,6 +244,21 @@ export function BookingDetailModal({
   const extraChargesTotal = booking.extra_charges.reduce((sum, c) => sum + c.amount, 0);
   const remaining = computeRemainingBalance(booking.total_price, totalFines, booking.dp_paid, extraChargesTotal);
   const activeDeposit = deposits === 'failed' ? null : deposits.find((d) => d.status === 'ditahan') ?? deposits[0] ?? null;
+  // Pola "ITEM DISEWA" Transaksi Aktif (TrackingScreen.tsx) + grouping
+  // paket (groupReceiptItemsByBundle(), sama dengan struk) -- satu baris
+  // per alat/paket, bukan satu baris gabungan koma seperti sebelumnya.
+  const itemGroups = groupReceiptItemsByBundle(
+    booking.items.map((i) => ({
+      name: i.name,
+      quantity: i.quantity,
+      price_per_day: i.price_at_booking,
+      subtotal: i.subtotal,
+      bundle_instance_id: i.bundle_instance_id,
+      bundle_name: i.bundle_name,
+      bundle_quantity: null,
+    })),
+  );
+  const isPendingPickup = booking.status === 'dipesan';
 
   return (
     <ModalBackdrop>
@@ -264,9 +286,38 @@ export function BookingDetailModal({
             <p className="text-[#6E6853]">
               {formatDateIndo(booking.start_date, false)} -- {formatDateIndo(booking.end_date, false)}
             </p>
-            <p className="text-[#6E6853]">{booking.items.map((i) => `${i.name} (${i.quantity}x)`).join(', ')}</p>
+            <div className="pt-1 space-y-0.5">
+              {itemGroups.map((group, idx) =>
+                group.bundleName ? (
+                  <div key={idx}>
+                    <p className="text-[#26302B] font-medium">
+                      📦 Paket {group.bundleName}
+                      {group.bundleQuantity && group.bundleQuantity > 1 ? ` ×${group.bundleQuantity}` : ''}
+                    </p>
+                    {group.items.map((i, itemIdx) => (
+                      <p key={itemIdx} className="text-[#6E6853] pl-3">
+                        • {i.name} ({i.quantity}x)
+                      </p>
+                    ))}
+                  </div>
+                ) : (
+                  group.items.map((i, itemIdx) => (
+                    <p key={`${idx}-${itemIdx}`} className="text-[#6E6853]">
+                      • {i.name} ({i.quantity}x)
+                    </p>
+                  ))
+                ),
+              )}
+            </div>
             {booking.saleItems.length > 0 && (
-              <p className="text-[#6E6853]">{booking.saleItems.map((s) => `${s.name} (${s.quantity}x)`).join(', ')}</p>
+              <div className="pt-1 space-y-0.5">
+                <p className="font-semibold text-[#26302B] text-[11px]">Barang dibeli</p>
+                {booking.saleItems.map((s, idx) => (
+                  <p key={idx} className="text-[#6E6853]">
+                    • {s.name} ({s.quantity}x)
+                  </p>
+                ))}
+              </div>
             )}
             <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-[#F1EEE2] text-[#6E6853] border border-[#DBD5C1]">
               {bookingStatusLabel(booking.status)}
@@ -280,7 +331,12 @@ export function BookingDetailModal({
               <p className="text-[#A8412E]">Jaminan: Gagal dimuat</p>
             ) : activeDeposit ? (
               <p>
-                Jaminan: {activeDeposit.type} ({activeDeposit.status}){activeDeposit.note ? ` -- ${activeDeposit.note}` : ''}
+                Jaminan: {depositLabel(activeDeposit.type)} (
+                {isPendingPickup ? 'Rencana saat ambil' : activeDeposit.status === 'dikembalikan' ? 'Dikembalikan' : 'Ditahan'})
+                {activeDeposit.type === 'uang' && activeDeposit.amount && activeDeposit.amount > 0
+                  ? ` -- ${formatIDR(activeDeposit.amount)}`
+                  : ''}
+                {activeDeposit.note ? ` -- ${activeDeposit.note}` : ''}
               </p>
             ) : (
               <p className="text-[#6E6853]">Jaminan: tidak ada</p>
