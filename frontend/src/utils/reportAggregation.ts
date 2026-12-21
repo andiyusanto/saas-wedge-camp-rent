@@ -1,6 +1,7 @@
 import type { HistoryBooking, HistorySale } from '../hooks/useHistory';
 import { rentalDays, computeRemainingBalance, toDateStrInTz } from './formatters';
 import { itemSubtotal, bookingPenaltyByType } from './historyExport';
+import { splitSaleAmountByService } from './saleServiceSplit';
 
 // Laporan (Riwayat Transaksi -> tab "Laporan", brief 16 Nov 2026,
 // research/brief-laporan-pemasukan-per-alat-2026-11.md). Fungsi murni
@@ -169,17 +170,13 @@ export function buildCancelForfeitByMonth(
 // digabung satu pendapatanBarangJual). sisanya (bukan goods*rasio)
 // dihitung dari pengurangan supaya goods+services SELALU persis net,
 // tidak pernah meleset karena pembulatan floating point.
+// Diekstrak ke saleServiceSplit.ts (brief 21 Des 2026) supaya kartu
+// ringkasan Riwayat (historyExport.ts computeSalesSummary) bisa memakai
+// rasio goods/services yang SAMA PERSIS, bukan rumus kedua yang bisa
+// diam-diam beda -- perilaku fungsi ini TIDAK berubah sama sekali.
 function splitSaleNetByService(s: HistorySale): { netGoods: number; netServices: number } {
-  let grossGoods = 0;
-  let grossServices = 0;
-  for (const l of s.lines ?? []) {
-    if (l.is_service) grossServices += l.subtotal;
-    else grossGoods += l.subtotal;
-  }
-  const grossTotal = grossGoods + grossServices;
-  if (grossTotal <= 0) return { netGoods: s.total_price, netServices: 0 };
-  const netGoods = s.total_price * (grossGoods / grossTotal);
-  return { netGoods, netServices: s.total_price - netGoods };
+  const { goods, services } = splitSaleAmountByService(s, s.total_price);
+  return { netGoods: goods, netServices: services };
 }
 
 export function buildMonthlyReport(

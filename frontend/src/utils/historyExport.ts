@@ -1,5 +1,6 @@
 import type { HistoryBooking, HistorySale } from '../hooks/useHistory';
 import { rentalDays, formatDateIndo, bookingStatusLabel, computeRemainingBalance, PAYMENT_METHOD_LABEL, toDateStrInTz } from './formatters';
+import { splitSaleAmountByService } from './saleServiceSplit';
 
 // Export Excel Riwayat Transaksi — permintaan Andi 29 Okt, dikoreksi 3x
 // (lihat commit message). exceljs di-import DINAMIS di buildAndDownload()
@@ -35,19 +36,50 @@ export function computeSalesSummary(salesExcludingCancelled: HistorySale[]): {
   totalTransaksi: number;
   sudahDiterima: number;
   piutang: number;
+  // Barang vs Jasa (brief 21 Des 2026, kartu ringkasan Riwayat) --
+  // dibagi proporsional per sale lewat `splitSaleAmountByService()`
+  // (rasio SAMA PERSIS dengan Laporan, reportAggregation.ts
+  // splitSaleNetByService) -- sudahDiterimaBarang+sudahDiterimaJasa
+  // SELALU persis = sudahDiterima di atas, begitu juga piutang.
+  sudahDiterimaBarang: number;
+  sudahDiterimaJasa: number;
+  piutangBarang: number;
+  piutangJasa: number;
 } {
   let sudahDiterima = 0;
   let piutang = 0;
+  let sudahDiterimaBarang = 0;
+  let sudahDiterimaJasa = 0;
+  let piutangBarang = 0;
+  let piutangJasa = 0;
   for (const s of salesExcludingCancelled) {
+    let paid: number;
+    let remaining: number;
     if (s.serviceOrder) {
-      const paid = s.payments.reduce((sum, p) => sum + p.amount, 0);
-      sudahDiterima += paid;
-      piutang += Math.max(0, s.total_price - paid);
+      paid = s.payments.reduce((sum, p) => sum + p.amount, 0);
+      remaining = Math.max(0, s.total_price - paid);
     } else {
-      sudahDiterima += s.total_price;
+      paid = s.total_price;
+      remaining = 0;
     }
+    sudahDiterima += paid;
+    piutang += remaining;
+    const paidSplit = splitSaleAmountByService(s, paid);
+    sudahDiterimaBarang += paidSplit.goods;
+    sudahDiterimaJasa += paidSplit.services;
+    const remainingSplit = splitSaleAmountByService(s, remaining);
+    piutangBarang += remainingSplit.goods;
+    piutangJasa += remainingSplit.services;
   }
-  return { totalTransaksi: salesExcludingCancelled.length, sudahDiterima, piutang };
+  return {
+    totalTransaksi: salesExcludingCancelled.length,
+    sudahDiterima,
+    piutang,
+    sudahDiterimaBarang,
+    sudahDiterimaJasa,
+    piutangBarang,
+    piutangJasa,
+  };
 }
 
 // Diekspor (bukan lokal lagi) supaya reportAggregation.ts (Laporan,

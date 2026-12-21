@@ -275,12 +275,31 @@ export function HistoryScreen({
   const totalTransaksiSub = showTypeBreakdown
     ? `${rentalSummary.totalTransaksi} sewa · ${salesSummary.totalTransaksi} penjualan`
     : `${from} s/d ${to}`;
+  // Barang vs Jasa (brief 21 Des 2026, menyusul Laporan Varisha 2) --
+  // "Jual Rp Y" lama dipecah jadi "Barang Rp Y · Jasa Rp Z" (keduanya
+  // SELALU persis = Y lama, lihat computeSalesSummary) -- segmen bernilai
+  // Rp0 disembunyikan (poin 3 brief: rental tanpa jasa sama sekali cukup
+  // tampil "Barang", tanpa "· Jasa Rp0"). "Sewa Rp X" di depan TIDAK
+  // disentuh (jumlah transaksi sewa tidak bisa dipecah barang/jasa --
+  // satu nota bisa campur, lihat komentar computeSalesSummary).
+  const formatBarangJasaSegments = (barang: number, jasa: number): string | null => {
+    const parts: string[] = [];
+    if (barang > 0) parts.push(`Barang ${formatIDR(barang)}`);
+    if (jasa > 0) parts.push(`Jasa ${formatIDR(jasa)}`);
+    return parts.length > 0 ? parts.join(' · ') : null;
+  };
+  const sudahDiterimaBarangJasa = formatBarangJasaSegments(salesSummary.sudahDiterimaBarang, salesSummary.sudahDiterimaJasa);
+  const piutangBarangJasa = formatBarangJasaSegments(salesSummary.piutangBarang, salesSummary.piutangJasa);
   const sudahDiterimaSub = showTypeBreakdown
-    ? `Sewa ${formatIDR(rentalSummary.sudahDiterima)} · Jual ${formatIDR(salesSummary.sudahDiterima)}`
-    : 'Total DP/pembayaran';
+    ? `Sewa ${formatIDR(rentalSummary.sudahDiterima)}${sudahDiterimaBarangJasa ? ` · ${sudahDiterimaBarangJasa}` : ''}`
+    : typeFilter === 'penjualan' && sudahDiterimaBarangJasa
+      ? sudahDiterimaBarangJasa
+      : 'Total DP/pembayaran';
   const piutangSub = showTypeBreakdown
-    ? `Sewa ${formatIDR(rentalSummary.piutang)} · Jual ${formatIDR(salesSummary.piutang)}`
-    : 'Belum lunas';
+    ? `Sewa ${formatIDR(rentalSummary.piutang)}${piutangBarangJasa ? ` · ${piutangBarangJasa}` : ''}`
+    : typeFilter === 'penjualan' && piutangBarangJasa
+      ? piutangBarangJasa
+      : 'Belum lunas';
   // Teks "sesuai filter" di samping Unduh dihitung dari `filtered`/
   // `visibleFilteredSales` (ikut status/pencarian/showCancelled) --
   // SENGAJA beda dari KPI di atas (yang selalu "non-dibatalkan, rentang

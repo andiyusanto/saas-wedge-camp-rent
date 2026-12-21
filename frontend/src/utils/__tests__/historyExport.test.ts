@@ -95,5 +95,100 @@ test('computeSalesSummary: Jual Cepat biasa dianggap lunas, Order Jasa pakai pem
 });
 
 test('computeSalesSummary: kosong = nol', () => {
-  assert.deepEqual(computeSalesSummary([]), { totalTransaksi: 0, sudahDiterima: 0, piutang: 0 });
+  assert.deepEqual(computeSalesSummary([]), {
+    totalTransaksi: 0,
+    sudahDiterima: 0,
+    piutang: 0,
+    sudahDiterimaBarang: 0,
+    sudahDiterimaJasa: 0,
+    piutangBarang: 0,
+    piutangJasa: 0,
+  });
+});
+
+// Barang vs Jasa (brief 21 Des 2026, kartu ringkasan Riwayat) -- rasio
+// SAMA PERSIS dengan Laporan (reportAggregation.ts splitSaleNetByService,
+// lihat pricingParity-style cek di reportAggregation.test.ts). Invariant
+// wajib di SETIAP kasus: goods+services harus selalu persis = angka lama
+// (sebelum dipecah), tidak pernah meleset karena pembulatan.
+function line(overrides: Partial<HistorySale['lines'][number]>): HistorySale['lines'][number] {
+  return { line_id: 'l1', sale_item_id: 'si1', name: 'Barang', quantity: 1, price_at_sale: 0, subtotal: 0, is_service: false, ...overrides };
+}
+
+test('computeSalesSummary: Jual Cepat barang-saja -> semua masuk Barang, Jasa=0', () => {
+  const s = sale({ total_price: 40_000, lines: [line({ subtotal: 40_000, is_service: false })] });
+  const summary = computeSalesSummary([s]);
+  assert.equal(summary.sudahDiterimaBarang, 40_000);
+  assert.equal(summary.sudahDiterimaJasa, 0);
+  assert.equal(summary.sudahDiterimaBarang + summary.sudahDiterimaJasa, summary.sudahDiterima);
+});
+
+test('computeSalesSummary: Jual Cepat jasa-saja -> semua masuk Jasa, Barang=0', () => {
+  const s = sale({ total_price: 40_000, lines: [line({ subtotal: 40_000, is_service: true })] });
+  const summary = computeSalesSummary([s]);
+  assert.equal(summary.sudahDiterimaJasa, 40_000);
+  assert.equal(summary.sudahDiterimaBarang, 0);
+  assert.equal(summary.sudahDiterimaBarang + summary.sudahDiterimaJasa, summary.sudahDiterima);
+});
+
+test('computeSalesSummary: Jual Cepat campur barang+jasa -> proporsional, jumlah persis net', () => {
+  const s = sale({
+    total_price: 90_000, // net, tanpa potongan
+    lines: [line({ subtotal: 60_000, is_service: false }), line({ line_id: 'l2', subtotal: 30_000, is_service: true })],
+  });
+  const summary = computeSalesSummary([s]);
+  // rasio 60/90 : 30/90 -> goods=60.000, jasa=30.000 (sama persis karena total_price=gross, tanpa potongan)
+  assert.equal(summary.sudahDiterimaBarang, 60_000);
+  assert.equal(summary.sudahDiterimaJasa, 30_000);
+  assert.equal(summary.sudahDiterimaBarang + summary.sudahDiterimaJasa, summary.sudahDiterima);
+});
+
+test('computeSalesSummary: campur barang+jasa dengan potongan manual -> goods+services tetap persis = net', () => {
+  // gross 60.000 (barang) + 30.000 (jasa) = 90.000, potongan manual 15.000 -> total_price net = 75.000
+  const s = sale({
+    total_price: 75_000,
+    lines: [line({ subtotal: 60_000, is_service: false }), line({ line_id: 'l2', subtotal: 30_000, is_service: true })],
+    manual_discount_amount: 15_000,
+  });
+  const summary = computeSalesSummary([s]);
+  assert.equal(summary.sudahDiterimaBarang + summary.sudahDiterimaJasa, summary.sudahDiterima);
+  assert.equal(summary.sudahDiterima, 75_000);
+  // proporsional: barang = 75.000 * (60.000/90.000) = 50.000, jasa = 25.000
+  assert.equal(summary.sudahDiterimaBarang, 50_000);
+  assert.equal(summary.sudahDiterimaJasa, 25_000);
+});
+
+test('computeSalesSummary: Order Jasa "bayar saat ambil" belum lunas -> paid & sisa ikut dipecah proporsional, jumlah tetap persis', () => {
+  // campur barang+jasa, baru dibayar sebagian (mis. DP), sisanya piutang
+  const s = sale({
+    total_price: 100_000,
+    serviceOrder: { work_status: 'dikerjakan' } as HistorySale['serviceOrder'],
+    payments: [{ amount: 40_000 } as HistorySale['payments'][number]],
+    lines: [line({ subtotal: 70_000, is_service: false }), line({ line_id: 'l2', subtotal: 30_000, is_service: true })],
+  });
+  const summary = computeSalesSummary([s]);
+  assert.equal(summary.sudahDiterima, 40_000);
+  assert.equal(summary.piutang, 60_000);
+  // invariant: goods+services SELALU persis = angka lama, untuk paid MAUPUN piutang
+  assert.equal(summary.sudahDiterimaBarang + summary.sudahDiterimaJasa, summary.sudahDiterima);
+  assert.equal(summary.piutangBarang + summary.piutangJasa, summary.piutang);
+  // rasio 70/100 diterapkan ke paid (40rb) dan ke sisa (60rb)
+  assert.equal(summary.sudahDiterimaBarang, 28_000);
+  assert.equal(summary.sudahDiterimaJasa, 12_000);
+  assert.equal(summary.piutangBarang, 42_000);
+  assert.equal(summary.piutangJasa, 18_000);
+});
+
+test('computeSalesSummary: campuran beberapa sale -> invariant tetap berlaku di agregat', () => {
+  const goodsOnly = sale({ total_price: 40_000, lines: [line({ subtotal: 40_000, is_service: false })] });
+  const servicesOnly = sale({ total_price: 20_000, lines: [line({ subtotal: 20_000, is_service: true })] });
+  const mixedOrder = sale({
+    total_price: 100_000,
+    serviceOrder: { work_status: 'dikerjakan' } as HistorySale['serviceOrder'],
+    payments: [{ amount: 40_000 } as HistorySale['payments'][number]],
+    lines: [line({ subtotal: 70_000, is_service: false }), line({ line_id: 'l2', subtotal: 30_000, is_service: true })],
+  });
+  const summary = computeSalesSummary([goodsOnly, servicesOnly, mixedOrder]);
+  assert.equal(summary.sudahDiterimaBarang + summary.sudahDiterimaJasa, summary.sudahDiterima);
+  assert.equal(summary.piutangBarang + summary.piutangJasa, summary.piutang);
 });
