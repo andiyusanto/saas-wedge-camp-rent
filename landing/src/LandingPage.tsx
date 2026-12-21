@@ -21,6 +21,7 @@ import {
   Bell,
   Users,
   Globe,
+  Camera,
 } from 'lucide-react';
 import { waLink, WHATSAPP_DISPLAY } from './lib/whatsapp';
 
@@ -825,6 +826,9 @@ export function LandingPage() {
             <p className="text-xs text-[#2B4739] font-medium mt-1">
               Daftar sampai 31 Desember 2026 untuk dapat harga Pendiri.
             </p>
+            <p className="text-xs text-[#6E6853] mt-1.5">
+              Setelah daftar, cek email (termasuk folder Spam/Promosi) untuk aktivasi akun.
+            </p>
             {referralCode && (
               <p className="text-xs text-[#2B4739] font-medium mt-1.5">
                 Kamu diajak rental lain — kode {referralCode} otomatis terpakai saat daftar.
@@ -941,6 +945,11 @@ export function LandingPage() {
               </MiniFeatureItem>
               <MiniFeatureItem icon={Globe} title="Zona Waktu WIB/WITA/WIT" divider>
                 Batas kembali dan denda telat ikut zona waktu usahamu — atur sendiri di Kelola Usaha.
+              </MiniFeatureItem>
+              <MiniFeatureItem icon={Camera} title="Bukti Rapi Kalau Ada Masalah" divider>
+                Tiap transaksi punya catatan dan jam "Dicatat" di nota yang bisa dicocokkan dengan rekaman CCTV, plus
+                foto penyewa opsional (wajah/setengah badan) saat ambil barang. Detail transaksi lama tetap bisa
+                dibuka lagi dari Riwayat, dan laporan barang jual/jasa dipisah dari sewa.
               </MiniFeatureItem>
             </div>
           </div>
