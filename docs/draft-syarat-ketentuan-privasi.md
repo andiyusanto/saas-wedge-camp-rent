@@ -29,20 +29,13 @@ denda. Sewalog dikelola oleh PT Perorangan Markabam Notodesun Digital
   siapa yang ia beri akses dan dapat mencabut akses itu kapan saja.
 - Informasi usaha yang kamu isi (nama, alamat, nomor telepon) harus benar.
 
-## 2. Masa gratis dan harga
+## 2. Masa uji coba dan harga
 
-- Rental baru dapat **masa coba gratis 14 hari** sejak tanggal daftar, tanpa
-  kartu kredit atau pembayaran apa pun untuk mulai.
-- Rental yang sudah daftar sebelum **1 Januari 2027** memakai harga yang
-  berlaku saat mereka daftar (lihat bagian Harga di sewalog.com), tidak
-  terpengaruh perubahan ini.
-- Harga berlangganan setelah masa gratis tercantum di bagian Harga di
-  sewalog.com.
+- Sewalog dapat dipakai **gratis sampai 31 Desember 2026**.
+- Harga setelah masa uji coba belum ditentukan dan akan diumumkan sebelum
+  31 Desember 2026.
 - **Tidak ada tagihan otomatis.** Kamu bebas memutuskan untuk lanjut atau
-  berhenti setelah masa gratis.
-- Kalau masa gratis atau masa langganan habis dan belum dibayar, ada
-  **masa tenggang 7 hari** sebelum akun jadi **hanya-baca** — data tetap
-  aman, hanya transaksi baru yang terkunci sampai dibayar.
+  berhenti setelah masa uji coba.
 
 ## 3. Data milik rental
 

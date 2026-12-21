@@ -1929,10 +1929,10 @@ export function GuideScreen({ businessName }: { businessName: string }) {
         </Section>
       )}
 
-      <Section id="g-langganan" num="9" title="Langganan" kicker="Status masa aktif usahamu, tingkat harga, dan cara konfirmasi pembayaran — rental baru coba gratis 14 hari sejak daftar.">
+      <Section id="g-langganan" num="9" title="Langganan" kicker="Status masa aktif usahamu, tingkat harga, dan cara konfirmasi pembayaran — belum dikenakan biaya sampai 31 Desember 2026.">
         <p>
-          Rental baru bisa <strong>coba Sewalog gratis 14 hari sejak daftar</strong>, tanpa kartu kredit. Setelah itu
-          harga tampil di kartu <Ui>Bayar Langganan</Ui> di tab ini, sesuai tingkat harga usahamu.
+          Sewalog <strong>gratis sampai 31 Desember 2026</strong>. Harga sesudahnya sudah diumumkan dan tampil di
+          kartu <Ui>Bayar Langganan</Ui> di tab ini, sesuai tingkat harga usahamu.
         </p>
         <FieldsTable
           rows={[
@@ -1956,17 +1956,14 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           tercatat juga ada di tab ini, dikonfirmasi manual oleh tim Sewalog.
         </p>
         <p>
-          Ada tiga tingkat harga: <strong>Pendiri</strong> (Rp39.000/bulan — untuk rental yang sudah bergabung atau
-          ikut wawancara sebelum 31 Desember 2026; pendaftaran tingkat ini <strong>sudah ditutup</strong> untuk rental
-          baru, tapi yang sudah mendapatkannya tetap memakainya seperti biasa), <strong>Perkenalan</strong> (Rp49.000/bulan{' '}
-          <strong>selama 12 bulan pertama, lalu Rp69.000/bulan</strong> — untuk yang mulai berlangganan paling lambat
-          31 Desember 2027), dan <strong>Normal</strong> (langsung Rp69.000/bulan, mulai 2028). Tingkat Pendiri lanjut
-          ke harga Perkenalan (bukan langsung Normal) setelah 12 bulan pertama, dan harga itu berlaku{' '}
-          <strong>selamanya</strong> — TIDAK akan dicabut walau langganan Pendiri sempat terputus dan dibayar lagi
-          belakangan (beda dari tingkat Perkenalan biasa, yang kuncinya hilang kalau terputus lebih dari masa
-          tenggang lalu harus mengikuti jendela Perkenalan yang masih berlaku seperti pelanggan baru). Nominal pasti
-          untuk usahamu tampil di kartu <Ui>Bayar Langganan</Ui>; harga ketiga tingkat ada di bagian Harga di
-          sewalog.com.
+          Ada tiga tingkat harga: <strong>Pendiri</strong> (untuk yang gabung atau ikut wawancara paling lambat 31
+          Desember 2026), <strong>Perkenalan</strong> (untuk yang mulai berlangganan paling lambat 31 Desember 2027),
+          dan <strong>Normal</strong> (sesudahnya). Tingkat Pendiri lanjut ke harga Perkenalan (bukan langsung Normal)
+          setelah 12 bulan pertama, dan harga itu berlaku <strong>selamanya</strong> — TIDAK akan dicabut walau
+          langganan Pendiri sempat terputus dan dibayar lagi belakangan (beda dari tingkat Perkenalan biasa, yang
+          kuncinya hilang kalau terputus lebih dari masa tenggang lalu harus mengikuti jendela Perkenalan yang masih
+          berlaku seperti pelanggan baru). Nominal untuk usahamu tampil di kartu <Ui>Bayar Langganan</Ui>; harga
+          ketiga tingkat ada di bagian Harga di sewalog.com.
         </p>
         <Note>Sama seperti Kelola Usaha, tab ini cuma terlihat dan bisa diakses oleh pemilik.</Note>
       </Section>

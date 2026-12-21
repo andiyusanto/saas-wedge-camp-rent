@@ -202,9 +202,9 @@ export function LanggananScreen({
                 (default_trial_active_until, migration 044). */}
             {subscription.status === 'aktif' && !isDemoAccount && !loading && !paymentsError && payments.length === 0 && (
               <p className="text-xs text-[#6E6853] leading-relaxed">
-                Kamu masih di masa coba gratis sampai {formatDateIndo(subscription.activeUntil)}. Setelah masa gratis
-                habis ada masa tenggang 7 hari. Kalau belum bayar juga, akun jadi hanya-baca: data tetap aman, cuma
-                transaksi baru yang dikunci.
+                Kamu masih di masa gratis sampai {formatDateIndo(subscription.activeUntil)}. Rental baru gratis 14 hari
+                sejak daftar. Setelah masa gratis habis ada masa tenggang 7 hari. Kalau belum bayar juga, akun jadi
+                hanya-baca: data tetap aman, cuma transaksi baru yang dikunci.
               </p>
             )}
 
@@ -222,6 +222,14 @@ export function LanggananScreen({
           </>
         ) : (
           <p className="text-sm text-[#6E6853]">Memuat status langganan...</p>
+        )}
+
+        {!announced && (
+          <p className="text-xs text-[#6E6853] leading-relaxed border-t border-[#E6E1D2] pt-3">
+            Sewalog gratis sampai 31 Desember 2026. Harga setelahnya baru diumumkan mulai 13 Desember 2026 —
+            sebelum tanggal itu, tab ini belum menampilkan angka apa pun. Pembayaran dikonfirmasi manual lewat
+            WhatsApp, bukan otomatis.
+          </p>
         )}
       </div>
 
