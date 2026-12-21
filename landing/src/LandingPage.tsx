@@ -44,7 +44,7 @@ const FAQ_ITEMS: { question: string; answer: string }[] = [
   {
     question: 'Apakah Sewalog berbayar?',
     answer:
-      'Sewalog gratis sampai 31 Desember 2026. Setelah itu ada 3 harga: daftar sampai 31 Des 2026 dapat Rp39.000/bulan (12 bulan pertama, lalu Rp49.000/bulan seterusnya, tetap berlaku walau sempat berhenti); mulai berlangganan di 2027 dapat Rp49.000/bulan selama 12 bulan lalu Rp69.000/bulan; mulai 2028 langsung Rp69.000/bulan. Bayar tahunan cukup bayar 10 bulan, fitur semua sama, dan tidak ada tagihan otomatis. Rental yang daftar mulai 1 Januari 2027 gratis 14 hari sejak daftar sebelum perlu bayar, tanpa kartu kredit.',
+      'Rental baru bisa coba Sewalog gratis 14 hari sejak daftar, tanpa kartu kredit. Setelah itu mulai berlangganan dapat Rp49.000/bulan selama 12 bulan pertama, lalu Rp69.000/bulan seterusnya; mulai 2028 langsung Rp69.000/bulan. Bayar tahunan cukup bayar 10 bulan, fitur semua sama, dan tidak ada tagihan otomatis. Harga Pendiri (Rp39.000/bulan) sudah ditutup untuk pendaftar baru sejak 31 Desember 2026 — rental yang sudah daftar sebelum itu tetap memakai harga Pendirinya seperti biasa.',
   },
   {
     question: 'Bagaimana cara mulai pakai Sewalog?',
@@ -588,27 +588,21 @@ function VideoClip({
 type PricingTier = {
   name: string;
   highlighted: boolean;
+  closed?: boolean;
   monthly: string;
   yearly: string;
   note: string;
   badge?: string;
+  showInterviewNote?: boolean;
 };
 
 const PRICING_TIERS: PricingTier[] = [
   {
-    name: 'Pendiri',
-    highlighted: true,
-    monthly: 'Rp39.000/bulan',
-    yearly: 'atau Rp390.000/tahun',
-    note: '12 bulan pertama. Setelah itu Rp49.000/bulan selamanya, tetap berlaku walau sempat berhenti.',
-    badge: 'Daftar sampai 31 Desember 2026',
-  },
-  {
     name: 'Perkenalan',
-    highlighted: false,
+    highlighted: true,
     monthly: 'Rp49.000/bulan',
     yearly: 'atau Rp490.000/tahun',
-    note: '12 bulan pertama kalau mulai berlangganan di 2027. Setelah itu Rp69.000/bulan.',
+    note: '12 bulan pertama sejak mulai berlangganan. Setelah itu Rp69.000/bulan.',
   },
   {
     name: 'Normal',
@@ -616,6 +610,16 @@ const PRICING_TIERS: PricingTier[] = [
     monthly: 'Rp69.000/bulan',
     yearly: 'atau Rp690.000/tahun',
     note: 'Mulai 2028.',
+  },
+  {
+    name: 'Pendiri',
+    highlighted: false,
+    closed: true,
+    monthly: 'Rp39.000/bulan',
+    yearly: 'atau Rp390.000/tahun',
+    note: 'Untuk rental yang sudah daftar sebelum 31 Des 2026. 12 bulan pertama, lalu Rp49.000/bulan selamanya, tetap berlaku walau sempat berhenti.',
+    badge: 'Pendaftaran sudah ditutup',
+    showInterviewNote: true,
   },
 ];
 
@@ -626,9 +630,8 @@ function PricingSection({ referralCode }: { referralCode: string | null }) {
     <section id="harga" className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
       <h2 className="reveal text-2xl font-bold text-[#26302B] mb-1.5">Harga</h2>
       <p className="reveal text-sm text-[#6E6853] mb-5 max-w-lg">
-        Gratis sampai 31 Desember 2026. Harga di bawah berlaku sesudahnya, tergantung kapan kamu mulai berlangganan.
-        Rental yang daftar mulai 1 Januari 2027 gratis 14 hari sejak daftar, tanpa kartu kredit. Setelah itu bayar
-        bulanan atau tahunan.
+        Rental baru bisa coba Sewalog gratis 14 hari sejak daftar, tanpa kartu kredit. Harga di bawah berlaku setelah
+        masa coba gratis itu selesai.
       </p>
       <div className="reveal grid grid-cols-1 sm:grid-cols-3 sm:items-start gap-4 mb-5">
         {PRICING_TIERS.map((tier) => (
@@ -637,11 +640,13 @@ function PricingSection({ referralCode }: { referralCode: string | null }) {
             className={
               tier.highlighted
                 ? 'bg-[#FBFAF4] rounded-2xl border-2 border-[#2B4739] shadow-md p-5 flex flex-col gap-2 relative'
-                : 'bg-[#FBFAF4] rounded-2xl border border-[#DBD5C1] shadow-xs p-5 flex flex-col gap-2'
+                : tier.closed
+                  ? 'bg-[#FBFAF4] rounded-2xl border border-[#DBD5C1] shadow-xs p-5 flex flex-col gap-2 opacity-70'
+                  : 'bg-[#FBFAF4] rounded-2xl border border-[#DBD5C1] shadow-xs p-5 flex flex-col gap-2'
             }
           >
             {tier.badge && (
-              <span className="inline-flex self-start items-center bg-[#2B4739] text-white text-xs font-semibold px-2.5 py-1 rounded-full mb-1">
+              <span className="inline-flex self-start items-center bg-[#6E6853] text-white text-xs font-semibold px-2.5 py-1 rounded-full mb-1">
                 {tier.badge}
               </span>
             )}
@@ -649,9 +654,10 @@ function PricingSection({ referralCode }: { referralCode: string | null }) {
             <p className="text-2xl font-extrabold text-[#26302B]">{tier.monthly}</p>
             <p className="text-sm text-[#6E6853]">{tier.yearly}</p>
             <p className="text-sm text-[#6E6853] mt-1">{tier.note}</p>
-            {tier.highlighted && SHOW_INTERVIEW_NOTE && (
+            {tier.showInterviewNote && SHOW_INTERVIEW_NOTE && (
               <p className="text-xs text-[#6E6853] mt-1">
-                Pernah diwawancara Sewalog sebelum 31 Des 2026 tapi belum daftar? DM kami dulu sebelum bayar.
+                Pernah diwawancara Sewalog sebelum 31 Des 2026 tapi belum daftar? DM kami dulu sebelum bayar — harga
+                Pendiri masih berlaku untukmu sampai 31 Januari 2027.
               </p>
             )}
             {tier.highlighted && (
@@ -666,8 +672,8 @@ function PricingSection({ referralCode }: { referralCode: string | null }) {
         ))}
       </div>
       <p className="reveal text-sm text-[#6E6853]">
-        Semua fitur sama di tiap tingkat · Bayar tahunan = 10 bulan · Gratis sampai 31 Desember 2026, daftar mulai
-        2027 dapat coba gratis 14 hari · Tidak ada tagihan otomatis · Bayar lewat transfer bank
+        Semua fitur sama di tiap tingkat · Bayar tahunan = 10 bulan · Coba gratis 14 hari sejak daftar · Tidak ada
+        tagihan otomatis · Bayar lewat transfer bank
       </p>
     </section>
   );
@@ -821,10 +827,7 @@ export function LandingPage() {
               </a>
             </div>
             <p className="text-xs text-[#6E6853] mt-3">
-              Gratis sampai 31 Desember 2026, tanpa kartu kredit. Daftar mulai 2027 dapat coba gratis 14 hari.
-            </p>
-            <p className="text-xs text-[#2B4739] font-medium mt-1">
-              Daftar sampai 31 Desember 2026 untuk dapat harga Pendiri.
+              Rental baru coba gratis 14 hari sejak daftar, tanpa kartu kredit.
             </p>
             <p className="text-xs text-[#6E6853] mt-1.5">
               Setelah daftar, cek email (termasuk folder Spam/Promosi) untuk aktivasi akun.
@@ -1008,7 +1011,7 @@ export function LandingPage() {
               },
               {
                 title: 'Coba Gratis Dulu',
-                desc: 'Coba langsung di tempat kamu, gratis sampai 31 Desember 2026 (daftar mulai 2027 gratis 14 hari) — tanpa kontrak, tanpa kartu kredit.',
+                desc: 'Coba langsung di tempat kamu, gratis 14 hari sejak daftar — tanpa kontrak, tanpa kartu kredit.',
               },
             ].map((step, i) => (
               <li key={step.title} className="flex items-start gap-3.5">
