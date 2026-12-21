@@ -319,6 +319,20 @@ export function GuideScreen({ businessName }: { businessName: string }) {
         <p className="text-xs">
           Selengkapnya di <SectionLink id="g-kelola-usaha">bagian 7, Kelola Usaha</SectionLink>.
         </p>
+
+        <p className="font-bold text-xs mt-3">Kenapa nomor transaksi ada yang loncat?</p>
+        <p className="text-xs">
+          Nomor transaksi dihitung dari tanggal transaksi itu DICATAT + urutannya pada hari itu — bukan nomor urut
+          seluruh usaha. Contoh: <Ui>SWL-20261220-12</Ui> berarti transaksi ke-12 yang dicatat pada 20 Desember
+          2026. Transaksi yang dibatalkan tetap memegang nomornya sendiri, tidak dipakai ulang — jadi loncatan nomor
+          biasanya cuma berarti ada transaksi lain di antaranya yang sudah dibatalkan.
+        </p>
+        <p className="text-xs">
+          Riwayat Transaksi (<SectionLink id="g-riwayat">bagian 6</SectionLink>) secara default menyembunyikan
+          transaksi Dibatalkan, dan memfilter tanggal berdasarkan <Ui>Mulai Sewa</Ui> — kalau mau mencari transaksi
+          lewat tanggal dia DICATAT (misalnya mencocokkan ke kas hari ini), centang <Ui>Tampilkan dibatalkan</Ui>{' '}
+          dan ganti <Ui>Berdasarkan</Ui> ke <Ui>Tanggal dicatat</Ui>.
+        </p>
       </Section>
 
       <Section id="g-setup" num="1" title="Masuk & Setup Usaha" kicker="Langkah pertama saat pertama kali membuka Sewalog.">
@@ -420,6 +434,11 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           diserahkan pelanggan. Jadi tampilannya netral, "Rencana saat ambil", bukan "Ditahan" — dan belum ikut
           dihitung di kartu <Ui>Jaminan Ditahan</Ui>. Tampilannya baru berubah jadi "Ditahan" setelah dikonfirmasi
           lewat dialog <Ui>Tandai Barang Diambil</Ui>.
+        </Note>
+        <Note>
+          Kalau jenis jaminannya <Ui>Uang</Ui>, nominalnya ikut tampil — di kartu transaksi ini, di dialog{' '}
+          <Ui>Proses Pengembalian</Ui>, dan di struk WA/Nota/PDF/struk thermal/Bagikan Nota. Kolom nominalnya
+          berubah merah kalau kosong atau Rp0, sebagai pengingat untuk mengisinya.
         </Note>
 
         <p className="font-bold text-xs mt-2">Cara memproses satu transaksi dari ambil sampai kembali</p>
@@ -789,6 +808,14 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           <SectionLink id="g-transaksi-aktif">Transaksi Aktif (bagian 3)</SectionLink>.
         </p>
 
+        <p className="font-bold text-xs mt-2">Cara menambahkan catatan ke transaksi</p>
+        <p>
+          Kolom <Ui>Catatan transaksi</Ui> (opsional, maksimal 500 karakter) dipakai untuk keterangan bebas —
+          misalnya warna/ukuran spesifik yang diminta pelanggan. Ikut tampil di struk WA dan Nota. Bisa diisi saat{' '}
+          <Ui>Catat Transaksi</Ui>, atau diubah belakangan lewat tombol <Ui>+ Catatan</Ui>/<Ui>Ubah</Ui> di kartu
+          transaksi, <SectionLink id="g-transaksi-aktif">Transaksi Aktif (bagian 3)</SectionLink>.
+        </p>
+
         <p className="font-bold text-xs mt-2">Cara mengirim atau mencetak struk setelah transaksi tersimpan</p>
         <p>
           Struk transaksi bisa langsung dikirim ke pelanggan lewat tombol <Ui>Kirim Struk WA</Ui> di{' '}
@@ -796,6 +823,11 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           rincian secara manual. Ada juga tombol <Ui>Cetak Nota</Ui> di sebelahnya untuk versi cetak atau PDF
           (lihat <SectionLink id="g-transaksi-aktif">bagian 3</SectionLink>).
         </p>
+        <Note>
+          Struk dan Nota juga mencantumkan baris <Ui>Dicatat: {'{tanggal, jam}'}</Ui> — jam transaksi itu sungguhan
+          disimpan ke sistem, berguna untuk mencocokkan dengan rekaman CCTV kalau suatu saat perlu. Baris waktu yang
+          sama sekarang juga tampil di struk penjualan (<SectionLink id="g-katalog">bagian 5</SectionLink>).
+        </Note>
 
         <p className="font-bold text-xs mt-2">Kalau usahamu punya paket atau barang jual</p>
         <p>
@@ -929,6 +961,11 @@ export function GuideScreen({ businessName }: { businessName: string }) {
             <>Tekan <Ui>Lihat riwayat transaksi</Ui> untuk melihat semua transaksi pelanggan ini — ada tombol Nota di tiap baris untuk cetak ulang.</>,
           ]}
         />
+        <Note>
+          Kalau mengetik alamat untuk pelanggan LAMA (bukan baru) saat <Ui>Catat Transaksi</Ui>, alamat itu otomatis
+          ikut tersimpan ke data pelanggannya di sini — tidak perlu dibuka manual lagi lewat halaman Pelanggan.
+          Mengosongkan kolom alamat di form Catat Transaksi TIDAK menghapus alamat lama yang sudah tersimpan.
+        </Note>
         <p className="font-bold text-xs mt-2">Jenis Pelanggan (Member/Mitra) &amp; Diskon</p>
         <p>
           Diatur di Kelola Usaha (<SectionLink id="g-kelola-usaha">bagian 7</SectionLink>, owner-only) — mis.
@@ -987,6 +1024,10 @@ export function GuideScreen({ businessName }: { businessName: string }) {
             },
           ]}
         />
+        <Note>
+          Foto yang diunggah (alat, paket, barang jual, foto penyewa, logo usaha) sekarang diperkecil otomatis di
+          server sebelum disimpan — mempercepat loading tanpa harus mengurusnya manual.
+        </Note>
         <Note>
           Kalau isian Harga per hari kelihatan janggal (mis. tarif hari lanjutan malah naik, atau ada hari di
           tengah yang Rp0 padahal hari sebelum-sesudahnya berbayar), muncul peringatan <Ui>Periksa tarif alat
@@ -1115,6 +1156,13 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           Laporan (Jumlah Penjualan, Penjualan Barang, Total Pemasukan, Uang Diterima) dan ke total belanja
           pelanggan kalau penjualannya ditautkan ke pelanggan tertentu.
         </Note>
+        <Note>
+          Ada kolom <Ui>Potongan Harga Manual (opsional)</Ui> — isi nominalnya, lalu alasan jadi WAJIB (ketik bebas,
+          atau pakai tombol cepat <Ui>Langganan</Ui>/<Ui>Negosiasi</Ui>/<Ui>Promo</Ui>). Potongan tidak boleh
+          melebihi total belanja, dan ikut tampil di struk, di Riwayat, serta di Laporan sebagai{' '}
+          <Ui>Potongan Penjualan</Ui>. Potongan ini TIDAK tersedia kalau transaksinya dijadikan Order Jasa (lihat di
+          bawah).
+        </Note>
 
         <h4 className="text-sm font-bold text-[#26302B] pt-2">Order Jasa (laundry &amp; reparasi)</h4>
         <p>
@@ -1195,21 +1243,36 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           <Ui>semua</Ui> status — termasuk yang sudah <Ui>Selesai</Ui> atau <Ui>Dibatalkan</Ui>, yang setelah
           ditutup tidak akan muncul lagi di layar lain manapun.
         </p>
+        <p>
+          Dua dropdown filter baru: <Ui>Jenis</Ui> (Semua/Sewa/Penjualan — Penjualan mencakup Jual Cepat dan Order
+          Jasa) dan <Ui>Berdasarkan</Ui> (Mulai Sewa/Tanggal dicatat). Default-nya <Ui>Mulai Sewa</Ui> — rentang
+          tanggal menyaring transaksi berdasarkan kapan sewanya MULAI. Ganti ke <Ui>Tanggal dicatat</Ui> kalau mau
+          lihat transaksi berdasarkan kapan STAFF MENCATATNYA ke sistem — berguna misalnya untuk mencocokkan ke kas
+          hari ini (semua yang dicatat hari ini, apa pun tanggal mulai sewanya).
+        </p>
         <FieldsTable
           rows={[
-            { label: 'Total Transaksi', desc: 'Jumlah transaksi pada rentang tanggal yang dipilih (tidak termasuk yang Dibatalkan).' },
+            {
+              label: 'Total Transaksi',
+              desc: 'Jumlah transaksi pada rentang tanggal yang dipilih (tidak termasuk yang Dibatalkan). Labelnya berubah jadi "Total Sewa" atau "Total Penjualan" kalau Jenis dipersempit ke salah satunya.',
+            },
             {
               label: 'Sudah Diterima',
               desc:
-                'Total uang muka/pembayaran yang sudah tercatat masuk, dihitung dari transaksi yang tanggal AMBILnya ada di rentang ini (tidak termasuk yang Dibatalkan) — BEDA dari "Uang Diterima" di sub-tab Laporan di bawah, yang dihitung dari tanggal uangnya DICATAT, bukan tanggal ambil.',
+                'Total uang muka/pembayaran yang sudah tercatat masuk, dihitung dari transaksi yang ada di rentang ini (tidak termasuk yang Dibatalkan) — BEDA dari "Uang Diterima" di sub-tab Laporan di bawah, yang SELALU dihitung dari tanggal uangnya DICATAT, apa pun pilihan Berdasarkan di sini.',
             },
             { label: 'Piutang', desc: 'Sisa tagihan yang belum lunas dari transaksi yang belum dibatalkan.' },
             {
               label: 'Jatuh Tempo Hari Ini',
-              desc: 'Transaksi aktif yang jadwal kembalinya hari ini — angka ini selalu real-time, tidak ikut rentang tanggal yang dipilih.',
+              desc: 'Khusus transaksi SEWA (tidak termasuk penjualan) yang jadwal kembalinya hari ini — angka ini selalu real-time, tidak ikut rentang tanggal/Jenis/Berdasarkan yang dipilih.',
             },
           ]}
         />
+        <Note>
+          Kalau Jenis-nya <Ui>Semua</Ui> dan usahamu punya penjualan di rentang itu, kartu <Ui>Total Transaksi</Ui>,{' '}
+          <Ui>Sudah Diterima</Ui>, dan <Ui>Piutang</Ui> menambah baris kecil rincian — misalnya "3 sewa · 1
+          penjualan" atau "Sewa Rp500.000 · Jual Rp50.000" — supaya jelas angka gabungannya berasal dari mana.
+        </Note>
         <Note>
           Transaksi <Ui>Dibatalkan</Ui> sengaja tidak ikut dihitung di keempat angka ringkasan di atas — batal
           artinya transaksinya tidak pernah benar-benar terjadi. Daftar tabel di bawah SEKARANG default
@@ -1233,6 +1296,13 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           kecuali Dibatalkan) ada di sini juga — lihat <SectionLink id="g-transaksi-aktif">bagian 3</SectionLink>
           untuk penjelasan Pelunasan. <Ui>Batalkan transaksi…</Ui> ada di menu titik tiga (⋯) di ujung kanan tiap
           baris, bukan tombol merah lepas — supaya tidak gampang kepencet tidak sengaja.
+        </Note>
+        <Note>
+          Tombol <Ui>Detail</Ui> membuka rincian LENGKAP baca-saja (tidak ada yang bisa diubah dari sini): daftar
+          alat/paket/barang dibeli yang bertumpuk rapi, foto penyewa (tekan untuk memperbesar, kalau ada), Catatan
+          Pelanggan, jaminan beserta nominalnya, dan <Ui>Jejak Kejadian</Ui> — urutan waktu semua yang terjadi pada
+          transaksi itu (dibuat, diambil, pembayaran, dikembalikan, diubah, dibatalkan, dst) lengkap dengan siapa
+          yang melakukannya.
         </Note>
         <p>
           Filter tanggal (default: awal bulan berjalan sampai hari ini), status, dan pencarian nama/kode booking
@@ -1281,7 +1351,7 @@ export function GuideScreen({ businessName }: { businessName: string }) {
               <Ui>Pemasukan per Bulan</Ui>: pilih tahun, lihat grafik batang 12 bulan — tekan salah satu batang untuk
               lihat rincian bulan itu: pendapatan sewa, denda telat, denda rusak/hilang, belum lunas, jumlah
               transaksi, rata-rata per transaksi, dan naik/turun (%) dibanding bulan sebelumnya. Angka{' '}
-              <Ui>Uang Diterima</Ui> di sini dihitung dari BULAN UANGNYA DICATAT masuk — bukan bulan tanggal ambil
+              <Ui>Uang Diterima</Ui> di sini dihitung dari BULAN UANGNYA DICATAT masuk — bukan bulan Mulai Sewa
               seperti angka lainnya di laporan ini. Jadi uang muka yang dibayar bulan lalu untuk sewa yang baru mulai
               bulan ini akan muncul di bulan lalu, bukan bulan ini. Kalau ada pembatalan yang uangnya dikembalikan
               lewat <Ui>Catat Pengembalian</Ui> (<SectionLink id="g-transaksi-aktif">bagian 3</SectionLink>), angka
@@ -1299,14 +1369,18 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           ]}
         />
         <Note>
-          Kolom <Ui>Penjualan Barang</Ui> di <Ui>Pemasukan per Bulan</Ui> cuma muncul kalau pernah ada penjualan
-          barang jual di tahun itu. Total Pemasukan sudah menjumlahkan sewa + barang jual + denda — tidak dihitung
-          dobel.
+          Kolom <Ui>Penjualan Barang</Ui> dan <Ui>Pendapatan Jasa</Ui> di <Ui>Pemasukan per Bulan</Ui> dipisah dua
+          kolom berbeda (Pendapatan Jasa cuma muncul kalau usahamu punya Order Jasa) — masing-masing cuma tampil
+          kalau pernah ada datanya di tahun itu. Di <Ui>Laporan per Alat</Ui>, ringkasan Penjualan Barang juga ikut
+          memecah subtotal Barang vs Jasa, dan file Excel-nya mengikuti pemisahan yang sama. <Ui>Total Pemasukan</Ui>{' '}
+          sendiri TIDAK berubah rumusnya — tetap menjumlahkan sewa + barang jual + jasa + denda, tidak dihitung
+          dobel. Kalau ada potongan harga di penjualan barang/jasa, nilainya dibagi proporsional antara barang dan
+          jasa dalam transaksi itu.
         </Note>
         <Note>
-          Bulan dihitung dari tanggal AMBIL (konsisten dengan tab Transaksi), dan transaksi Dibatalkan tidak dihitung
-          di kedua bagian. Januari (atau bulan pertama yang ada datanya) tidak punya pembanding "naik/turun" karena
-          tidak ada data bulan sebelumnya dalam tahun yang sama.
+          Bulan dihitung dari <Ui>Mulai Sewa</Ui> (konsisten dengan tab Transaksi), dan transaksi Dibatalkan tidak
+          dihitung di kedua bagian. Januari (atau bulan pertama yang ada datanya) tidak punya pembanding "naik/turun"
+          karena tidak ada data bulan sebelumnya dalam tahun yang sama.
         </Note>
         <Note>
           Keterpakaian dihitung dari hari KALENDER ambil s/d kembali yang jatuh DI DALAM periode yang dipilih —
