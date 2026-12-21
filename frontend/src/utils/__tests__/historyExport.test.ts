@@ -5,6 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeHistorySummary, computeSalesSummary } from '../historyExport.js';
+import { buildMonthlyReport } from '../reportAggregation.js';
 import type { HistoryBooking, HistorySale } from '../../hooks/useHistory.js';
 
 function booking(overrides: Partial<HistoryBooking>): HistoryBooking {
@@ -191,4 +192,180 @@ test('computeSalesSummary: campuran beberapa sale -> invariant tetap berlaku di 
   const summary = computeSalesSummary([goodsOnly, servicesOnly, mixedOrder]);
   assert.equal(summary.sudahDiterimaBarang + summary.sudahDiterimaJasa, summary.sudahDiterima);
   assert.equal(summary.piutangBarang + summary.piutangJasa, summary.piutang);
+});
+
+// Barang jual DI DALAM transaksi sewa (bug 21 Des 2026: kartu Riwayat
+// vs Laporan tidak sepakat) -- computeHistorySummary() sekarang memisah
+// sudahDiterima/piutang jadi sewa/barang/jasa, rasionya WAJIB sama persis
+// dengan reportAggregation.ts buildMonthlyReport (barangPortion/
+// jasaPortion = Σ subtotal booking_sale_items bruto, sewaPortion =
+// total_price - keduanya -- diskon/voucher/potongan SELALU diserap ke
+// sewa, tidak pernah dipecah proporsional ke barang/jasa, apa pun nilai
+// toggle discount_applies_to_sale_items).
+function saleItem(overrides: Partial<HistoryBooking['saleItems'][number]>): HistoryBooking['saleItems'][number] {
+  return { sale_item_id: 'si1', name: 'Baterai AA', quantity: 1, price_at_booking: 0, subtotal: 0, is_service: false, ...overrides };
+}
+
+test('computeHistorySummary: sewa TANPA barang jual sama sekali -> *Barang=*Jasa=0, *Sewa=angka lama persis (regresi)', () => {
+  const b = booking({ total_price: 50_000, dp_paid: 30_000, saleItems: [] });
+  const summary = computeHistorySummary([b]);
+  assert.equal(summary.sudahDiterimaSewa, 30_000);
+  assert.equal(summary.sudahDiterimaBarang, 0);
+  assert.equal(summary.sudahDiterimaJasa, 0);
+  assert.equal(summary.piutangSewa, 20_000);
+  assert.equal(summary.piutangBarang, 0);
+  assert.equal(summary.piutangJasa, 0);
+  // Invariant (a): sewa+barang+jasa = angka total lama persis.
+  assert.equal(summary.sudahDiterimaSewa + summary.sudahDiterimaBarang + summary.sudahDiterimaJasa, summary.sudahDiterima);
+  assert.equal(summary.piutangSewa + summary.piutangBarang + summary.piutangJasa, summary.piutang);
+});
+
+test('computeHistorySummary: sewa+barang (lunas penuh) -> barang = subtotal bruto, sewa = sisa', () => {
+  // sewa katalog 70.000 + barang jual bruto 30.000 = total_price 100.000 (tanpa diskon).
+  const b = booking({
+    total_price: 100_000,
+    dp_paid: 100_000,
+    saleItems: [saleItem({ subtotal: 30_000, is_service: false })],
+  });
+  const summary = computeHistorySummary([b]);
+  assert.equal(summary.sudahDiterimaSewa, 70_000);
+  assert.equal(summary.sudahDiterimaBarang, 30_000);
+  assert.equal(summary.sudahDiterimaJasa, 0);
+  assert.equal(summary.piutangSewa, 0);
+  assert.equal(summary.piutangBarang, 0);
+  assert.equal(summary.piutangJasa, 0);
+  assert.equal(summary.sudahDiterimaSewa + summary.sudahDiterimaBarang + summary.sudahDiterimaJasa, summary.sudahDiterima);
+});
+
+test('computeHistorySummary: sewa+jasa (lunas penuh) -> jasa = subtotal bruto, sewa = sisa', () => {
+  const b = booking({
+    total_price: 80_000,
+    dp_paid: 80_000,
+    saleItems: [saleItem({ sale_item_id: 'cuci', name: 'Jasa Cuci Tenda', subtotal: 25_000, is_service: true })],
+  });
+  const summary = computeHistorySummary([b]);
+  assert.equal(summary.sudahDiterimaSewa, 55_000);
+  assert.equal(summary.sudahDiterimaBarang, 0);
+  assert.equal(summary.sudahDiterimaJasa, 25_000);
+  assert.equal(summary.sudahDiterimaSewa + summary.sudahDiterimaBarang + summary.sudahDiterimaJasa, summary.sudahDiterima);
+});
+
+test('computeHistorySummary: sewa+barang DENGAN diskon member berlaku ke barang jual -> diskon tetap diserap ke sewa, barang tetap bruto', () => {
+  // Katalog: sewa 70.000 + barang jual bruto 30.000 = 100.000. Diskon
+  // member 10% berlaku ke SEMUA (discount_applies_to_sale_items=true) ->
+  // total_price net 90.000. booking_sale_items.subtotal TETAP snapshot
+  // bruto (30.000, tidak ikut dipotong per baris -- migration 034/073).
+  const b = booking({
+    total_price: 90_000,
+    dp_paid: 90_000,
+    discount_amount: 10_000,
+    saleItems: [saleItem({ subtotal: 30_000, is_service: false })],
+  });
+  const summary = computeHistorySummary([b]);
+  assert.equal(summary.sudahDiterimaBarang, 30_000);
+  assert.equal(summary.sudahDiterimaSewa, 60_000);
+  assert.equal(summary.sudahDiterimaSewa + summary.sudahDiterimaBarang + summary.sudahDiterimaJasa, summary.sudahDiterima);
+});
+
+test('computeHistorySummary: sewa+barang TANPA diskon berlaku ke barang jual -> hasil formula sama (diskon cuma mengubah total_price, bukan rumus)', () => {
+  // Katalog: sewa 70.000 didiskon 10% jadi 63.000 (discount_applies_to_sale_items=false)
+  // + barang jual bruto 30.000 (tidak ikut diskon) = total_price 93.000.
+  const b = booking({
+    total_price: 93_000,
+    dp_paid: 93_000,
+    discount_amount: 7_000,
+    saleItems: [saleItem({ subtotal: 30_000, is_service: false })],
+  });
+  const summary = computeHistorySummary([b]);
+  assert.equal(summary.sudahDiterimaBarang, 30_000);
+  assert.equal(summary.sudahDiterimaSewa, 63_000);
+  assert.equal(summary.sudahDiterimaSewa + summary.sudahDiterimaBarang + summary.sudahDiterimaJasa, summary.sudahDiterima);
+});
+
+test('computeHistorySummary: DP parsial (dp_paid < total_price) dengan barang jual -> dp_paid & sisa tagihan dipecah proporsional rasio total_price yang sama', () => {
+  // sewa 70.000 + barang 30.000 = total_price 100.000, DP baru 40.000
+  // (sisa 60.000, tanpa denda/biaya lain).
+  const b = booking({
+    total_price: 100_000,
+    dp_paid: 40_000,
+    saleItems: [saleItem({ subtotal: 30_000, is_service: false })],
+  });
+  const summary = computeHistorySummary([b]);
+  assert.equal(summary.sudahDiterimaBarang, 12_000); // 40.000 * 30/100
+  assert.equal(summary.sudahDiterimaSewa, 28_000);
+  assert.equal(summary.piutangBarang, 18_000); // 60.000 * 30/100
+  assert.equal(summary.piutangSewa, 42_000);
+  // Invariant (a) untuk kedua angka (sudah dibayar DAN sisa tagihan).
+  assert.equal(summary.sudahDiterimaSewa + summary.sudahDiterimaBarang + summary.sudahDiterimaJasa, summary.sudahDiterima);
+  assert.equal(summary.piutangSewa + summary.piutangBarang + summary.piutangJasa, summary.piutang);
+});
+
+test('computeHistorySummary: campuran beberapa booking (tanpa/barang/jasa/dp parsial) -> invariant (a) tetap berlaku di agregat', () => {
+  const noSale = booking({ id: 'b1', total_price: 50_000, dp_paid: 50_000, saleItems: [] });
+  const goodsOnly = booking({
+    id: 'b2',
+    total_price: 100_000,
+    dp_paid: 100_000,
+    saleItems: [saleItem({ subtotal: 30_000, is_service: false })],
+  });
+  const servicesOnly = booking({
+    id: 'b3',
+    total_price: 80_000,
+    dp_paid: 80_000,
+    saleItems: [saleItem({ sale_item_id: 'cuci', subtotal: 25_000, is_service: true })],
+  });
+  const partialDp = booking({
+    id: 'b4',
+    total_price: 100_000,
+    dp_paid: 40_000,
+    saleItems: [saleItem({ subtotal: 30_000, is_service: false })],
+  });
+  const summary = computeHistorySummary([noSale, goodsOnly, servicesOnly, partialDp]);
+  assert.equal(summary.sudahDiterimaSewa + summary.sudahDiterimaBarang + summary.sudahDiterimaJasa, summary.sudahDiterima);
+  assert.equal(summary.piutangSewa + summary.piutangBarang + summary.piutangJasa, summary.piutang);
+});
+
+// Invariant (b): untuk booking yang LUNAS PENUH (dp_paid = total_price,
+// jadi "sudah diterima" = "pendapatan" transaksi itu persis), Barang/Jasa
+// kartu Riwayat (computeHistorySummary) untuk periode tertentu WAJIB sama
+// persis dengan Penjualan Barang/Pendapatan Jasa Laporan Bagian A
+// (buildMonthlyReport) untuk dataset booking yang sama di bulan itu --
+// dua rumus ini TIDAK BOLEH diam-diam beda (bug asal brief ini).
+test('invariant (b): kartu Riwayat Barang/Jasa (booking lunas penuh) = Laporan pendapatanBarang/pendapatanJasa bulan yang sama', () => {
+  const bulanFeb = '2026-02';
+  const b1 = booking({
+    id: 'b1',
+    start_date: `${bulanFeb}-05`,
+    end_date: `${bulanFeb}-07`,
+    total_price: 100_000,
+    dp_paid: 100_000,
+    saleItems: [saleItem({ subtotal: 30_000, is_service: false })],
+  });
+  const b2 = booking({
+    id: 'b2',
+    start_date: `${bulanFeb}-12`,
+    end_date: `${bulanFeb}-13`,
+    total_price: 80_000,
+    dp_paid: 80_000,
+    saleItems: [saleItem({ sale_item_id: 'cuci', subtotal: 25_000, is_service: true })],
+  });
+  const b3 = booking({
+    id: 'b3',
+    start_date: `${bulanFeb}-20`,
+    end_date: `${bulanFeb}-21`,
+    total_price: 93_000,
+    dp_paid: 93_000,
+    discount_amount: 7_000,
+    saleItems: [saleItem({ subtotal: 30_000, is_service: false }), saleItem({ sale_item_id: 'cuci2', subtotal: 10_000, is_service: true })],
+  });
+  const bookingsInYear = [b1, b2, b3];
+
+  const cardSummary = computeHistorySummary(bookingsInYear);
+  const laporanRows = buildMonthlyReport(bookingsInYear, new Map());
+  const febRow = laporanRows.find((r) => r.month === 2)!;
+
+  assert.equal(cardSummary.sudahDiterimaBarang, febRow.pendapatanBarang);
+  assert.equal(cardSummary.sudahDiterimaJasa, febRow.pendapatanJasa);
+  // Dua rumus itu sama-sama menyerap diskon ke sewa, bukan ke barang/jasa.
+  assert.equal(cardSummary.sudahDiterimaSewa, febRow.pendapatanSewa);
 });

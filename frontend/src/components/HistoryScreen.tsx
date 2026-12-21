@@ -290,16 +290,51 @@ export function HistoryScreen({
   };
   const sudahDiterimaBarangJasa = formatBarangJasaSegments(salesSummary.sudahDiterimaBarang, salesSummary.sudahDiterimaJasa);
   const piutangBarangJasa = formatBarangJasaSegments(salesSummary.piutangBarang, salesSummary.piutangJasa);
+
+  // Barang jual DI DALAM transaksi sewa (bug 21 Des 2026: "Sewa Rp X"
+  // sebelumnya melebur barang jual booking_sale_items tanpa penjelasan,
+  // tidak sepakat dengan Laporan Bagian A yang sudah memisahkannya sejak
+  // b7e8c7e). "Sewa Rp X" Jenis=Semua SEKARANG memakai porsi sewa MURNI
+  // (rentalSummary.*Sewa, sudah mengecualikan barang/jasa di dalamnya),
+  // digabung dengan Barang/Jasa dari booking_sale_items + Jual Cepat/
+  // Order Jasa sekaligus (keduanya sumber barang/jasa yang sama-sama
+  // nyata, dijumlah jadi satu segmen -- tidak ada baris keempat).
+  const combinedSudahDiterimaBarangJasa = formatBarangJasaSegments(
+    rentalSummary.sudahDiterimaBarang + salesSummary.sudahDiterimaBarang,
+    rentalSummary.sudahDiterimaJasa + salesSummary.sudahDiterimaJasa,
+  );
+  const combinedPiutangBarangJasa = formatBarangJasaSegments(
+    rentalSummary.piutangBarang + salesSummary.piutangBarang,
+    rentalSummary.piutangJasa + salesSummary.piutangJasa,
+  );
+  // Jenis=Sewa: angka utama TIDAK berubah (tetap termasuk barang jual di
+  // dalamnya, supaya filter ini tidak berubah makna) -- cuma subteks kecil
+  // "termasuk Barang Rp X" ditambahkan kalau dataset sewa ini memang
+  // berisi barang jual (poin 2 brief). Tanpa barang jual sama sekali:
+  // rentalOnlyBarangJasa null, subteks balik ke teks generik lama persis
+  // (regresi, poin 4 brief).
+  const rentalOnlySudahDiterimaBarangJasa = formatBarangJasaSegments(rentalSummary.sudahDiterimaBarang, rentalSummary.sudahDiterimaJasa);
+  const rentalOnlyPiutangBarangJasa = formatBarangJasaSegments(rentalSummary.piutangBarang, rentalSummary.piutangJasa);
+  // Jenis=Penjualan: catatan kecil kalau rental INI (di luar filter
+  // tanggal/Jenis, seluruh nonCancelled) memang pernah mencatat barang
+  // jual DI DALAM transaksi sewa -- supaya rental yang belum pernah pakai
+  // fitur ini sama sekali tidak melihat catatan baru (regresi, poin 4).
+  const hasBookingSaleItemsAnywhere = nonCancelled.some((b) => b.saleItems.length > 0);
+  const penjualanCatatanBarangSaatSewa = ' · Barang/jasa saat sewa ada di Jenis Semua/Sewa';
   const sudahDiterimaSub = showTypeBreakdown
-    ? `Sewa ${formatIDR(rentalSummary.sudahDiterima)}${sudahDiterimaBarangJasa ? ` · ${sudahDiterimaBarangJasa}` : ''}`
-    : typeFilter === 'penjualan' && sudahDiterimaBarangJasa
-      ? sudahDiterimaBarangJasa
-      : 'Total DP/pembayaran';
+    ? `Sewa ${formatIDR(rentalSummary.sudahDiterimaSewa)}${combinedSudahDiterimaBarangJasa ? ` · ${combinedSudahDiterimaBarangJasa}` : ''}`
+    : typeFilter === 'sewa'
+      ? rentalOnlySudahDiterimaBarangJasa
+        ? `termasuk ${rentalOnlySudahDiterimaBarangJasa}`
+        : 'Total DP/pembayaran'
+      : (sudahDiterimaBarangJasa ?? 'Total DP/pembayaran') + (hasBookingSaleItemsAnywhere ? penjualanCatatanBarangSaatSewa : '');
   const piutangSub = showTypeBreakdown
-    ? `Sewa ${formatIDR(rentalSummary.piutang)}${piutangBarangJasa ? ` · ${piutangBarangJasa}` : ''}`
-    : typeFilter === 'penjualan' && piutangBarangJasa
-      ? piutangBarangJasa
-      : 'Belum lunas';
+    ? `Sewa ${formatIDR(rentalSummary.piutangSewa)}${combinedPiutangBarangJasa ? ` · ${combinedPiutangBarangJasa}` : ''}`
+    : typeFilter === 'sewa'
+      ? rentalOnlyPiutangBarangJasa
+        ? `termasuk ${rentalOnlyPiutangBarangJasa}`
+        : 'Belum lunas'
+      : (piutangBarangJasa ?? 'Belum lunas') + (hasBookingSaleItemsAnywhere ? penjualanCatatanBarangSaatSewa : '');
   // Teks "sesuai filter" di samping Unduh dihitung dari `filtered`/
   // `visibleFilteredSales` (ikut status/pencarian/showCancelled) --
   // SENGAJA beda dari KPI di atas (yang selalu "non-dibatalkan, rentang
@@ -653,6 +688,14 @@ export function HistoryScreen({
                     </td>
                     <td className="p-3 text-[#6E6853]">
                       {b.items.map((i) => `${i.name} (${i.quantity}x)`).join(', ')}
+                      {/* Barang jual DI DALAM transaksi sewa (bug 21 Des 2026) --
+                          pola sama TrackingScreen.tsx (tombol Ambil/kartu Transaksi
+                          Aktif), ringkas saja, rincian lengkap ada di struk/Nota. */}
+                      {b.saleItems.length > 0 && (
+                        <p className="text-[10px] text-[#6E6853] mt-0.5">
+                          🛒 +{b.saleItems.reduce((sum, s) => sum + s.quantity, 0)} barang jual
+                        </p>
+                      )}
                       {b.late_fee_waived_amount != null && b.late_fee_waived_amount > 0 && (
                         <p className="text-[10px] text-[#A65C2A] italic mt-0.5">
                           Denda telat dibebaskan ({formatIDR(b.late_fee_waived_amount)})

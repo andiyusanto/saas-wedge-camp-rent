@@ -1,6 +1,6 @@
 import type { HistoryBooking, HistorySale } from '../hooks/useHistory';
 import { rentalDays, formatDateIndo, bookingStatusLabel, computeRemainingBalance, PAYMENT_METHOD_LABEL, toDateStrInTz } from './formatters';
-import { splitSaleAmountByService } from './saleServiceSplit';
+import { splitSaleAmountByService, splitBookingAmountByCategory } from './saleServiceSplit';
 
 // Export Excel Riwayat Transaksi — permintaan Andi 29 Okt, dikoreksi 3x
 // (lihat commit message). exceljs di-import DINAMIS di buildAndDownload()
@@ -24,6 +24,22 @@ export type HistorySummary = {
   // Biaya Lain (Bagian A Gelombang 3, migration 087) -- TERPISAH dari
   // omset (seperti denda, bukan ikut disewa/barang jual).
   totalBiayaLain: number;
+  // Barang jual DI DALAM transaksi sewa, dipecah sewa/barang/jasa (bug
+  // 21 Des 2026: kartu ini sebelumnya melebur barang jual ke "Sewa",
+  // tidak sepakat dengan Laporan Bagian A yang sudah memisahkannya sejak
+  // b7e8c7e). Pakai rasio booking-level SAMA PERSIS dengan
+  // buildMonthlyReport (reportAggregation.ts) lewat
+  // splitBookingAmountByCategory() -- sudahDiterimaSewa+Barang+Jasa
+  // SELALU persis = sudahDiterima di atas, begitu juga piutang (regresi
+  // aman: booking tanpa barang jual sama sekali -> *Sewa=sudahDiterima/
+  // piutang, *Barang=*Jasa=0, dijamin oleh jalur pintas
+  // splitBookingAmountByCategory itu sendiri).
+  sudahDiterimaSewa: number;
+  sudahDiterimaBarang: number;
+  sudahDiterimaJasa: number;
+  piutangSewa: number;
+  piutangBarang: number;
+  piutangJasa: number;
 };
 
 // Kartu ringkasan Riwayat untuk penjualan Jual Cepat/Order Jasa (laporan
@@ -103,6 +119,12 @@ export function computeHistorySummary(bookingsExcludingCancelled: HistoryBooking
   let totalDendaKerusakan = 0;
   let pendapatanBarangJual = 0;
   let totalBiayaLain = 0;
+  let sudahDiterimaSewa = 0;
+  let sudahDiterimaBarang = 0;
+  let sudahDiterimaJasa = 0;
+  let piutangSewa = 0;
+  let piutangBarang = 0;
+  let piutangJasa = 0;
 
   for (const b of bookingsExcludingCancelled) {
     omset += b.total_price;
@@ -114,13 +136,23 @@ export function computeHistorySummary(bookingsExcludingCancelled: HistoryBooking
     // koordinator 17 Nov 2026) -- "lebih bayar" di satu transaksi tidak
     // boleh mengurangi piutang transaksi lain yang masih nunggak. Biaya
     // Lain (migration 087) ikut, sama seperti denda.
-    piutang += Math.max(0, computeRemainingBalance(b.total_price, bookingFines, b.dp_paid, bookingExtraCharges));
+    const bookingRemaining = Math.max(0, computeRemainingBalance(b.total_price, bookingFines, b.dp_paid, bookingExtraCharges));
+    piutang += bookingRemaining;
     for (const p of b.penalties) {
       if (p.type === 'keterlambatan') totalDendaTelat += p.amount;
       else if (KERUSAKAN_TYPES.has(p.type)) totalDendaKerusakan += p.amount;
     }
     for (const s of b.saleItems) pendapatanBarangJual += s.subtotal;
     totalBiayaLain += bookingExtraCharges;
+
+    const paidSplit = splitBookingAmountByCategory(b, b.dp_paid);
+    sudahDiterimaSewa += paidSplit.sewa;
+    sudahDiterimaBarang += paidSplit.barang;
+    sudahDiterimaJasa += paidSplit.jasa;
+    const remainingSplit = splitBookingAmountByCategory(b, bookingRemaining);
+    piutangSewa += remainingSplit.sewa;
+    piutangBarang += remainingSplit.barang;
+    piutangJasa += remainingSplit.jasa;
   }
 
   return {
@@ -132,6 +164,12 @@ export function computeHistorySummary(bookingsExcludingCancelled: HistoryBooking
     totalDendaKerusakan,
     pendapatanBarangJual,
     totalBiayaLain,
+    sudahDiterimaSewa,
+    sudahDiterimaBarang,
+    sudahDiterimaJasa,
+    piutangSewa,
+    piutangBarang,
+    piutangJasa,
   };
 }
 
