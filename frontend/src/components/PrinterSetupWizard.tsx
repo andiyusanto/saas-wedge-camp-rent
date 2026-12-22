@@ -140,7 +140,15 @@ export function PrinterSetupWizard({
                       </p>
                     </li>
                     <li>Sambungkan printer di HP: Pengaturan → Bluetooth → pilih nama printer → PIN biasanya 0000 atau 1234.</li>
-                    <li>Buka RawBT → pilih printer kakak → kembali ke Sewalog.</li>
+                    <li>
+                      Beri izin RawBT: Pengaturan HP → Aplikasi → RawBT → Izin → "Perangkat sekitar" (Nearby devices) →
+                      Izinkan. Kalau printer tetap tidak muncul, izinkan juga "Lokasi".
+                    </li>
+                    <li>
+                      Buka RawBT → Pengaturan/Add printer → Metode koneksi: Bluetooth → Printer Bluetooth → pilih nama
+                      printer kakak (bukan tertulis "tidak terpilih").
+                    </li>
+                    <li>Kembali ke Sewalog → Cetak Tes.</li>
                   </ol>
                   <p className="text-[#6E6853]">
                     Untuk HP Huawei tanpa Google Play: belum ada kepastian RawBT tersedia di AppGallery — kalau tidak
@@ -243,6 +251,8 @@ export function PrinterSetupWizard({
                         <li>Printer menyala dan lampu biru menyala.</li>
                         <li>Sudah dipasangkan di Bluetooth HP (PIN 0000/1234).</li>
                         <li>RawBT terpasang dan printer dipilih di dalamnya.</li>
+                        <li>RawBT sudah diberi izin "Perangkat sekitar" (Pengaturan HP → Aplikasi → RawBT → Izin).</li>
+                        <li>Di RawBT, printer sudah dipilih (tidak tertulis "tidak terpilih").</li>
                         <li>Kertas tidak terbalik — gosok kertas dengan kuku, sisi yang menghitam adalah sisi cetak.</li>
                       </ol>
                       <div className="flex gap-2 pt-1">

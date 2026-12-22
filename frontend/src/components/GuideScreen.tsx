@@ -704,8 +704,15 @@ export function GuideScreen({ businessName }: { businessName: string }) {
             <>Pilih cara printer tersambung: Bluetooth ke HP, kabel USB ke laptop, atau belum punya printer.</>,
             <>
               Khusus Bluetooth di Android: pasang aplikasi bantu <Ui>RawBT</Ui> (gratis, sekali saja), sambungkan
-              printer lewat Pengaturan Bluetooth HP (PIN biasanya 0000/1234), lalu buka RawBT dan pilih printer
-              tersebut.
+              printer lewat Pengaturan Bluetooth HP (PIN biasanya 0000/1234).
+            </>,
+            <>
+              Beri izin RawBT: Pengaturan HP → Aplikasi → RawBT → Izin → <Ui>Perangkat sekitar</Ui> (Nearby devices)
+              → Izinkan. Kalau printer tetap tidak muncul di RawBT, izinkan juga <Ui>Lokasi</Ui>.
+            </>,
+            <>
+              Buka RawBT → Pengaturan/Add printer → Metode koneksi: Bluetooth → Printer Bluetooth → pilih nama
+              printer (bukan tertulis "tidak terpilih") → kembali ke Sewalog.
             </>,
             <>Pilih ukuran kertas (58 mm paling umum, atau 80 mm) — ukur lebar gulungan kertas kalau tidak yakin.</>,
             <>Tekan <Ui>Cetak Tes</Ui> — kalau kertas keluar, tekan <Ui>Ya</Ui> untuk menyimpan pengaturan.</>,
