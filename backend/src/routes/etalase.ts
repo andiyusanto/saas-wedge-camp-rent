@@ -1179,6 +1179,23 @@ export function renderPage(
   </div>`
       : '';
 
+  // Kotak pencarian Etalase (brief 22 Des 2026, peminta Mahasakti,
+  // research/brief-etalase-pencarian-2026-12.md) — client-side saja,
+  // bekerja BERSAMA pill kategori (AND). Disembunyikan kalau total
+  // kartu katalog (paket+alat+barang jual) <=6 — rental sekecil itu
+  // sudah mudah digulir tanpa pencarian, kotak kosong cuma menambah
+  // elemen UI yang jarang dipakai (ambang disebutkan eksplisit ke
+  // koordinator, brief cuma memberi contoh "mis. <=6").
+  const totalCatalogCardCount = (page.bundles ?? []).length + page.items.length + saleItems.length;
+  const SEARCH_BOX_MIN_CARDS = 7;
+  const searchBoxHtml =
+    totalCatalogCardCount >= SEARCH_BOX_MIN_CARDS
+      ? `<div style="position:relative;margin-bottom:8px;">
+    <input type="text" id="etalase-search-input" placeholder="Cari alat..." autocomplete="off" style="width:100%;box-sizing:border-box;padding:10px 36px 10px 12px;font-size:16px;border:1px solid #DBD5C1;border-radius:10px;background:#FBFAF4;color:#26302B;">
+    <button type="button" id="etalase-search-clear" aria-label="Hapus pencarian" style="display:none;position:absolute;right:6px;top:50%;transform:translateY(-50%);width:26px;height:26px;border:none;background:transparent;color:#6E6853;font-size:1.1rem;cursor:pointer;line-height:1;">&times;</button>
+  </div>`
+      : '';
+
   // Ikon placeholder "tanpa foto" (point 5, keputusan Andi) — glyph gunung
   // sederhana, dipakai sama persis buat semua item tanpa foto (bukan kotak
   // abu-abu kosong seperti sebelumnya).
@@ -1247,7 +1264,15 @@ export function renderPage(
           const bundleImage = bundle.image_url ?? bundle.components[0]?.image_url ?? null;
           const componentsForClient = bundle.components.map((c) => ({ item_id: c.item_id, quantity: c.quantity }));
 
-          return `<div class="item-card bundle-card" data-cat="${PAKET_SENTINEL}" style="background:#FBFAF4;border:1px solid #DBD5C1;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;">
+          // Kotak pencarian Etalase (brief 22 Des 2026, peminta Mahasakti) --
+          // haystack = nama paket + nama SEMUA komponennya, pola PERSIS
+          // matchesSearchQuery([bundle.name, ...components.map(name)], query)
+          // di NewBookingModal.tsx (frontend/src/utils/search.ts) -- '|||'
+          // sebagai pemisah antar-haystack (dipecah lagi di JS client),
+          // bukan digabung jadi satu string (biar OR antar-field persis sama
+          // semantiknya, bukan AND tokens dalam satu string gabungan).
+          const bundleSearchHaystack = [bundle.name, ...bundle.components.map((c) => c.name)].join('|||');
+          return `<div class="item-card bundle-card" data-cat="${PAKET_SENTINEL}" data-search="${escapeHtml(bundleSearchHaystack)}" style="background:#FBFAF4;border:1px solid #DBD5C1;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;">
   ${
     bundleImage
       ? `<img src="${escapeHtml(bundleImage)}" alt="${escapeHtml(bundle.name)}" class="zoomable" width="400" height="160" style="width:100%;height:160px;object-fit:cover;display:block;" ${imgLoadingAttrs()} onclick="openZoom(this)" />`
@@ -1303,7 +1328,7 @@ export function renderPage(
             ? PAKET_SENTINEL
             : item.category ?? '';
           const itemLabel = priceLabelHtml(item, minRentalDays);
-          return `<div class="item-card" data-cat="${escapeHtml(itemCat)}" style="background:#FBFAF4;border:1px solid #DBD5C1;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;">
+          return `<div class="item-card" data-cat="${escapeHtml(itemCat)}" data-search="${escapeHtml(item.name)}" style="background:#FBFAF4;border:1px solid #DBD5C1;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;">
   ${
     item.image_url
       ? `<img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.name)}" class="zoomable" width="400" height="160" style="width:100%;height:160px;object-fit:cover;display:block;" ${imgLoadingAttrs()} onclick="openZoom(this)" />`
@@ -1357,7 +1382,7 @@ export function renderPage(
           const waSaleUrl = page.public_phone
             ? buildWhatsAppUrl(page.public_phone, `Halo, saya mau tanya ${saleItem.name}`)
             : null;
-          return `<div class="item-card" data-cat="${SALE_ITEM_SENTINEL}" style="background:#FBFAF4;border:1px solid #DBD5C1;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;${saleItem.in_stock ? '' : 'opacity:0.6;'}">
+          return `<div class="item-card" data-cat="${SALE_ITEM_SENTINEL}" data-search="${escapeHtml(saleItem.name)}" style="background:#FBFAF4;border:1px solid #DBD5C1;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;${saleItem.in_stock ? '' : 'opacity:0.6;'}">
   ${
     saleItem.image_url
       ? `<img src="${escapeHtml(saleItem.image_url)}" alt="${escapeHtml(saleItem.name)}" class="zoomable" width="400" height="160" style="width:100%;height:160px;object-fit:cover;display:block;" ${imgLoadingAttrs()} onclick="openZoom(this)" />`
@@ -1668,10 +1693,12 @@ export function renderPage(
           // TANPA cek stok & tombol pesan". Katalog+harga tetap tampil.
           `<p style="margin:0 0 10px;font-size:0.8rem;color:#6E6853;">Hubungi kami langsung lewat WhatsApp untuk cek ketersediaan &amp; harga.</p>`
     }
+    ${searchBoxHtml}
     ${categoryFilterHtml}
     <div class="items">
       ${catalogGridHtml}
     </div>
+    <p id="etalase-search-no-results" style="display:none;margin:8px 0 0;font-size:0.85rem;color:#6E6853;text-align:center;">Alat tidak ditemukan — <button type="button" id="etalase-search-no-results-clear" style="border:none;background:transparent;color:#2B4739;font-weight:700;text-decoration:underline;cursor:pointer;padding:0;font-size:inherit;">hapus pencarian</button></p>
   </section>
 
   ${
@@ -1807,21 +1834,86 @@ function loadMapsEmbed() {
 }
 
 (function () {
-  // Filter kategori — murni show/hide sisi klien, semua item sudah ada
-  // di HTML ini sejak awal (lihat komentar categoryFilterHtml di
-  // renderPage()), tidak fetch ulang apapun.
+  // Filter kategori + pencarian (brief 22 Des 2026, peminta Mahasakti) —
+  // murni show/hide sisi klien, semua item sudah ada di HTML ini sejak
+  // awal (lihat komentar categoryFilterHtml/searchBoxHtml di
+  // renderPage()), tidak fetch ulang apapun. Pill + kotak cari bekerja
+  // BERSAMA (AND) — kartu harus cocok KEDUANYA untuk tampil.
+  //
+  // Port MURNI dari matchesSearchQuery (frontend/src/utils/search.ts):
+  // trim+lowercase, AND antar-kata (token dipisah spasi), OR antar-field
+  // (haystack array -- di sini dipisah '|||' dari atribut data-search,
+  // lihat bundleSearchHaystack di renderPage()).
+  function etalaseTokenizeSearchQuery(query) {
+    return query.trim().toLowerCase().split(/\\s+/).filter(Boolean);
+  }
+  function etalaseMatchesSearchQuery(haystacks, query) {
+    var tokens = etalaseTokenizeSearchQuery(query);
+    if (tokens.length === 0) return true;
+    var normalized = haystacks.map(function (h) { return (h || '').toLowerCase(); });
+    return tokens.every(function (token) {
+      return normalized.some(function (h) { return h.indexOf(token) !== -1; });
+    });
+  }
+
   var catPills = document.querySelectorAll('.cat-pill');
   var itemCards = document.querySelectorAll('.item-card');
+  var searchInput = document.getElementById('etalase-search-input');
+  var searchClear = document.getElementById('etalase-search-clear');
+  var noResultsMsg = document.getElementById('etalase-search-no-results');
+  var activeCat = '';
+
+  function applyFilter() {
+    var query = searchInput ? searchInput.value : '';
+    if (searchClear) searchClear.style.display = query ? '' : 'none';
+    var visibleCount = 0;
+    itemCards.forEach(function (card) {
+      var catOk = !activeCat || card.getAttribute('data-cat') === activeCat;
+      var haystacks = (card.getAttribute('data-search') || '').split('|||');
+      var searchOk = etalaseMatchesSearchQuery(haystacks, query);
+      var show = catOk && searchOk;
+      card.style.display = show ? '' : 'none';
+      if (show) visibleCount += 1;
+    });
+    if (noResultsMsg) {
+      noResultsMsg.style.display = visibleCount === 0 ? '' : 'none';
+    }
+  }
+
   catPills.forEach(function (pill) {
     pill.addEventListener('click', function () {
       catPills.forEach(function (p) { p.classList.remove('active'); });
       pill.classList.add('active');
-      var cat = pill.getAttribute('data-cat');
-      itemCards.forEach(function (card) {
-        card.style.display = !cat || card.getAttribute('data-cat') === cat ? '' : 'none';
-      });
+      activeCat = pill.getAttribute('data-cat') || '';
+      applyFilter();
     });
   });
+
+  if (searchInput) {
+    searchInput.addEventListener('input', applyFilter);
+    searchInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') e.preventDefault();
+    });
+  }
+  if (searchClear) {
+    searchClear.addEventListener('click', function () {
+      if (searchInput) {
+        searchInput.value = '';
+        searchInput.focus();
+      }
+      applyFilter();
+    });
+  }
+  var noResultsClear = document.getElementById('etalase-search-no-results-clear');
+  if (noResultsClear) {
+    noResultsClear.addEventListener('click', function () {
+      if (searchInput) {
+        searchInput.value = '';
+        searchInput.focus();
+      }
+      applyFilter();
+    });
+  }
 
   // Panah geser kiri/kanan buat baris pill kategori — sama persis
   // scrollBy() yang dipakai ScrollableRow.tsx di app (tab navbar).
