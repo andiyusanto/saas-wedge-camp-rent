@@ -20,6 +20,7 @@ import {
 // sama dengan nomor di OnlineStoreScreen.tsx dan landing/src/lib/whatsapp.ts,
 // satu nomor support Sewalog yang sama dipakai di tiga tempat.
 const SEWALOG_SUPPORT_WHATSAPP = import.meta.env.VITE_SUPPORT_WHATSAPP_NUMBER ?? '62xxxxxxxxxx';
+const PRINTER_VIDEO_GUIDE_URL = 'https://sewalog.com/panduan/printer-bluetooth/';
 
 function Ui({ children }: { children: ReactNode }) {
   return (
@@ -728,6 +729,16 @@ export function GuideScreen({ businessName }: { businessName: string }) {
             </>,
           ]}
         />
+        <p className="text-xs">
+          <a
+            href={PRINTER_VIDEO_GUIDE_URL}
+            target="_blank"
+            rel="noopener"
+            className="underline hover:text-[#2B4739] font-semibold"
+          >
+            Tonton video cara pasang (1 menit)
+          </a>
+        </p>
         <Note>
           Pengaturan printer disimpan PER PERANGKAT (di HP/laptop itu sendiri), bukan ke akun — kalau usahamu dipakai
           di beberapa HP, tiap HP perlu disiapkan sendiri-sendiri sekali. Teks kecil <Ui>Printer: ... · Ubah</Ui> di

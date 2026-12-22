@@ -11,6 +11,7 @@ import { formatDateIndo, todayStr } from '../utils/formatters';
 // Wizard "Siapkan Printer" -- 3 langkah, bahasa awam, TANPA istilah
 // BLE/ESC-POS/SPP di UI (research/brief-cetak-printer-thermal-2026-11.md).
 const RAWBT_PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=ru.a402d.rawbtprinter';
+const PRINTER_VIDEO_GUIDE_URL = 'https://sewalog.com/panduan/printer-bluetooth/';
 
 type Step = 1 | 2 | 3;
 
@@ -124,6 +125,14 @@ export function PrinterSetupWizard({
               {android && (
                 <div className="mt-2 p-3.5 bg-[#F1EEE2] rounded-xl space-y-2.5 text-xs">
                   <p className="font-bold">Langkah persiapan Bluetooth (cukup sekali)</p>
+                  <a
+                    href={PRINTER_VIDEO_GUIDE_URL}
+                    target="_blank"
+                    rel="noopener"
+                    className="inline-block text-[#2B4739] font-bold underline"
+                  >
+                    Tonton video cara pasang (1 menit)
+                  </a>
                   <ol className="list-decimal list-inside space-y-1.5">
                     <li>
                       Pasang aplikasi bantu (RawBT), gratis.{' '}
