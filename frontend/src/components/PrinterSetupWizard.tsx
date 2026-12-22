@@ -141,14 +141,17 @@ export function PrinterSetupWizard({
                     </li>
                     <li>Sambungkan printer di HP: Pengaturan → Bluetooth → pilih nama printer → PIN biasanya 0000 atau 1234.</li>
                     <li>
-                      Beri izin RawBT: Pengaturan HP → Aplikasi → RawBT → Izin → "Perangkat sekitar" (Nearby devices) →
-                      Izinkan. Kalau printer tetap tidak muncul, izinkan juga "Lokasi".
+                      Beri izin RawBT: Pengaturan HP → Aplikasi → RawBT → Izin → "Perangkat di sekitar" (Nearby
+                      devices) → Izinkan. Kalau printer tetap tidak muncul, izinkan juga "Lokasi".
                     </li>
                     <li>
-                      Buka RawBT → Pengaturan/Add printer → Metode koneksi: Bluetooth → Printer Bluetooth → pilih nama
-                      printer kakak (bukan tertulis "tidak terpilih").
+                      Buka RawBT → Tambahkan printer → Bluetooth → pilih nama printer kakak → tekan "Tambahkan
+                      Printer". Nama printer muncul dan dicentang (bukan tertulis "tidak terpilih").
                     </li>
-                    <li>Kembali ke Sewalog → Cetak Tes.</li>
+                    <li>
+                      Kembali ke Sewalog → tekan Cetak Tes → RawBT terbuka → pilih printer → tekan Cetak (di HP
+                      berbahasa Indonesia tombolnya bisa tertulis "Mengafdruk").
+                    </li>
                   </ol>
                   <p className="text-[#6E6853]">
                     Untuk HP Huawei tanpa Google Play: belum ada kepastian RawBT tersedia di AppGallery — kalau tidak
@@ -201,12 +204,20 @@ export function PrinterSetupWizard({
             <>
               <p className="font-bold text-base">Coba cetak</p>
               {testOutcome === 'idle' && (
-                <button
-                  onClick={handleTestPrint}
-                  className="w-full px-4 py-3 rounded-xl bg-[#2B4739] text-white font-bold text-sm"
-                >
-                  Cetak Tes
-                </button>
+                <>
+                  <button
+                    onClick={handleTestPrint}
+                    className="w-full px-4 py-3 rounded-xl bg-[#2B4739] text-white font-bold text-sm"
+                  >
+                    Cetak Tes
+                  </button>
+                  {connection === 'bluetooth' && android && (
+                    <p className="text-xs text-[#6E6853]">
+                      RawBT akan terbuka — pilih printer, lalu tekan Cetak (di HP berbahasa Indonesia tombolnya bisa
+                      tertulis "Mengafdruk").
+                    </p>
+                  )}
+                </>
               )}
 
               {testOutcome !== 'idle' && (
@@ -248,11 +259,10 @@ export function PrinterSetupWizard({
                     <div className="p-3.5 bg-[#F1EEE2] rounded-xl text-xs space-y-2">
                       <p className="font-bold">Periksa dulu:</p>
                       <ol className="list-decimal list-inside space-y-1">
+                        <li>RawBT sudah diberi izin "Perangkat di sekitar" (Pengaturan HP → Aplikasi → RawBT → Izin).</li>
                         <li>Printer menyala dan lampu biru menyala.</li>
                         <li>Sudah dipasangkan di Bluetooth HP (PIN 0000/1234).</li>
-                        <li>RawBT terpasang dan printer dipilih di dalamnya.</li>
-                        <li>RawBT sudah diberi izin "Perangkat sekitar" (Pengaturan HP → Aplikasi → RawBT → Izin).</li>
-                        <li>Di RawBT, printer sudah dipilih (tidak tertulis "tidak terpilih").</li>
+                        <li>Di RawBT, printer sudah ditambahkan dan dicentang (tidak tertulis "tidak terpilih").</li>
                         <li>Kertas tidak terbalik — gosok kertas dengan kuku, sisi yang menghitam adalah sisi cetak.</li>
                       </ol>
                       <div className="flex gap-2 pt-1">

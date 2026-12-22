@@ -701,21 +701,31 @@ export function GuideScreen({ businessName }: { businessName: string }) {
         <p className="font-bold text-xs mt-2">Siapkan sekali di tombol Cetak Struk (Nota) atau kartu Printer Struk di Kelola Usaha</p>
         <Steps
           items={[
-            <>Pilih cara printer tersambung: Bluetooth ke HP, kabel USB ke laptop, atau belum punya printer.</>,
+            <>
+              Pilih cara printer tersambung: <Ui>Bluetooth ke HP</Ui>, <Ui>Kabel USB ke laptop</Ui>, atau{' '}
+              <Ui>Tidak punya printer</Ui>.
+            </>,
             <>
               Khusus Bluetooth di Android: pasang aplikasi bantu <Ui>RawBT</Ui> (gratis, sekali saja), sambungkan
               printer lewat Pengaturan Bluetooth HP (PIN biasanya 0000/1234).
             </>,
             <>
-              Beri izin RawBT: Pengaturan HP → Aplikasi → RawBT → Izin → <Ui>Perangkat sekitar</Ui> (Nearby devices)
-              → Izinkan. Kalau printer tetap tidak muncul di RawBT, izinkan juga <Ui>Lokasi</Ui>.
+              Beri izin RawBT: Pengaturan HP → Aplikasi → RawBT → Izin → <Ui>Perangkat di sekitar</Ui> (Nearby
+              devices) → Izinkan. Kalau printer tetap tidak muncul di RawBT, izinkan juga <Ui>Lokasi</Ui>.
             </>,
             <>
-              Buka RawBT → Pengaturan/Add printer → Metode koneksi: Bluetooth → Printer Bluetooth → pilih nama
-              printer (bukan tertulis "tidak terpilih") → kembali ke Sewalog.
+              Buka RawBT → <Ui>Tambahkan printer</Ui> → Bluetooth → pilih nama printer → tekan{' '}
+              <Ui>Tambahkan Printer</Ui>. Nama printer muncul dan dicentang (bukan tertulis "tidak terpilih") →
+              kembali ke Sewalog.
             </>,
-            <>Pilih ukuran kertas (58 mm paling umum, atau 80 mm) — ukur lebar gulungan kertas kalau tidak yakin.</>,
-            <>Tekan <Ui>Cetak Tes</Ui> — kalau kertas keluar, tekan <Ui>Ya</Ui> untuk menyimpan pengaturan.</>,
+            <>
+              Pilih ukuran kertas: <Ui>Kecil 58 mm</Ui> (paling umum) atau <Ui>Besar 80 mm</Ui> — ukur lebar gulungan
+              kertas kalau tidak yakin.
+            </>,
+            <>
+              Tekan <Ui>Cetak Tes</Ui> — RawBT terbuka, pilih printer, lalu tekan Cetak (bisa tertulis "Mengafdruk").
+              Kalau kertas keluar, tekan <Ui>Ya</Ui>, lalu <Ui>Simpan</Ui>.
+            </>,
           ]}
         />
         <Note>
@@ -744,7 +754,7 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           rows={[
             { label: 'Kertas kosong', desc: 'Cek sisi kertas — gosok dengan kuku, sisi yang menghitam adalah sisi cetak, mungkin gulungannya terbalik.' },
             { label: 'Tulisan terpotong', desc: 'Ukuran kertas yang dipilih salah — ubah lewat teks "Printer: ... · Ubah" ke 58 mm atau 80 mm sesuai printer.' },
-            { label: 'Printer tidak muncul', desc: 'Pastikan sudah dipasangkan (paired) di Pengaturan Bluetooth HP dan dipilih di dalam aplikasi RawBT.' },
+            { label: 'Printer tidak muncul', desc: 'Paling sering karena RawBT belum diberi izin "Perangkat di sekitar" (Pengaturan HP → Aplikasi → RawBT → Izin) — baru cek sudah dipasangkan (paired) di Bluetooth HP, lalu ditambahkan+dicentang di dalam RawBT.' },
             { label: 'Huruf aneh di struk', desc: 'Biasanya normal setelah dicoba ulang — struk sudah otomatis memakai huruf standar, bukan huruf khusus.' },
             { label: 'RawBT tidak terbuka', desc: 'Pastikan RawBT sudah terpasang (lihat langkah di atas) — tanpa RawBT terpasang, tombol Cetak Struk tidak bisa meneruskan ke printer Bluetooth.' },
           ]}
