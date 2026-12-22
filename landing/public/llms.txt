@@ -5,6 +5,7 @@
 ## Tentang
 
 - [Halaman utama](https://sewalog.com/): landing page produk — masalah yang diselesaikan, tiga fitur inti, cara mulai coba Sewalog.
+- [Cara Pasang Printer Struk Bluetooth di Sewalog (Android)](https://sewalog.com/panduan/printer-bluetooth/): panduan video + 9 langkah menyambungkan printer struk thermal Bluetooth lewat aplikasi gratis RawBT.
 
 ## Cara menghubungi
 
