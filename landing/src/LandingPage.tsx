@@ -1107,6 +1107,13 @@ export function LandingPage() {
           <a href="/blog/" className="reveal inline-flex items-center gap-1 text-sm font-semibold text-[#2B4739] hover:underline">
             Lihat semua tips →
           </a>
+          <p className="reveal text-sm text-[#6E6853] mt-2">
+            Cari tahu lebih lengkap soal{' '}
+            <a href="/aplikasi-rental-alat-camping/" className="font-semibold text-[#2B4739] hover:underline">
+              aplikasi rental alat camping
+            </a>{' '}
+            Sewalog.
+          </p>
         </section>
 
         <section className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
@@ -1144,6 +1151,9 @@ export function LandingPage() {
             WhatsApp: {WHATSAPP_DISPLAY}
           </a>
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+            <a href="/aplikasi-rental-alat-camping/" className="text-[#DBD5C1] hover:text-[#F1EEE2] hover:underline">
+              Aplikasi Rental Alat Camping
+            </a>
             <a href="/blog/" className="text-[#DBD5C1] hover:text-[#F1EEE2] hover:underline">
               Tips Rental Alat Kamping
             </a>
