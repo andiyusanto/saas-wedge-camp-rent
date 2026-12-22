@@ -4,7 +4,7 @@
 // barang jual sejak fitur ini -- tidak dijumlah dobel).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeHistorySummary, computeSalesSummary } from '../historyExport.js';
+import { computeHistorySummary, computeSalesSummary, buildDepositExcelColumns } from '../historyExport.js';
 import { buildMonthlyReport } from '../reportAggregation.js';
 import type { HistoryBooking, HistorySale } from '../../hooks/useHistory.js';
 
@@ -368,4 +368,39 @@ test('invariant (b): kartu Riwayat Barang/Jasa (booking lunas penuh) = Laporan p
   assert.equal(cardSummary.sudahDiterimaJasa, febRow.pendapatanJasa);
   // Dua rumus itu sama-sama menyerap diskon ke sewa, bukan ke barang/jasa.
   assert.equal(cardSummary.sudahDiterimaSewa, febRow.pendapatanSewa);
+});
+
+// Jaminan uang di sheet Excel "Transaksi" (brief 22 Des 2026, peminta
+// Varisha Outdoor) -- buildDepositExcelColumns() murni (tanpa exceljs),
+// dipakai langsung oleh downloadHistoryExcel().
+test('buildDepositExcelColumns: tanpa deposit sama sekali -> regresi, kolom baru cuma "-"', () => {
+  const cols = buildDepositExcelColumns([], 'aktif');
+  assert.deepEqual(cols, { jenisJaminan: '-', jaminanUang: null, statusJaminan: '-' });
+});
+
+test('buildDepositExcelColumns: 1 deposit KTP, booking aktif -> jenis KTP, jaminan uang null, status Ditahan', () => {
+  const cols = buildDepositExcelColumns([{ type: 'ktp', amount: null, status: 'ditahan' }], 'aktif');
+  assert.deepEqual(cols, { jenisJaminan: 'KTP', jaminanUang: null, statusJaminan: 'Ditahan' });
+});
+
+test('buildDepositExcelColumns: 1 deposit uang, booking dipesan (belum diambil) -> status "Rencana saat ambil"', () => {
+  const cols = buildDepositExcelColumns([{ type: 'uang', amount: 500000, status: 'ditahan' }], 'dipesan');
+  assert.deepEqual(cols, { jenisJaminan: 'Uang', jaminanUang: 500000, statusJaminan: 'Rencana saat ambil' });
+});
+
+test('buildDepositExcelColumns: deposit uang sudah dikembalikan, booking selesai -> status Dikembalikan', () => {
+  const cols = buildDepositExcelColumns([{ type: 'uang', amount: 500000, status: 'dikembalikan' }], 'selesai');
+  assert.deepEqual(cols, { jenisJaminan: 'Uang', jaminanUang: 500000, statusJaminan: 'Dikembalikan' });
+});
+
+test('buildDepositExcelColumns: >1 deposit (ganti jenis jaminan saat Ambil) -> jenis digabung koma, uang dijumlahkan', () => {
+  const cols = buildDepositExcelColumns(
+    [
+      { type: 'ktp', amount: null, status: 'dikembalikan' },
+      { type: 'uang', amount: 300000, status: 'ditahan' },
+      { type: 'uang', amount: 200000, status: 'ditahan' },
+    ],
+    'aktif',
+  );
+  assert.deepEqual(cols, { jenisJaminan: 'KTP, Uang', jaminanUang: 500000, statusJaminan: 'Ditahan' });
 });

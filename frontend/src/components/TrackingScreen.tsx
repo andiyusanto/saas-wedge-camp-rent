@@ -44,6 +44,7 @@ import { NoteEditModal } from './NoteEditModal';
 import { ImagePreviewModal } from './ImagePreviewModal';
 import { PaymentModal } from './PaymentModal';
 import { computeRemainingBalance } from '../utils/formatters';
+import { sumHeldMoneyDeposits } from '../utils/depositSummary';
 import { ScrollableRow } from './ScrollableRow';
 import { StatCard } from './StatCard';
 import type { ReceiptData } from '../utils/formatters';
@@ -295,6 +296,12 @@ export function TrackingScreen({
   // dari Catat Transaksi. deposits.status TETAP 'ditahan' di DB sejak
   // awal (tidak diubah) -- derivasi murni dari status booking di sini.
   const totalRetained = bookings.filter((b) => !b.is_pending_pickup && b.deposits.some((d) => d.status === 'ditahan')).length;
+  // Nominal uang jaminan (brief 22 Des 2026, peminta Varisha Outdoor) --
+  // rumus SAMA PERSIS dengan Excel Riwayat/kartu Laporan lewat
+  // sumHeldMoneyDeposits() (depositSummary.ts), isHeldPhysically di sini
+  // ekuivalen "status in (aktif, telat)" karena TrackingScreen HANYA
+  // pernah menampilkan booking dipesan/aktif/telat.
+  const totalRetainedMoney = sumHeldMoneyDeposits(bookings, (b) => !b.is_pending_pickup);
   const totalActive = bookings.filter((b) => !b.is_pending_pickup).length;
   const totalUnpaidFines = bookings.reduce((sum, b) => sum + b.penalties.reduce((s, p) => s + p.amount, 0), 0);
 
@@ -699,7 +706,13 @@ export function TrackingScreen({
         ) : (
           <StatCard label="Sewa Terlambat" value={totalOverdue} color="danger" icon={AlertOctagon} sub="Perlu tindakan denda" />
         )}
-        <StatCard label="Jaminan Ditahan" value={totalRetained} color="warning" icon={ShieldAlert} sub="KTP / SIM / STNK / Uang" />
+        <StatCard
+          label="Jaminan Ditahan"
+          value={totalRetained}
+          color="warning"
+          icon={ShieldAlert}
+          sub={totalRetainedMoney > 0 ? `KTP / SIM / STNK / Uang · Uang dipegang: ${formatIDR(totalRetainedMoney)}` : 'KTP / SIM / STNK / Uang'}
+        />
         <StatCard label="Sedang Disewa" value={totalActive} color="primary" icon={Clock} sub="Peralatan di lapangan" />
         <StatCard label="Tunggakan Denda" value={formatIDR(totalUnpaidFines)} color="neutral" icon={DollarSign} sub="Total tercatat" isText />
       </div>

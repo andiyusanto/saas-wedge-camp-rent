@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { History, Receipt, Wallet, AlertCircle, CalendarClock, Download, Search, Package, ChevronDown, ChevronUp, X, MoreVertical } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
-import { useHistory } from '../hooks/useHistory';
+import { useHistory, fetchDepositsForBookings } from '../hooks/useHistory';
 import { StatCard } from './StatCard';
 import { formatDateIndo, formatIDR, bookingStatusLabel, computeRemainingBalance, buildCancellationMessage, getWhatsAppShareUrl, toDateStrInTz } from '../utils/formatters';
 import { MoneyInput } from './MoneyInput';
@@ -414,7 +414,19 @@ export function HistoryScreen({
   async function handleExport() {
     setExporting(true);
     try {
-      await downloadHistoryExcel(filtered, { from, to, statusFilter, searchQuery, salesFirst: typeFilter === 'penjualan' }, visibleFilteredSales, businessTimezone);
+      // Jaminan uang (brief 22 Des 2026, peminta Varisha Outdoor) --
+      // deposits diambil ON-DEMAND di sini (bukan ikut query paginasi
+      // utama Riwayat), cuma untuk booking yang tampil di `filtered`
+      // sheet Transaksi saat ini -- fetchDepositsForBookings() sendiri
+      // sudah menangani chunking paralel (useHistory.ts).
+      const { rows: depositsByBooking } = await fetchDepositsForBookings(filtered.map((b) => b.id));
+      await downloadHistoryExcel(
+        filtered,
+        { from, to, statusFilter, searchQuery, salesFirst: typeFilter === 'penjualan' },
+        visibleFilteredSales,
+        businessTimezone,
+        depositsByBooking,
+      );
     } finally {
       setExporting(false);
     }

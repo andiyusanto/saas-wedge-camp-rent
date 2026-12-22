@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BarChart3, Download, Package, TrendingDown, TrendingUp } from 'lucide-react';
-import { fetchHistoryBookings, fetchPaymentsInYear, fetchHistorySales, fetchCancelForfeitsInYear } from '../hooks/useHistory';
+import { fetchHistoryBookings, fetchPaymentsInYear, fetchHistorySales, fetchCancelForfeitsInYear, fetchHeldMoneyDepositsTotal } from '../hooks/useHistory';
 import type { HistoryBooking, HistorySale } from '../hooks/useHistory';
 import { useItems } from '../hooks/useItems';
 import { formatIDR } from '../utils/formatters';
@@ -32,6 +32,24 @@ function lastDayOfMonth(year: number, month: number): number {
 export function LaporanScreen({ businessId, businessTimezone }: { businessId: string; businessTimezone?: string | null }) {
   const [reportTab, setReportTab] = useState<'bulanan' | 'per-alat'>('bulanan');
   const { items: activeItems } = useItems(businessId);
+
+  // Uang jaminan masih ditahan (brief 22 Des 2026, peminta Varisha
+  // Outdoor) -- SENGAJA posisi SAAT INI (snapshot booking aktif/telat
+  // SEKARANG), bukan terikat filter tahun/bulan A atau periode B di bawah
+  // -- ditampilkan di LUAR percabangan reportTab supaya tetap terlihat
+  // di kedua sub-tab. Fetch sekali per kunjungan businessId (tidak perlu
+  // di-refresh tiap ganti tahun/periode, rumus SAMA PERSIS Excel Riwayat/
+  // kartu Transaksi Aktif lewat fetchHeldMoneyDepositsTotal().
+  const [heldMoneyDeposits, setHeldMoneyDeposits] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    fetchHeldMoneyDepositsTotal(businessId).then((res) => {
+      if (!cancelled && !res.error) setHeldMoneyDeposits(res.total);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [businessId]);
 
   // ---------------- A. Pemasukan per bulan ----------------
   const currentYear = new Date().getFullYear();
@@ -247,6 +265,15 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
 
   return (
     <div className="space-y-4">
+      {heldMoneyDeposits > 0 && (
+        <div className="bg-[#F9EFE7] p-3 rounded-xl border border-[#A65C2A]/30">
+          <p className="text-[10px] text-[#A65C2A] font-semibold uppercase">Uang Jaminan Masih Ditahan — Posisi Saat Ini</p>
+          <p className="text-sm font-bold text-[#A65C2A]">{formatIDR(heldMoneyDeposits)}</p>
+          <p className="text-[10px] text-[#6E6853] italic mt-0.5">
+            Bukan pemasukan, akan dikembalikan ke penyewa — bukan angka tahun/bulan {year} di bawah, posisi hari ini.
+          </p>
+        </div>
+      )}
       <div className="flex gap-2">
         {(['bulanan', 'per-alat'] as const).map((tab) => (
           <button

@@ -1,6 +1,7 @@
-import type { HistoryBooking, HistorySale } from '../hooks/useHistory';
+import type { HistoryBooking, HistorySale, HistoryDepositRow } from '../hooks/useHistory';
 import { rentalDays, formatDateIndo, bookingStatusLabel, computeRemainingBalance, PAYMENT_METHOD_LABEL, toDateStrInTz } from './formatters';
 import { splitSaleAmountByService, splitBookingAmountByCategory } from './saleServiceSplit';
+import { sumHeldMoneyDeposits } from './depositSummary';
 
 // Export Excel Riwayat Transaksi — permintaan Andi 29 Okt, dikoreksi 3x
 // (lihat commit message). exceljs di-import DINAMIS di buildAndDownload()
@@ -252,6 +253,41 @@ function buildSaleItemRows(bookingsExcludingCancelled: HistoryBooking[]): SaleIt
   return [...map.values()].sort((a, b) => b.pendapatan - a.pendapatan);
 }
 
+// Jaminan uang (Rp) di sheet "Transaksi" (brief 22 Des 2026, peminta
+// Varisha Outdoor) -- murni kolom turunan, TIDAK mengubah DB apa pun.
+// Booking dengan LEBIH DARI SATU baris deposits (kasus: ganti jenis
+// jaminan saat Ambil, migration 062) ditangani dengan PILIHAN EKSPLISIT
+// (dilaporkan ke koordinator, bukan diam-diam): "Jenis Jaminan"
+// menggabungkan SEMUA jenis yang pernah tercatat dipisah koma (tanpa
+// duplikat), "Jaminan Uang (Rp)" MENJUMLAHKAN seluruh baris bertipe
+// 'uang' -- konsisten dengan sumHeldMoneyDeposits() di atas yang juga
+// menjumlahkan (bukan mengambil satu baris saja), supaya kolom ini dan
+// baris Ringkasan "Uang jaminan masih ditahan" di bawah selalu sepakat.
+const DEPOSIT_TYPE_LABEL_EXPORT: Record<string, string> = {
+  ktp: 'KTP',
+  sim: 'SIM',
+  stnk: 'STNK',
+  paspor: 'Paspor',
+  uang: 'Uang',
+  lainnya: 'Lainnya',
+};
+
+export function buildDepositExcelColumns(
+  deposits: HistoryDepositRow[],
+  bookingStatus: string,
+): { jenisJaminan: string; jaminanUang: number | null; statusJaminan: string } {
+  if (deposits.length === 0) return { jenisJaminan: '-', jaminanUang: null, statusJaminan: '-' };
+  const jenisJaminan = [...new Set(deposits.map((d) => DEPOSIT_TYPE_LABEL_EXPORT[d.type] ?? d.type))].join(', ');
+  const moneyDeposits = deposits.filter((d) => d.type === 'uang');
+  const jaminanUang = moneyDeposits.length > 0 ? moneyDeposits.reduce((sum, d) => sum + (d.amount ?? 0), 0) : null;
+  // Pola label "Rencana saat ambil" (migration 062, lihat BookingDetailModal.tsx) --
+  // booking 'dipesan' belum sungguhan menerima jaminan apa pun walau
+  // status kolom deposits.status TETAP 'ditahan' di DB sejak awal.
+  const statusJaminan =
+    bookingStatus === 'dipesan' ? 'Rencana saat ambil' : deposits.some((d) => d.status === 'ditahan') ? 'Ditahan' : 'Dikembalikan';
+  return { jenisJaminan, jaminanUang, statusJaminan };
+}
+
 // new Date(Date.UTC(y, m-1, d)) BUKAN new Date(`${s}T00:00:00`) (waktu
 // lokal) atau new Date(s) (diparse UTC tapi oleh exceljs dibaca lagi lewat
 // getUTCFullYear/dst saat serialisasi ke tanggal Excel) — exceljs
@@ -462,6 +498,12 @@ export async function downloadHistoryExcel(
   // Perbaikan bug tanggal dari timestamp UTC (brief 18 Des 2026) --
   // opsional, default 'Asia/Jakarta' (regresi aman untuk pemanggil lama).
   timezone?: string | null,
+  // Jaminan uang (brief 22 Des 2026) -- opsional, default Map kosong
+  // (regresi aman: kolom baru cuma "-", baris Ringkasan tidak muncul,
+  // sama seperti sebelum fitur ini ada). Diambil ON-DEMAND oleh caller
+  // (fetchDepositsForBookings, useHistory.ts) cuma saat tombol Unduh
+  // Excel ditekan -- TIDAK ikut query paginasi utama Riwayat.
+  depositsByBooking: Map<string, HistoryDepositRow[]> = new Map(),
 ): Promise<void> {
   const ExcelJS = (await import('exceljs')).default;
   const workbook = new ExcelJS.Workbook();
@@ -493,6 +535,12 @@ export async function downloadHistoryExcel(
     { header: 'Biaya Lain (Rp)', key: 'biaya_lain', width: 16 },
     { header: 'DP Hangus (Rp)', key: 'dp_hangus', width: 16 },
     { header: 'Status', key: 'status', width: 14 },
+    // Jaminan (brief 22 Des 2026, peminta Varisha Outdoor) -- 3 kolom
+    // baru DI ANTARA Status dan Catatan (Catatan tetap PALING AKHIR
+    // supaya posisinya tidak bergeser, pola migration 095 di atas).
+    { header: 'Jenis Jaminan', key: 'jenis_jaminan', width: 16 },
+    { header: 'Jaminan Uang (Rp)', key: 'jaminan_uang', width: 18 },
+    { header: 'Status Jaminan', key: 'status_jaminan', width: 16 },
     // Catatan Transaksi (migration 095) -- kolom PALING AKHIR supaya
     // posisi kolom lama tidak bergeser.
     { header: 'Catatan', key: 'note', width: 32 },
@@ -500,6 +548,7 @@ export async function downloadHistoryExcel(
   transaksiSheet.getRow(1).font = { bold: true };
 
   for (const b of allFiltered) {
+    const depositCols = buildDepositExcelColumns(depositsByBooking.get(b.id) ?? [], b.status);
     const row = transaksiSheet.addRow({
       booking_number: b.booking_number ?? '',
       customer_name: b.customer?.name ?? '',
@@ -540,6 +589,9 @@ export async function downloadHistoryExcel(
       // dibatalkan sama sekali).
       dp_hangus: b.cancel_forfeit_amount,
       status: bookingStatusLabel(b.status),
+      jenis_jaminan: depositCols.jenisJaminan,
+      jaminan_uang: depositCols.jaminanUang ?? '-',
+      status_jaminan: depositCols.statusJaminan,
       note: b.note ?? '',
     });
     // Format tampilan sel diseragamkan dd-mm-yyyy (keputusan Andi 10 Nov
@@ -550,6 +602,7 @@ export async function downloadHistoryExcel(
     for (const key of ['discount_amount', 'voucher_discount_amount', 'manual_discount_amount', 'total_price', 'total_tagihan', 'dp_paid', 'remaining', 'denda_telat', 'denda_kerusakan', 'biaya_lain', 'dp_hangus']) {
       row.getCell(key).numFmt = '#,##0';
     }
+    if (depositCols.jaminanUang !== null) row.getCell('jaminan_uang').numFmt = '#,##0';
   }
 
   // --- Sheet "Ringkasan" — nonCancelledFiltered, sama aturan StatCard
@@ -585,6 +638,18 @@ export async function downloadHistoryExcel(
   if (summary.totalBiayaLain > 0) {
     addLabelRow('Biaya Lain (Rp)', summary.totalBiayaLain, '#,##0');
   }
+  // Jaminan uang (brief 22 Des 2026) -- dihitung atas SELURUH booking
+  // yang cocok filter ekspor saat ini (allFiltered, sama dataset dengan
+  // sheet "Transaksi" di atas), BUKAN cuma nonCancelledFiltered (rumus
+  // sumHeldMoneyDeposits() sendiri sudah mensyaratkan status
+  // aktif/telat, jadi dibatalkan/selesai/dipesan otomatis tidak ikut
+  // terhitung apa pun datasetnya). TIDAK PERNAH ikut Omset/Sudah
+  // Dibayar/Piutang di atas -- murni baris informasi terpisah.
+  const heldMoneyDeposits = sumHeldMoneyDeposits(
+    allFiltered.map((b) => ({ status: b.status, deposits: depositsByBooking.get(b.id) ?? [] })),
+    (b) => b.status === 'aktif' || b.status === 'telat',
+  );
+  addLabelRow('Uang jaminan masih ditahan (bukan pemasukan) (Rp)', heldMoneyDeposits, '#,##0');
 
   // --- Sheet "Per Alat" — nonCancelledFiltered juga, dikelompokkan per
   // item_id (pola sama seperti "Peralatan Terlaris" di HistoryScreen.tsx).

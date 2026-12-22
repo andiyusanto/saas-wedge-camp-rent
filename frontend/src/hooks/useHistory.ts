@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { todayStr, tzOffsetSuffix } from '../utils/formatters';
 import type { RentalDayMode } from '../utils/formatters';
+import { isMoneyDepositHeld } from '../utils/depositSummary';
 
 export type HistoryBookingItem = {
   item_id: string | null;
@@ -425,6 +426,107 @@ export async function fetchCancelForfeitsInYear(
     (r) => (r.data ?? []) as { cancel_forfeit_amount: number; cancel_forfeit_at: string }[],
   ).map((row) => ({ amount: row.cancel_forfeit_amount, cancel_forfeit_at: row.cancel_forfeit_at }));
   return { rows, error: null };
+}
+
+export type HistoryDepositRow = { type: string; amount: number | null; status: string };
+
+// Jaminan uang di Excel Riwayat/kartu Laporan (brief 22 Des 2026, peminta
+// Varisha Outdoor) -- `deposits` TIDAK punya kolom business_id sendiri
+// (lihat skema-final.sql), jadi tidak bisa difilter business_id langsung
+// seperti booking_payments di atas -- satu-satunya filter yang valid
+// adalah booking_id IN (...), dan RLS members_select_own_deposits sendiri
+// sudah menolak baris milik business lain lewat join ke bookings kalau
+// bookingId itu somehow bocor dari luar (defense in depth, bukan satu-
+// satunya penjaga). Diambil ON-DEMAND (bukan ikut query paginasi utama
+// Riwayat) -- pola persis fetchReceiptExtras() di HistoryScreen.tsx,
+// cuma versi banyak-booking-sekaligus untuk tombol Unduh Excel.
+//
+// Dipecah per CHUNK 200 id (bukan satu .in() raksasa) dan dijalankan
+// PARALEL lewat Promise.all (pola fetchAllPages/paginasi di atas) --
+// setiap booking di aplikasi ini paling banyak berisi beberapa baris
+// deposit (lihat migration 062 "ganti jenis jaminan saat Ambil"), jadi
+// 200 id per chunk jauh di bawah batas max_rows=1000 PostgREST tanpa
+// perlu .range() tambahan di dalam chunk (CLAUDE.md bagian 7).
+export async function fetchDepositsForBookings(
+  bookingIds: string[],
+): Promise<{ rows: Map<string, HistoryDepositRow[]>; error: string | null }> {
+  const result = new Map<string, HistoryDepositRow[]>();
+  if (!supabase || bookingIds.length === 0) return { rows: result, error: null };
+
+  const CHUNK_SIZE = 200;
+  const chunks: string[][] = [];
+  for (let i = 0; i < bookingIds.length; i += CHUNK_SIZE) chunks.push(bookingIds.slice(i, i + CHUNK_SIZE));
+
+  const chunkResults = await Promise.all(
+    chunks.map((ids) => supabase!.from('deposits').select('booking_id, type, amount, status').in('booking_id', ids)),
+  );
+
+  const firstError = chunkResults.find((r) => r.error)?.error;
+  if (firstError) return { rows: result, error: firstError.message };
+
+  for (const r of chunkResults) {
+    const rows = (r.data ?? []) as { booking_id: string; type: string; amount: number | null; status: string }[];
+    for (const d of rows) {
+      const existing = result.get(d.booking_id);
+      const entry = { type: d.type, amount: d.amount, status: d.status };
+      if (existing) existing.push(entry);
+      else result.set(d.booking_id, [entry]);
+    }
+  }
+  return { rows: result, error: null };
+}
+
+// Kartu Laporan "Uang jaminan masih ditahan" (brief 22 Des 2026) --
+// SENGAJA posisi SAAT INI (snapshot booking aktif/telat SEKARANG), BUKAN
+// terikat filter bulan/periode Laporan (uang jaminan bukan pemasukan
+// yang "terjadi" di bulan tertentu, nilainya cuma ada/tidak SAAT INI).
+// Fetch 2 tahap: (1) id booking berstatus aktif/telat (count+paginasi
+// paralel, pola fetchPaymentsInYear di atas -- jumlah booking aktif
+// biasanya kecil tapi tetap dijaga batas max_rows=1000), (2) deposit
+// milik id-id itu lewat fetchDepositsForBookings() di atas -- rumus
+// penjumlahan SAMA PERSIS sumHeldMoneyDeposits()/isMoneyDepositHeld()
+// (depositSummary.ts, isHeldPhysically selalu true karena booking sudah
+// difilter status aktif/telat di tahap 1).
+export async function fetchHeldMoneyDepositsTotal(businessId: string): Promise<{ total: number; error: string | null }> {
+  if (!supabase) return { total: 0, error: null };
+
+  const PAGE_SIZE = 1000;
+  const { count, error: countError } = await supabase
+    .from('bookings')
+    .select('id', { count: 'exact', head: true })
+    .eq('business_id', businessId)
+    .in('status', ['aktif', 'telat']);
+  if (countError) return { total: 0, error: countError.message };
+
+  const totalPages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE));
+  const pageResults = await Promise.all(
+    Array.from({ length: totalPages }, (_, pageIndex) => {
+      const offset = pageIndex * PAGE_SIZE;
+      return supabase!
+        .from('bookings')
+        .select('id')
+        .eq('business_id', businessId)
+        .in('status', ['aktif', 'telat'])
+        .order('id', { ascending: true })
+        .range(offset, offset + PAGE_SIZE - 1);
+    }),
+  );
+  const firstError = pageResults.find((r) => r.error)?.error;
+  if (firstError) return { total: 0, error: firstError.message };
+
+  const bookingIds = pageResults.flatMap((r) => (r.data ?? []) as { id: string }[]).map((row) => row.id);
+  if (bookingIds.length === 0) return { total: 0, error: null };
+
+  const { rows: depositsByBooking, error: depositsError } = await fetchDepositsForBookings(bookingIds);
+  if (depositsError) return { total: 0, error: depositsError };
+
+  let total = 0;
+  for (const deposits of depositsByBooking.values()) {
+    for (const d of deposits) {
+      if (isMoneyDepositHeld(d, true)) total += d.amount ?? 0;
+    }
+  }
+  return { total, error: null };
 }
 
 // Jual Cepat (brief 1 Des 2026) -- baris penjualan TANPA sewa alat,
