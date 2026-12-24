@@ -56,6 +56,25 @@ test('generateWhatsAppReceipt: barang jual tampil terpisah, total sewa+barang+ta
   assert.match(text, /Total Tagihan.*Rp\s?55\.000/);
 });
 
+test('generateWhatsAppReceipt: alat dengan varian/ukuran/warna tampil "Nama (detail)", alat tanpa ketiganya identik seperti sebelum fitur ini ada', () => {
+  // Lanjutan brief Kalender varian/ukuran/warna (24 Des 2026) -- struk WA
+  // ikut menampilkan detail per alat supaya alat bernama sama bisa
+  // dibedakan. Regresi: alat TANPA variant/size/color (field tidak diisi
+  // sama sekali, sama seperti construction site lama) harus menghasilkan
+  // baris PERSIS seperti sebelum fitur ini ada.
+  const textWithDetail = generateWhatsAppReceipt(
+    receipt({
+      items: [item({ name: 'Tenda Dome', variant: 'Family Series', size: '4 orang', color: 'Hijau Army', subtotal: 20_000 })],
+      totalPrice: 20_000,
+    }),
+  );
+  assert.match(textWithDetail, /Tenda Dome \(Family Series · 4 orang · Hijau Army\) \(1x\)/);
+
+  const textWithoutDetail = generateWhatsAppReceipt(receipt({ items: [item({})], totalPrice: 20_000 }));
+  assert.match(textWithoutDetail, /• Tenda Dome \(1x\) = Rp\s?20\.000/);
+  assert.doesNotMatch(textWithoutDetail, /\(Family Series/);
+});
+
 test('generateWhatsAppReceipt: tanpa barang jual, Total Tagihan tetap tampil (sama dengan Total Harga Sewa kalau tanpa denda)', () => {
   // Revisi koordinator 17 Nov 2026: "Total Tagihan" SEKARANG SELALU
   // ditampilkan (bukan cuma saat ada barang jual) karena harus

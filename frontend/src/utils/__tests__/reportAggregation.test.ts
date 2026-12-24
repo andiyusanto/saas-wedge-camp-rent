@@ -249,6 +249,32 @@ test('buildPerAlatReport: category fallback "Lainnya" kalau null di katalog', ()
   assert.equal(result.rows[0].category, 'Lainnya');
 });
 
+// Varian/ukuran/warna (brief 24 Des 2026, lanjutan Kalender varian/
+// ukuran/warna) -- pengelompokan TETAP per item_id, cuma tampilan baru.
+test('buildPerAlatReport: variant/size/color diambil dari katalog alat aktif, fallback ke baris booking kalau alat tidak ada di katalog aktif', () => {
+  const b = booking({
+    items: [
+      item({ item_id: 'item-a', variant: 'dari-booking', size: 'dari-booking', color: 'dari-booking' }),
+      item({ item_id: 'item-b', name: 'Tenda Lain', variant: 'Snapshot Lama', size: null, color: null }),
+    ],
+  });
+  const activeItems = [
+    { id: 'item-a', name: 'Tenda Dome', total_units: 5, category: null, variant: 'Family Series', size: '4 Orang', color: 'Hijau Army' },
+  ];
+  const result = buildPerAlatReport([b], activeItems, '2026-01-01', '2026-01-31');
+  const rowA = result.rows.find((r) => r.itemId === 'item-a');
+  const rowB = result.rows.find((r) => r.itemId === 'item-b');
+  assert.deepEqual([rowA?.variant, rowA?.size, rowA?.color], ['Family Series', '4 Orang', 'Hijau Army']);
+  assert.deepEqual([rowB?.variant, rowB?.size, rowB?.color], ['Snapshot Lama', null, null]);
+});
+
+test('buildPerAlatReport: alat tanpa variant/size/color sama sekali -> field null (regresi, identik tampilan sebelum fitur ini)', () => {
+  const b = booking({ items: [item({ item_id: 'item-a' })] });
+  const activeItems = [{ id: 'item-a', name: 'Tenda Dome', total_units: 5, category: null }];
+  const result = buildPerAlatReport([b], activeItems, '2026-01-01', '2026-01-31');
+  assert.deepEqual([result.rows[0].variant, result.rows[0].size, result.rows[0].color], [null, null, null]);
+});
+
 // Barang Jual (habis pakai), v1 (brief 16 Nov 2026, migration 066).
 
 test('buildMonthlyReport: pendapatanBarang dipisah, pendapatanSewa dibalik dari total_price (bukan dijumlah dobel)', () => {

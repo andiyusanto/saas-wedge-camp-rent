@@ -23,6 +23,7 @@ import {
   todayStr,
   addDaysStr,
   groupReceiptItemsByBundle,
+  formatItemDetails,
   computeRemainingBalance,
   formatRentalDuration,
   formatPickedUpEarlyLine,
@@ -119,9 +120,10 @@ export function buildNotaImageLines(data: ReceiptData): NotaImageModel {
         text: `Paket ${group.bundleName}${group.bundleQuantity && group.bundleQuantity > 1 ? ` ×${group.bundleQuantity}` : ''}`,
       });
       for (const item of group.items) {
+        const detail = formatItemDetails(item.variant, item.size, item.color);
         lines.push({
           kind: 'item-row',
-          name: item.name,
+          name: detail ? `${item.name} (${detail})` : item.name,
           qty: `${item.quantity}x`,
           subtotal: formatIDR(item.subtotal ?? item.price_per_day * item.quantity * days),
           indent: true,
@@ -129,9 +131,10 @@ export function buildNotaImageLines(data: ReceiptData): NotaImageModel {
       }
     } else {
       for (const item of group.items) {
+        const detail = formatItemDetails(item.variant, item.size, item.color);
         lines.push({
           kind: 'item-row',
-          name: item.name,
+          name: detail ? `${item.name} (${detail})` : item.name,
           qty: `${item.quantity}x`,
           subtotal: formatIDR(item.subtotal ?? item.price_per_day * item.quantity * days),
           indent: false,

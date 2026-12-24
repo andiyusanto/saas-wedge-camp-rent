@@ -685,6 +685,13 @@ export type ReceiptItem = {
   quantity: number;
   price_per_day: number;
   subtotal?: number | null;
+  // Varian/ukuran/warna (brief 24 Des 2026, lanjutan Kalender) -- opsional,
+  // default undefined supaya struk tanpa field ini (construction site lama
+  // yang belum diisi) tampil PERSIS seperti sebelum fitur ini ada (regresi).
+  // Live dari katalog (lihat buildReceiptData/useHistory.ts), bukan snapshot.
+  variant?: string | null;
+  size?: string | null;
+  color?: string | null;
   bundle_instance_id?: string | null;
   bundle_name?: string | null;
   bundle_quantity?: number | null;
@@ -1257,7 +1264,11 @@ export function generateWhatsAppReceipt(data: ReceiptData): string {
   const days = rentalDays(data.startDate, data.endDate, data.rentalDayMode);
   const itemsText = groupReceiptItemsByBundle(data.items)
     .map((group) => {
-      const line = (i: ReceiptItem) => `• ${i.name} (${i.quantity}x) = ${formatIDR(i.subtotal ?? i.price_per_day * i.quantity * days)}`;
+      const line = (i: ReceiptItem) => {
+        const detail = formatItemDetails(i.variant, i.size, i.color);
+        const name = detail ? `${i.name} (${detail})` : i.name;
+        return `• ${name} (${i.quantity}x) = ${formatIDR(i.subtotal ?? i.price_per_day * i.quantity * days)}`;
+      };
       if (!group.bundleName) return group.items.map(line).join('\n');
       const header = `• Paket ${group.bundleName}${group.bundleQuantity && group.bundleQuantity > 1 ? ` x${group.bundleQuantity}` : ''}`;
       return [header, ...group.items.map((i) => `   - ${line(i).slice(2)}`)].join('\n');

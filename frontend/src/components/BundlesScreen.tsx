@@ -5,7 +5,7 @@ import { ModalBackdrop, ModalPanel } from './ModalShell';
 import { useItems } from '../hooks/useItems';
 import { useBundles } from '../hooks/useBundles';
 import type { Bundle, BundleComponentInput, BundleInput } from '../hooks/useBundles';
-import { formatIDR, resolveBundleOwnTiers, tierColumnStatusText } from '../utils/formatters';
+import { formatIDR, resolveBundleOwnTiers, tierColumnStatusText, formatItemDetails } from '../utils/formatters';
 import type { TierColumnKey } from '../utils/formatters';
 import { resizeImageToDataUrl } from '../utils/imageResize';
 import { apiFetch } from '../lib/api';
@@ -86,10 +86,11 @@ function BundleFormModal({
   const [saving, setSaving] = useState(false);
 
   // Koreksi koordinator (brief cari-paket-barang-jual 30 Nov 2026,
-  // disetujui Andi): matchesSearchQuery (AND-per-token) -- field yang
-  // dicari TETAP nama saja seperti sebelumnya, lihat utils/search.ts.
+  // disetujui Andi): matchesSearchQuery (AND-per-token), lihat
+  // utils/search.ts. Diperluas ikut variant/size/color (brief 24 Des 2026,
+  // lanjutan Kalender varian/ukuran/warna) -- sebelumnya cuma nama.
   const filteredItems = useMemo(() => {
-    return items.filter((i) => matchesSearchQuery([i.name], itemSearch));
+    return items.filter((i) => matchesSearchQuery([i.name, i.variant, i.size, i.color], itemSearch));
   }, [items, itemSearch]);
 
   function componentQty(itemId: string): number {
@@ -228,7 +229,14 @@ function BundleFormModal({
                         onChange={(e) => setComponentQty(item.id, e.target.checked ? 1 : 0)}
                         className="w-4 h-4 accent-[#2B4739] shrink-0"
                       />
-                      <span className="font-semibold text-[#26302B] truncate">{item.name}</span>
+                      <span className="min-w-0 truncate">
+                        <span className="font-semibold text-[#26302B]">{item.name}</span>
+                        {formatItemDetails(item.variant, item.size, item.color) && (
+                          <span className="block text-[11px] font-normal text-[#6E6853]">
+                            {formatItemDetails(item.variant, item.size, item.color)}
+                          </span>
+                        )}
+                      </span>
                     </label>
                     {qty > 0 && (
                       <div className="flex items-center gap-1 bg-[#F1EEE2] rounded-lg p-1 border border-[#DBD5C1] shrink-0">

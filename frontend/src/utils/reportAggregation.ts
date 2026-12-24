@@ -373,11 +373,28 @@ export function clipOccupiedDaysToPeriod(
   return daysBetweenInclusive(clippedStart, clippedEnd);
 }
 
-export type ActiveItemRef = { id: string; name: string; total_units: number; category: string | null };
+export type ActiveItemRef = {
+  id: string;
+  name: string;
+  total_units: number;
+  category: string | null;
+  // Varian/ukuran/warna (brief 24 Des 2026, lanjutan Kalender) -- opsional,
+  // default undefined supaya caller lama (belum diisi field ini) tetap
+  // identik seperti sebelum fitur ini ada (regresi).
+  variant?: string | null;
+  size?: string | null;
+  color?: string | null;
+};
 
 export type PerAlatReportRow = {
   itemId: string;
   name: string;
+  // Varian/ukuran/warna (brief 24 Des 2026, lanjutan Kalender) -- supaya
+  // baris nama-sama (beda varian) bisa dibedakan di tabel Laporan/ekspor.
+  // Pengelompokan TETAP per item_id (tidak berubah), ini murni tampilan.
+  variant: string | null;
+  size: string | null;
+  color: string | null;
   category: string; // brief 17 Nov 2026, sama fallback dengan "Peralatan Terlaris Disewa" (HistoryScreen) -- null/kosong -> "Lainnya"
   jumlahTransaksi: number;
   totalUnitHari: number; // TIDAK dipotong -- booking yang MULAI di periode (konsisten sheet "Per Alat" Riwayat yang sudah ada)
@@ -420,21 +437,41 @@ export function buildPerAlatReport(
     (b) => b.start_date >= periodStart && b.start_date <= periodEnd,
   );
 
-  type Agg = { name: string; category: string; bookingIds: Set<string>; totalUnitHari: number; pendapatan: number; unitHariClipped: number };
+  type Agg = {
+    name: string;
+    variant: string | null;
+    size: string | null;
+    color: string | null;
+    category: string;
+    bookingIds: Set<string>;
+    totalUnitHari: number;
+    pendapatan: number;
+    unitHariClipped: number;
+  };
   const byItemId = new Map<string, Agg>();
   const totalUnitsByItemId = new Map<string, number>();
   const categoryByItemId = new Map<string, string>();
+  // Varian/ukuran/warna (brief 24 Des 2026, lanjutan Kalender) -- diambil
+  // dari katalog SAAT INI (activeItems) kalau tersedia, pola sama seperti
+  // categoryByItemId di atas, fallback ke nilai di baris booking kalau
+  // alat sudah tidak ada di activeItems (dihapus/dinonaktifkan).
+  const detailByItemId = new Map<string, { variant: string | null; size: string | null; color: string | null }>();
   for (const item of activeItems) {
     totalUnitsByItemId.set(item.id, item.total_units);
     categoryByItemId.set(item.id, item.category ?? 'Lainnya');
+    detailByItemId.set(item.id, { variant: item.variant ?? null, size: item.size ?? null, color: item.color ?? null });
   }
 
   for (const b of startedInPeriod) {
     const days = rentalDays(b.start_date, b.end_date, b.rental_day_mode);
     for (const item of b.items) {
       if (!item.item_id) continue;
+      const detail = detailByItemId.get(item.item_id) ?? { variant: item.variant, size: item.size, color: item.color };
       const agg = byItemId.get(item.item_id) ?? {
         name: item.name,
+        variant: detail.variant,
+        size: detail.size,
+        color: detail.color,
         category: categoryByItemId.get(item.item_id) ?? item.category ?? 'Lainnya',
         bookingIds: new Set(),
         totalUnitHari: 0,
@@ -455,8 +492,12 @@ export function buildPerAlatReport(
     if (clippedDays <= 0) continue;
     for (const item of b.items) {
       if (!item.item_id) continue;
+      const detail = detailByItemId.get(item.item_id) ?? { variant: item.variant, size: item.size, color: item.color };
       const agg = byItemId.get(item.item_id) ?? {
         name: item.name,
+        variant: detail.variant,
+        size: detail.size,
+        color: detail.color,
         category: categoryByItemId.get(item.item_id) ?? item.category ?? 'Lainnya',
         bookingIds: new Set(),
         totalUnitHari: 0,
@@ -475,6 +516,9 @@ export function buildPerAlatReport(
     return {
       itemId,
       name: agg.name,
+      variant: agg.variant,
+      size: agg.size,
+      color: agg.color,
       category: agg.category,
       jumlahTransaksi: agg.bookingIds.size,
       totalUnitHari: agg.totalUnitHari,

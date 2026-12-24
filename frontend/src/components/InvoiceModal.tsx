@@ -12,6 +12,7 @@ import {
   todayStr,
   addDaysStr,
   groupReceiptItemsByBundle,
+  formatItemDetails,
   computeRemainingBalance,
   formatRentalDuration,
   formatPickedUpEarlyLine,
@@ -241,27 +242,39 @@ export function InvoiceModal({
                     {group.bundleQuantity && group.bundleQuantity > 1 ? ` ×${group.bundleQuantity}` : ''}
                   </td>
                 </tr>
-                {group.items.map((item, i) => (
-                  <tr key={i} className="border-b border-[#DBD5C1]">
-                    <td className="py-1.5 pl-3 text-[#6E6853]">— {item.name}</td>
-                    <td className="py-1.5 text-center">{item.quantity}x</td>
-                    <td className="py-1.5 text-right">
-                      {formatIDR(item.subtotal ?? item.price_per_day * item.quantity * days)}
-                    </td>
-                  </tr>
-                ))}
+                {group.items.map((item, i) => {
+                  const detail = formatItemDetails(item.variant, item.size, item.color);
+                  return (
+                    <tr key={i} className="border-b border-[#DBD5C1]">
+                      <td className="py-1.5 pl-3 text-[#6E6853]">
+                        — {item.name}
+                        {detail && <span className="block text-[10px] text-[#6E6853]">{detail}</span>}
+                      </td>
+                      <td className="py-1.5 text-center">{item.quantity}x</td>
+                      <td className="py-1.5 text-right">
+                        {formatIDR(item.subtotal ?? item.price_per_day * item.quantity * days)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </Fragment>
             ) : (
               <Fragment key={gi}>
-                {group.items.map((item, i) => (
-                  <tr key={i} className="border-b border-[#DBD5C1]">
-                    <td className="py-1.5">{item.name}</td>
-                    <td className="py-1.5 text-center">{item.quantity}x</td>
-                    <td className="py-1.5 text-right">
-                      {formatIDR(item.subtotal ?? item.price_per_day * item.quantity * days)}
-                    </td>
-                  </tr>
-                ))}
+                {group.items.map((item, i) => {
+                  const detail = formatItemDetails(item.variant, item.size, item.color);
+                  return (
+                    <tr key={i} className="border-b border-[#DBD5C1]">
+                      <td className="py-1.5">
+                        {item.name}
+                        {detail && <span className="block text-[10px] text-[#6E6853]">{detail}</span>}
+                      </td>
+                      <td className="py-1.5 text-center">{item.quantity}x</td>
+                      <td className="py-1.5 text-right">
+                        {formatIDR(item.subtotal ?? item.price_per_day * item.quantity * days)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </Fragment>
             ),
           )}

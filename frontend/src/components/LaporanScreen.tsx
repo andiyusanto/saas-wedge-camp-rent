@@ -3,7 +3,7 @@ import { BarChart3, Download, Package, TrendingDown, TrendingUp } from 'lucide-r
 import { fetchHistoryBookings, fetchPaymentsInYear, fetchHistorySales, fetchCancelForfeitsInYear, fetchHeldMoneyDepositsTotal } from '../hooks/useHistory';
 import type { HistoryBooking, HistorySale } from '../hooks/useHistory';
 import { useItems } from '../hooks/useItems';
-import { formatIDR } from '../utils/formatters';
+import { formatIDR, formatItemDetails } from '../utils/formatters';
 import {
   buildMonthlyReport,
   buildCashReceivedByMonth,
@@ -219,7 +219,15 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
   }, [businessId, periodStart, periodEnd, businessTimezone]);
 
   const perAlatResult: PerAlatReportResult = useMemo(() => {
-    const activeItemRefs = activeItems.map((i) => ({ id: i.id, name: i.name, total_units: i.total_units, category: i.category }));
+    const activeItemRefs = activeItems.map((i) => ({
+      id: i.id,
+      name: i.name,
+      total_units: i.total_units,
+      category: i.category,
+      variant: i.variant,
+      size: i.size,
+      color: i.color,
+    }));
     return buildPerAlatReport(
       perAlatBookings.filter((b) => b.status !== 'dibatalkan'),
       activeItemRefs,
@@ -607,7 +615,14 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                     {sortedRows.map((row) => (
                       <tr key={row.itemId} className="border-b border-[#E6E1D2] last:border-0">
                         <td className="p-2.5 text-[#6E6853]">{row.category}</td>
-                        <td className="p-2.5 font-semibold text-[#26302B]">{row.name}</td>
+                        <td className="p-2.5 font-semibold text-[#26302B]">
+                          {row.name}
+                          {formatItemDetails(row.variant, row.size, row.color) && (
+                            <span className="block text-[10px] font-normal text-[#6E6853]">
+                              {formatItemDetails(row.variant, row.size, row.color)}
+                            </span>
+                          )}
+                        </td>
                         <td className="p-2.5 text-right">{row.jumlahTransaksi}</td>
                         <td className="p-2.5 text-right">{row.totalUnitHari}</td>
                         <td className="p-2.5 text-right font-bold text-[#26302B]">{formatIDR(row.pendapatan)}</td>
@@ -632,6 +647,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                     {perAlatResult.itemsNeverRented.map((i) => (
                       <span key={i.id} className="px-2 py-1 rounded-lg bg-[#F1EEE2] border border-[#DBD5C1] text-[10px] font-semibold text-[#6E6853]">
                         {i.name}
+                        {formatItemDetails(i.variant, i.size, i.color) && ` (${formatItemDetails(i.variant, i.size, i.color)})`}
                       </span>
                     ))}
                   </div>

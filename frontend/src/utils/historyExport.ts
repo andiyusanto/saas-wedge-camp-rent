@@ -1,5 +1,5 @@
 import type { HistoryBooking, HistorySale, HistoryDepositRow } from '../hooks/useHistory';
-import { rentalDays, formatDateIndo, bookingStatusLabel, computeRemainingBalance, PAYMENT_METHOD_LABEL, toDateStrInTz } from './formatters';
+import { rentalDays, formatDateIndo, bookingStatusLabel, computeRemainingBalance, PAYMENT_METHOD_LABEL, toDateStrInTz, formatItemDetails } from './formatters';
 import { splitSaleAmountByService, splitBookingAmountByCategory } from './saleServiceSplit';
 import { sumHeldMoneyDeposits } from './depositSummary';
 
@@ -205,6 +205,13 @@ function buildPerAlatRows(bookingsExcludingCancelled: HistoryBooking[]): PerAlat
       const dendaKerusakan = b.penalties
         .filter((p) => KERUSAKAN_TYPES.has(p.type) && p.item_id === item.item_id && item.item_id !== null)
         .reduce((sum, p) => sum + p.amount, 0);
+      // Varian/ukuran/warna (brief 24 Des 2026, lanjutan Kalender) --
+      // digabung ke nama supaya baris bernama sama (beda varian) bisa
+      // dibedakan di sheet Excel, sama pola dropdown ReturnModal/
+      // AddFineModal. Pengelompokan TETAP per item_id (key di atas tidak
+      // berubah).
+      const detail = formatItemDetails(item.variant, item.size, item.color);
+      const nameWithDetail = detail ? `${item.name} (${detail})` : item.name;
 
       if (existing) {
         existing.totalUnit += item.quantity;
@@ -214,7 +221,7 @@ function buildPerAlatRows(bookingsExcludingCancelled: HistoryBooking[]): PerAlat
         existing.bookingIds.add(b.id);
       } else {
         map.set(key, {
-          name: item.name,
+          name: nameWithDetail,
           jumlahTransaksi: 0,
           totalUnit: item.quantity,
           totalUnitHari: item.quantity * days,

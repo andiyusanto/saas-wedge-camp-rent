@@ -70,6 +70,31 @@ test('nama alat panjang dibungkus, bukan terpotong diam-diam', () => {
   assert.ok(joined.includes('Angin'));
 });
 
+test('alat dengan varian/ukuran/warna: detail tampil, tetap <=32/48 kolom & ASCII; tanpa detail identik seperti sebelum fitur ini (regresi)', () => {
+  // Lanjutan brief Kalender varian/ukuran/warna (24 Des 2026).
+  for (const width of [58, 80] as const) {
+    const cols = columnsForPaperWidth(width);
+    const docWithDetail = buildThermalReceiptDoc(
+      receipt({
+        items: [item({ name: 'Tenda Dome', variant: 'Family Series', size: '4 Orang', color: 'Hijau Army', subtotal: 20_000 })],
+      }),
+      width,
+    );
+    const joined = docWithDetail.textLines.join(' ');
+    assert.match(joined, /Family Series/);
+    assert.match(joined, /4 Orang/);
+    assert.match(joined, /Hijau Army/);
+    for (const line of docWithDetail.textLines) {
+      assert.ok(line.length <= cols, `baris "${line}" (${line.length}) melebihi ${cols} kolom`);
+      assert.ok(/^[\x00-\x7F]*$/.test(line), `baris "${line}" mengandung byte di luar ASCII`);
+    }
+  }
+
+  const docWithoutDetail = buildThermalReceiptDoc(receipt({ items: [item({})] }), 58);
+  assert.ok(docWithoutDetail.textLines.some((l) => /Tenda Dome \(1x\)/.test(l)));
+  assert.ok(!docWithoutDetail.textLines.some((l) => /Family Series/.test(l)));
+});
+
 test('Paket ditampilkan sebagai grup "Paket X ×N" + rincian komponen', () => {
   const doc = buildThermalReceiptDoc(
     receipt({
@@ -84,6 +109,23 @@ test('Paket ditampilkan sebagai grup "Paket X ×N" + rincian komponen', () => {
   assert.match(joined, /Paket Tektok x2/);
   assert.match(joined, /Tenda/);
   assert.match(joined, /Matras/);
+});
+
+test('komponen paket dengan varian/ukuran/warna ikut tampil detailnya', () => {
+  const doc = buildThermalReceiptDoc(
+    receipt({
+      items: [
+        item({ name: 'Tenda', variant: 'Dome', size: '4 Orang', bundle_instance_id: 'inst1', bundle_name: 'Tektok', bundle_quantity: 2, subtotal: 30_000 }),
+        item({ name: 'Matras', bundle_instance_id: 'inst1', bundle_name: 'Tektok', bundle_quantity: 2, subtotal: 10_000 }),
+      ],
+    }),
+    58,
+  );
+  const joined = doc.textLines.join('\n');
+  // "·" bukan ASCII -- disanitasi jadi "?" oleh sanitizeAscii (pola yang
+  // sudah ada untuk printer thermal), bukan dihapus/di-skip.
+  assert.match(joined, /Tenda \(Dome \? 4 Orang\)/);
+  assert.match(joined, /Matras \(1x\)/);
 });
 
 test('denda keterlambatan dan kerusakan/kehilangan dipisah dengan nama alat', () => {

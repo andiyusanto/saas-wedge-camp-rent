@@ -69,6 +69,17 @@ test('reprint: baris SALINAN muncul kalau isReprint true', () => {
   assert.ok(!without.lines.some((l) => l.kind === 'reprint'));
 });
 
+test('alat dengan varian/ukuran/warna: nama baris jadi "Nama (detail)"; tanpa detail identik seperti sebelum fitur ini (regresi)', () => {
+  // Lanjutan brief Kalender varian/ukuran/warna (24 Des 2026).
+  const { lines } = buildNotaImageLines(
+    receipt({ items: [item({ name: 'Tenda Dome', variant: 'Family Series', size: '4 Orang', color: 'Hijau Army', subtotal: 20_000 })] }),
+  );
+  assert.ok(lines.some((l) => l.kind === 'item-row' && l.name === 'Tenda Dome (Family Series · 4 Orang · Hijau Army)'));
+
+  const withoutDetail = buildNotaImageLines(receipt({ items: [item({})] }));
+  assert.ok(withoutDetail.lines.some((l) => l.kind === 'item-row' && l.name === 'Tenda Dome'));
+});
+
 test('paket: header "Paket {nama} xN" + komponen indent muncul', () => {
   const { lines } = buildNotaImageLines(
     receipt({

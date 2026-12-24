@@ -14,6 +14,7 @@ import {
   fineLabel,
   addDaysStr,
   groupReceiptItemsByBundle,
+  formatItemDetails,
   computeRemainingBalance,
   formatRentalDuration,
   formatPickedUpEarlyLine,
@@ -154,12 +155,16 @@ export function buildThermalReceiptDoc(data: ReceiptData, paperWidth: PaperWidth
       });
       for (const item of group.items) {
         const subtotal = item.subtotal ?? item.price_per_day * item.quantity * days;
-        addPriceRow(`  - ${item.name} (${item.quantity}x)`, formatIDR(subtotal));
+        const detail = formatItemDetails(item.variant, item.size, item.color);
+        const label = detail ? `  - ${item.name} (${detail}) (${item.quantity}x)` : `  - ${item.name} (${item.quantity}x)`;
+        addPriceRow(label, formatIDR(subtotal));
       }
     } else {
       for (const item of group.items) {
         const subtotal = item.subtotal ?? item.price_per_day * item.quantity * days;
-        addPriceRow(`${item.name} (${item.quantity}x)`, formatIDR(subtotal));
+        const detail = formatItemDetails(item.variant, item.size, item.color);
+        const label = detail ? `${item.name} (${detail}) (${item.quantity}x)` : `${item.name} (${item.quantity}x)`;
+        addPriceRow(label, formatIDR(subtotal));
       }
     }
   }
