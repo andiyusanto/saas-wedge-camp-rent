@@ -1135,8 +1135,17 @@ export type TransactionSummaryLine = {
 };
 
 export function buildTransactionSummaryLines(params: {
-  items: { name: string; quantity: number; subtotal: number }[];
-  bundles: { name: string; quantity: number; subtotal: number; components: { name: string; quantity: number; subtotal: number }[] }[];
+  // Varian/ukuran/warna (brief 24 Des 2026, lanjutan Kalender) -- opsional,
+  // default undefined supaya pemanggil lama (belum diisi field ini) tetap
+  // identik (label tanpa detail, invariant sum tidak berubah sama sekali
+  // -- detail murni teks label, tidak pernah mengubah subtotal).
+  items: { name: string; variant?: string | null; size?: string | null; color?: string | null; quantity: number; subtotal: number }[];
+  bundles: {
+    name: string;
+    quantity: number;
+    subtotal: number;
+    components: { name: string; variant?: string | null; size?: string | null; color?: string | null; quantity: number; subtotal: number }[];
+  }[];
   saleItems: { name: string; quantity: number; subtotal: number }[];
   discount: { label: string; amount: number } | null;
   // Voucher Pelanggan Setia (brief 3 Des 2026, migration 090) -- baris
@@ -1161,14 +1170,20 @@ export function buildTransactionSummaryLines(params: {
 }): TransactionSummaryLine[] {
   const lines: TransactionSummaryLine[] = [];
   for (const it of params.items) {
-    lines.push({ kind: 'item', label: `${it.name} ×${it.quantity}`, subtotal: it.subtotal });
+    const detail = formatItemDetails(it.variant, it.size, it.color);
+    const name = detail ? `${it.name} (${detail})` : it.name;
+    lines.push({ kind: 'item', label: `${name} ×${it.quantity}`, subtotal: it.subtotal });
   }
   for (const b of params.bundles) {
     lines.push({
       kind: 'bundle',
       label: `📦 ${b.name} ×${b.quantity}`,
       subtotal: b.subtotal,
-      components: b.components.map((c) => ({ label: `${c.name} ×${c.quantity}`, subtotal: c.subtotal })),
+      components: b.components.map((c) => {
+        const detail = formatItemDetails(c.variant, c.size, c.color);
+        const name = detail ? `${c.name} (${detail})` : c.name;
+        return { label: `${name} ×${c.quantity}`, subtotal: c.subtotal };
+      }),
     });
   }
   for (const s of params.saleItems) {

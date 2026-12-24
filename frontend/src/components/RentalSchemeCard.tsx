@@ -11,7 +11,7 @@ import {
   type RentalSchemeOption,
   type RentalSchemeSettings,
 } from '../utils/rentalScheme';
-import { computePackageTierRates, formatIDR, tierAfterPackageDays } from '../utils/formatters';
+import { computePackageTierRates, formatIDR, tierAfterPackageDays, formatItemDetails } from '../utils/formatters';
 import { matchesSearchQuery } from '../utils/search';
 
 // B2 (brief denda Rp0, 30 Nov 2026) -- "Sengaja Rp0, sembunyikan" per
@@ -318,7 +318,12 @@ export function RentalSchemeCard({
   // supaya owner tetap sadar ada baris tercentang yang sedang
   // tersembunyi oleh kata kunci, bukan dipaksa selalu kelihatan.
   const applyRows = previewRows();
-  const visibleApplyRows = applyRows.filter((r) => matchesSearchQuery([r.item.name, r.item.code, r.item.category], applySearchQuery));
+  // Pencarian diperluas ikut variant/size/color (brief 24 Des 2026,
+  // lanjutan Kalender varian/ukuran/warna) -- sebelumnya cuma nama/kode/
+  // kategori.
+  const visibleApplyRows = applyRows.filter((r) =>
+    matchesSearchQuery([r.item.name, r.item.code, r.item.category, r.item.variant, r.item.size, r.item.color], applySearchQuery),
+  );
   const checkedOutsideSearchCount = applyRows.filter(
     (r) => isApplyChecked(r.item.id) && !visibleApplyRows.some((v) => v.item.id === r.item.id),
   ).length;
@@ -648,7 +653,14 @@ export function RentalSchemeCard({
                                   aria-label={`Terapkan ke ${item.name}`}
                                 />
                               </td>
-                              <td className="p-1.5">{item.name}</td>
+                              <td className="p-1.5">
+                                {item.name}
+                                {formatItemDetails(item.variant, item.size, item.color) && (
+                                  <span className="block text-[10px] text-[#6E6853]">
+                                    {formatItemDetails(item.variant, item.size, item.color)}
+                                  </span>
+                                )}
+                              </td>
                               {checked ? (
                                 <>
                                   <td className="p-1.5 text-right text-[#6E6853]">{formatIDR(item.price_per_day)}</td>

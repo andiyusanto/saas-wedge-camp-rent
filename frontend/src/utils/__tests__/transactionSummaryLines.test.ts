@@ -121,6 +121,44 @@ test('hanya alat satuan, tanpa paket/jual/diskon -- 1 baris, jumlah = subtotal i
   assert.equal(sumTransactionSummaryLines(lines), subtotal);
 });
 
+// Varian/ukuran/warna (brief 24 Des 2026, lanjutan Kalender varian/
+// ukuran/warna) -- label jadi "Nama (detail) xN", subtotal TIDAK berubah
+// sama sekali (murni teks label), invariant sum tetap berlaku.
+test('alat dan komponen paket dengan varian/ukuran/warna -- label menyertakan detail, subtotal/jumlah tidak berubah', () => {
+  const days = 2;
+  const subtotalItem = 3 * computeItemRentalPrice(headlampRates, days);
+  const lines = buildTransactionSummaryLines({
+    items: [{ name: 'Tenda Dome', variant: 'Family Series', size: '4 Orang', color: 'Hijau Army', quantity: 3, subtotal: subtotalItem }],
+    bundles: [
+      {
+        name: 'Tektok',
+        quantity: 1,
+        subtotal: 50_000,
+        components: [{ name: 'Matras', variant: 'Busa Tebal', size: null, color: null, quantity: 1, subtotal: 50_000 }],
+      },
+    ],
+    saleItems: [],
+    discount: null,
+  });
+  const itemLine = lines.find((l) => l.kind === 'item');
+  assert.equal(itemLine?.label, 'Tenda Dome (Family Series · 4 Orang · Hijau Army) ×3');
+  assert.equal(itemLine?.subtotal, subtotalItem);
+  const bundleLine = lines.find((l) => l.kind === 'bundle');
+  assert.equal(bundleLine?.components?.[0]?.label, 'Matras (Busa Tebal) ×1');
+  assert.equal(sumTransactionSummaryLines(lines), subtotalItem + 50_000);
+});
+
+test('alat tanpa varian/ukuran/warna sama sekali -- label identik seperti sebelum fitur ini ada (regresi)', () => {
+  const subtotal = 10_000;
+  const lines = buildTransactionSummaryLines({
+    items: [{ name: 'Headlamp LED', quantity: 1, subtotal }],
+    bundles: [],
+    saleItems: [],
+    discount: null,
+  });
+  assert.equal(lines[0].label, 'Headlamp LED ×1');
+});
+
 test('tidak ada apa pun terpilih -- array kosong', () => {
   const lines = buildTransactionSummaryLines({ items: [], bundles: [], saleItems: [], discount: null });
   assert.deepEqual(lines, []);

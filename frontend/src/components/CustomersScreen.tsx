@@ -75,7 +75,7 @@ async function fetchCustomerSales(customerId: string): Promise<SaleHistoryRow[]>
 }
 
 async function fetchReceiptForBooking(bookingId: string): Promise<{
-  items: { name: string; quantity: number; price_per_day: number; subtotal: number | null }[];
+  items: { name: string; variant: string | null; size: string | null; color: string | null; quantity: number; price_per_day: number; subtotal: number | null }[];
   saleItems: { name: string; quantity: number; unitPrice: number; subtotal: number }[];
   penalties: { type: string; amount: number }[];
   deposits: { type: string; note: string | null; status: string; amount: number | null }[];
@@ -92,16 +92,24 @@ async function fetchReceiptForBooking(bookingId: string): Promise<{
   const { data } = await supabase
     .from('bookings')
     .select(
-      'rental_day_mode, discount_type_name, discount_percent, discount_amount, voucher_discount_amount, manual_discount_amount, note, booking_items(quantity, subtotal, price_at_booking, items(name)), booking_sale_items(name, quantity, price_at_booking, subtotal), penalties(type, amount), deposits(type, note, status, amount), booking_payments(amount, method, kind, note, paid_at)',
+      'rental_day_mode, discount_type_name, discount_percent, discount_amount, voucher_discount_amount, manual_discount_amount, note, booking_items(quantity, subtotal, price_at_booking, items(name, variant, size, color)), booking_sale_items(name, quantity, price_at_booking, subtotal), penalties(type, amount), deposits(type, note, status, amount), booking_payments(amount, method, kind, note, paid_at)',
     )
     .eq('id', bookingId)
     .maybeSingle();
   if (!data) return null;
-  const bookingItems = (data.booking_items ?? []) as unknown as { quantity: number; subtotal: number | null; price_at_booking: number; items: { name: string } | null }[];
+  const bookingItems = (data.booking_items ?? []) as unknown as {
+    quantity: number;
+    subtotal: number | null;
+    price_at_booking: number;
+    items: { name: string; variant: string | null; size: string | null; color: string | null } | null;
+  }[];
   const saleItemRows = (data.booking_sale_items ?? []) as unknown as { name: string; quantity: number; price_at_booking: number; subtotal: number }[];
   return {
     items: bookingItems.map((bi) => ({
       name: bi.items?.name ?? '',
+      variant: bi.items?.variant ?? null,
+      size: bi.items?.size ?? null,
+      color: bi.items?.color ?? null,
       quantity: bi.quantity,
       price_per_day: bi.price_at_booking,
       subtotal: bi.subtotal,

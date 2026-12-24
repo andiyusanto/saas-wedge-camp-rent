@@ -4,7 +4,7 @@ import { History, Receipt, Wallet, AlertCircle, CalendarClock, Download, Search,
 import { ModalBackdrop, ModalPanel } from './ModalShell';
 import { useHistory, fetchDepositsForBookings } from '../hooks/useHistory';
 import { StatCard } from './StatCard';
-import { formatDateIndo, formatIDR, bookingStatusLabel, computeRemainingBalance, buildCancellationMessage, getWhatsAppShareUrl, toDateStrInTz } from '../utils/formatters';
+import { formatDateIndo, formatIDR, bookingStatusLabel, computeRemainingBalance, buildCancellationMessage, getWhatsAppShareUrl, toDateStrInTz, formatItemDetails } from '../utils/formatters';
 import { MoneyInput } from './MoneyInput';
 import type { ReceiptData } from '../utils/formatters';
 import { computeHistorySummary, computeSalesSummary, downloadHistoryExcel } from '../utils/historyExport';
@@ -702,7 +702,12 @@ export function HistoryScreen({
                       {formatDateIndo(b.start_date, false)} – {formatDateIndo(b.end_date, false)}
                     </td>
                     <td className="p-3 text-[#6E6853]">
-                      {b.items.map((i) => `${i.name} (${i.quantity}x)`).join(', ')}
+                      {b.items
+                        .map((i) => {
+                          const detail = formatItemDetails(i.variant, i.size, i.color);
+                          return detail ? `${i.name} (${detail}) (${i.quantity}x)` : `${i.name} (${i.quantity}x)`;
+                        })
+                        .join(', ')}
                       {/* Barang jual DI DALAM transaksi sewa (bug 21 Des 2026) --
                           pola sama TrackingScreen.tsx (tombol Ambil/kartu Transaksi
                           Aktif), ringkas saja, rincian lengkap ada di struk/Nota. */}

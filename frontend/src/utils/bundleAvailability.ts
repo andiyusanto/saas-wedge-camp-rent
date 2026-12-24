@@ -1,5 +1,6 @@
 import type { Bundle } from '../hooks/useBundles';
 import type { AvailabilityItem, AvailabilityStatus } from '../hooks/useAvailability';
+import { formatItemDetails } from './formatters';
 
 // Kalender Ketersediaan: sisa paket per hari = min over komponen, floor(sisa
 // komponen hari itu / jumlah per paket) -- rumus SAMA PERSIS dengan
@@ -70,7 +71,11 @@ export function computeBundleAvailability(bundle: Bundle, availabilityItems: Ava
       const remainingForComponent = Math.floor(Math.max(0, item.remaining[i]) / c.quantity);
       if (remainingForComponent < min) {
         min = remainingForComponent;
-        limitingComponentName = item.name;
+        // Varian/ukuran/warna (brief 24 Des 2026, lanjutan Kalender) --
+        // digabung ke nama komponen pembatas, mis. "Tenda Dome (4 orang)",
+        // supaya alat bernama sama bisa dibedakan di tooltip "Terbatas: X".
+        const detail = formatItemDetails(item.variant, item.size, item.color);
+        limitingComponentName = detail ? `${item.name} (${detail})` : item.name;
         limitingComponentOverdue = (item.overdue_bookings?.length ?? 0) > 0;
         tie = false;
       } else if (remainingForComponent === min) {

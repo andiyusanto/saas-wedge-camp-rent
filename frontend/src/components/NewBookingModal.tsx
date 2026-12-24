@@ -1076,18 +1076,31 @@ export function NewBookingModal({
           .map(([itemId, qty]) => {
             const item = items.find((i) => i.id === itemId);
             if (!item) return null;
-            return { name: item.name, quantity: qty, subtotal: qty * itemRentalPrice(item, days) };
+            return {
+              name: item.name,
+              variant: item.variant,
+              size: item.size,
+              color: item.color,
+              quantity: qty,
+              subtotal: qty * itemRentalPrice(item, days),
+            };
           })
           .filter((l): l is NonNullable<typeof l> => l !== null),
         bundles: explodedBundles.map((b) => ({
           name: b.bundle.name,
           quantity: b.qty,
           subtotal: b.exploded.totalForAllInstances,
-          components: b.exploded.lines.map((l) => ({
-            name: items.find((i) => i.id === l.item_id)?.name ?? '(alat tidak dikenal)',
-            quantity: l.quantity,
-            subtotal: l.subtotal,
-          })),
+          components: b.exploded.lines.map((l) => {
+            const component = items.find((i) => i.id === l.item_id);
+            return {
+              name: component?.name ?? '(alat tidak dikenal)',
+              variant: component?.variant,
+              size: component?.size,
+              color: component?.color,
+              quantity: l.quantity,
+              subtotal: l.subtotal,
+            };
+          }),
         })),
         saleItems: selectedSaleEntries
           .map(([saleItemId, qty]) => {

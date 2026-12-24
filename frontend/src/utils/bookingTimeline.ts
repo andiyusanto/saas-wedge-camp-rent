@@ -10,7 +10,7 @@
 // untuk sumber yang gagal dimuat tanpa menjatuhkan seluruh jejak --
 // kegagalan satu sumber cukup berarti "kejadian dari sumber itu tidak
 // muncul", bukan daftar kosong total.
-import { formatSaleReceiptDateTime } from './formatters';
+import { formatSaleReceiptDateTime, formatItemDetails } from './formatters';
 
 export type TimelineStatusHistoryRow = { status: string; changed_by_name: string; created_at: string; reason: string | null };
 export type TimelineRescheduleRow = {
@@ -34,7 +34,19 @@ export type TimelineExtraChargeRow = {
   deleted_at: string | null;
   deleted_by_name: string | null;
 };
-export type TimelinePenaltyRow = { type: string; amount: number; description: string | null; item_name: string | null; created_at: string };
+export type TimelinePenaltyRow = {
+  type: string;
+  amount: number;
+  description: string | null;
+  item_name: string | null;
+  // Varian/ukuran/warna (brief 24 Des 2026, lanjutan Kalender) -- opsional,
+  // default undefined supaya caller lama (belum diisi field ini) tampil
+  // identik seperti sebelum fitur ini ada (regresi).
+  item_variant?: string | null;
+  item_size?: string | null;
+  item_color?: string | null;
+  created_at: string;
+};
 export type TimelineReminderRow = { kind: 'telat' | 'jadwal_kembali'; include_fee: boolean; created_by_name: string; created_at: string };
 
 export type BookingTimelineInput = {
@@ -155,7 +167,12 @@ export function buildBookingTimeline(input: BookingTimelineInput, timezone: stri
 
   for (const p of input.penalties) {
     const label = PENALTY_TYPE_LABEL[p.type] ?? p.type;
-    const itemSuffix = p.item_name ? ` -- ${p.item_name}` : '';
+    // Varian/ukuran/warna (brief 24 Des 2026, lanjutan Kalender) -- detail
+    // digabung ke nama alat supaya baris denda bisa dibedakan kalau alat
+    // bernama sama. Kosong kalau tidak diisi -- identik seperti sebelumnya.
+    const itemDetail = formatItemDetails(p.item_variant, p.item_size, p.item_color);
+    const itemName = p.item_name ? (itemDetail ? `${p.item_name} (${itemDetail})` : p.item_name) : null;
+    const itemSuffix = itemName ? ` -- ${itemName}` : '';
     push(p.created_at, `${label}${itemSuffix}: ${formatCurrencyPlain(p.amount)}`, null, p.description);
   }
 

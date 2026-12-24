@@ -106,7 +106,11 @@ async function fetchBookingDetail(bookingId: string): Promise<FetchedDetail> {
         .select('name, amount, created_by_name, created_at, deleted_at, deleted_by_name')
         .eq('booking_id', bookingId)
         .order('created_at'),
-      supabase.from('penalties').select('type, amount, description, created_at, items(name)').eq('booking_id', bookingId).order('created_at'),
+      supabase
+        .from('penalties')
+        .select('type, amount, description, created_at, items(name, variant, size, color)')
+        .eq('booking_id', bookingId)
+        .order('created_at'),
       supabase.from('booking_reminders').select('kind, include_fee, created_by_name, created_at').eq('booking_id', bookingId).order('created_at'),
     ]);
 
@@ -115,17 +119,24 @@ async function fetchBookingDetail(bookingId: string): Promise<FetchedDetail> {
   const coreData = coreFailed ? null : (coreRes as PromiseFulfilledResult<{ data: CoreRow | null; error: unknown }>).value.data;
   const coreCustomer = coreData ? (Array.isArray(coreData.customers) ? coreData.customers[0] ?? null : coreData.customers) : null;
 
-  const penaltiesRaw = rowsOrFailed<{ type: string; amount: number; description: string | null; created_at: string; items: { name: string } | { name: string }[] | null }>(penaltiesRes);
+  type PenaltyItemJoin = { name: string; variant: string | null; size: string | null; color: string | null };
+  const penaltiesRaw = rowsOrFailed<{ type: string; amount: number; description: string | null; created_at: string; items: PenaltyItemJoin | PenaltyItemJoin[] | null }>(penaltiesRes);
   const penalties: TimelinePenaltyRow[] | 'failed' =
     penaltiesRaw === 'failed'
       ? 'failed'
-      : penaltiesRaw.map((p) => ({
-          type: p.type,
-          amount: p.amount,
-          description: p.description,
-          item_name: Array.isArray(p.items) ? p.items[0]?.name ?? null : p.items?.name ?? null,
-          created_at: p.created_at,
-        }));
+      : penaltiesRaw.map((p) => {
+          const item = Array.isArray(p.items) ? p.items[0] ?? null : p.items;
+          return {
+            type: p.type,
+            amount: p.amount,
+            description: p.description,
+            item_name: item?.name ?? null,
+            item_variant: item?.variant ?? null,
+            item_size: item?.size ?? null,
+            item_color: item?.color ?? null,
+            created_at: p.created_at,
+          };
+        });
 
   return {
     deposits: rowsOrFailed<DepositRow>(depositsRes),
