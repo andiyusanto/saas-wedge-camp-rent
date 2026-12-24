@@ -240,3 +240,22 @@ test('BundlesScreen.tsx pemilih komponen (1 field: nama, trim) -- matchesSearchQ
     }
   }
 });
+
+// Brief 24 Des 2026 (kalender varian/ukuran/warna) -- kotak "Cari alat"
+// Kalender Ketersediaan sebelumnya cuma OR-tunggal nama+kode (TANPA trim,
+// sama pola ItemsScreen), diperluas ikut mencari varian/ukuran/warna.
+test('CalendarScreen.tsx kotak cari alat (5 field: nama/kode/varian/ukuran/warna, TIDAK trim) -- matchesSearchQuery superset dari OR-tunggal lama', () => {
+  function oldMatch(item: FakeItem, query: string): boolean {
+    const q = query.toLowerCase(); // TIDAK di-trim, sengaja sama seperti kode lama.
+    return item.name.toLowerCase().includes(q) || (item.code ?? '').toLowerCase().includes(q);
+  }
+  for (const item of SEARCH_FIXTURES) {
+    for (const query of MULTI_WORD_QUERIES) {
+      const oldResult = oldMatch(item, query);
+      const newResult = matchesSearchQuery([item.name, item.code, item.variant, item.size, item.color], query);
+      if (oldResult) {
+        assert.equal(newResult, true, `CalendarScreen superset gagal: "${item.name}" vs "${query}"`);
+      }
+    }
+  }
+});

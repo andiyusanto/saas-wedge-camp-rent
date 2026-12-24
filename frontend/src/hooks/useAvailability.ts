@@ -19,6 +19,9 @@ export type AvailabilityItem = {
   code: string | null;
   name: string;
   category: string | null;
+  variant: string | null;
+  size: string | null;
+  color: string | null;
   image_url: string | null;
   total_units: number;
   price_per_day: number;

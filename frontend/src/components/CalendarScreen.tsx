@@ -5,6 +5,7 @@ import { useAvailability } from '../hooks/useAvailability';
 import { useBundles } from '../hooks/useBundles';
 import { computeBundleAvailability, computeBundleDayOnePrice, resolveBundleImageUrl } from '../utils/bundleAvailability';
 import { formatIDR, formatDateIndo, todayStr, formatOverdueLabel } from '../utils/formatters';
+import { matchesSearchQuery } from '../utils/search';
 import { ScrollableRow } from './ScrollableRow';
 import { ImagePreviewModal } from './ImagePreviewModal';
 
@@ -204,8 +205,10 @@ export function CalendarScreen({
     ? []
     : (data?.items ?? []).filter((item) => {
         const matchesCategory = selectedCategory === 'Semua' || categoryOf(item) === selectedCategory;
-        const q = searchQuery.toLowerCase();
-        const matchesSearch = item.name.toLowerCase().includes(q) || (item.code ?? '').toLowerCase().includes(q);
+        const matchesSearch = matchesSearchQuery(
+          [item.name, item.code, item.variant, item.size, item.color],
+          searchQuery,
+        );
         return matchesCategory && matchesSearch;
       });
 
@@ -553,6 +556,11 @@ export function CalendarScreen({
                       {item.category && <span className="text-[11px] font-medium text-[#6E6853]">{item.category}</span>}
                     </div>
                     <h3 className="font-bold text-sm text-[#26302B] mt-0.5">{item.name}</h3>
+                    {[item.variant, item.size, item.color].filter((v) => (v ?? '').trim()).length > 0 && (
+                      <p className="text-[11px] font-medium text-[#6E6853]">
+                        {[item.variant, item.size, item.color].filter((v) => (v ?? '').trim()).join(' · ')}
+                      </p>
+                    )}
                     <div className="flex items-center space-x-3 text-xs mt-1">
                       <span className="font-semibold text-[#2B4739]">
                         {formatIDR(item.price_per_day)} <span className="text-[10px] font-normal text-[#6E6853]">/hari</span>

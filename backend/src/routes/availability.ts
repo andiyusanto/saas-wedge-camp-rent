@@ -35,7 +35,7 @@ router.get('/availability', async (req, res) => {
 
   const { data: items, error: itemsError } = await supabase
     .from('items')
-    .select('id, code, name, category, image_url, total_units, price_per_day, readiness_hours')
+    .select('id, code, name, category, image_url, total_units, price_per_day, readiness_hours, variant, size, color')
     .eq('business_id', business.id)
     .is('deactivated_at', null)
     .order('name');
@@ -93,6 +93,9 @@ router.get('/availability', async (req, res) => {
       code: item.code,
       name: item.name,
       category: item.category,
+      variant: item.variant,
+      size: item.size,
+      color: item.color,
       image_url: item.image_url,
       total_units: item.total_units,
       price_per_day: item.price_per_day,
