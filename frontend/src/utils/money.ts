@@ -55,6 +55,33 @@ export function sanitizePastedAmount(raw: string): string {
 // SATU digit tepat di depan posisi kursor LAMA (sebelum penghapusan) --
 // tanpa ini, backspace terasa "macet" (titik hilang lalu muncul lagi di
 // tempat yang sama setelah diformat ulang, angka tidak berubah).
+//
+// Bug ditemukan+diperbaiki 24 Des 2026 (brief kolom rupiah, investigasi
+// koordinator): heuristik lama cuma mencocokkan PANJANG digit baru vs
+// canonical lama -- kalau SATU event mengganti SELURUH isi field sekaligus
+// (autofill/riwayat autocomplete browser, IME/keyboard Android yang commit
+// banyak karakter dalam satu event, atau `.fill()` di uji otomatis) dan
+// kebetulan jumlah digitnya SAMA dengan canonical lama, heuristik ini
+// SALAH mengira itu "backspace memakan separator" -- digit baru yang
+// SESUNGGUHNYA dibuang total, diganti hasil hapus-1-digit dari canonical
+// LAMA, menghasilkan nilai yang BUKAN salah satu dari nilai lama atau
+// baru (mis. lama 16000 diganti sekaligus jadi 10000 -> tersimpan 1600).
+//
+// Ditutup dengan verifikasi ISI digit, bukan cuma panjang -- kunci
+// perbedaannya: saat native backspace CUMA memakan separator (titik),
+// digit-digit di `newRaw` PERSIS SAMA dengan canonical lama (tidak ada
+// digit yang tersentuh sama sekali, cuma titiknya hilang) -- bukan
+// sekadar sama PANJANG. Kalau sebuah event mengganti SELURUH isi dengan
+// digit yang BERBEDA (meski kebetulan sama panjang), `newDigits` tidak
+// akan sama persis dengan canonical lama -- ditolak di sini, jatuh ke
+// jalur normal di handleChange yang membaca `newRaw` apa adanya.
+// (Catatan: percobaan pertama perbaikan ini membandingkan HASIL
+// hapus-1-digit dengan `newDigits` -- SALAH, karena dalam kasus backspace
+// separator yang sungguhan, hasil hapus-1-digit MEMANG beda dari
+// `newDigits`/canonical lama -- itulah intinya fallback ini: menghapus
+// satu digit TAMBAHAN yang native delete gagal lakukan. Perbandingan yang
+// benar ada SEBELUM penghapusan: canonical lama vs newDigits, bukan
+// sesudahnya.)
 export function nativeDeleteFallback(
   canonicalDigits: string,
   previousFormatted: string,
@@ -63,7 +90,7 @@ export function nativeDeleteFallback(
 ): { canonical: string; digitIndex: number } | null {
   if (newRaw.length >= previousFormatted.length) return null;
   const newDigits = sanitizeTypedDigits(newRaw);
-  if (newDigits.length !== canonicalDigits.length) return null;
+  if (newDigits !== canonicalDigits) return null;
   // Backspace native: kursor baru mendarat TEPAT di posisi karakter yang
   // dihapus -- posisi SEBELUM penghapusan adalah satu lebih jauh.
   return deleteDigitBackward(canonicalDigits, previousFormatted, newCursorPos + 1);

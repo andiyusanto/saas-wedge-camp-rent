@@ -108,6 +108,36 @@ test('nativeDeleteFallback: null kalau panjang tidak berkurang (insert/replace, 
   assert.equal(nativeDeleteFallback('25000', '25.000', '25.0000', 7), null);
 });
 
+// ----------------------------------------------------------------
+// Bug 24 Des 2026 (investigasi koordinator): penggantian SELURUH isi
+// sekaligus (autofill/riwayat autocomplete, IME commit banyak karakter,
+// `.fill()` di uji otomatis) yang KEBETULAN sama jumlah digitnya dengan
+// canonical lama sebelumnya salah dikira "backspace memakan separator"
+// -- digit baru yang sesungguhnya dibuang total, diganti hasil
+// hapus-1-digit dari canonical LAMA. Ditutup dengan verifikasi ISI
+// (bukan cuma panjang): harus null di sini, jatuh ke jalur normal
+// handleChange yang membaca newRaw apa adanya.
+// ----------------------------------------------------------------
+
+test('nativeDeleteFallback: null kalau SELURUH isi diganti sekaligus dan KEBETULAN sama panjang digit (16000 -> 10000, bukan backspace)', () => {
+  // Sebelum fix: nativeDeleteFallback('16000', '16.000', '10000', 5)
+  // mengembalikan {canonical:'1600', digitIndex:4} (tampil "1.600") --
+  // BUKAN 16000 (lama) atau 10000 (yang sungguhan diketik/di-fill),
+  // melainkan hasil ngawur dari menghapus 1 digit canonical LAMA.
+  assert.equal(nativeDeleteFallback('16000', '16.000', '10000', 5), null);
+});
+
+test('nativeDeleteFallback: null kalau digit sama panjang tapi total beda (50000 -> 75000 sekaligus)', () => {
+  assert.equal(nativeDeleteFallback('50000', '50.000', '75000', 5), null);
+});
+
+test('nativeDeleteFallback: null juga untuk kasus yang sama dengan kursor di posisi 0 (bukan di akhir)', () => {
+  // Beberapa browser mengembalikan kursor ke posisi 0 setelah assignment
+  // `.value =` langsung (bukan selalu ke akhir) -- heuristik konten harus
+  // tetap menolak terlepas dari posisi kursor baru.
+  assert.equal(nativeDeleteFallback('16000', '16.000', '10000', 0), null);
+});
+
 // ================================================================
 // numberToCanonicalDigits -- jalur DB, tidak pernah lewat parser ketikan
 // ================================================================
