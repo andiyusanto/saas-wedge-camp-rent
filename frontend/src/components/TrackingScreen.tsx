@@ -63,6 +63,7 @@ import {
   getWhatsAppShareUrl,
   groupReceiptItemsByBundle,
   PAYMENT_PLAN_LABEL,
+  formatItemDetails,
 } from '../utils/formatters';
 import { ReminderModal } from './ReminderModal';
 import { MoneyInput } from './MoneyInput';
@@ -510,22 +511,45 @@ export function TrackingScreen({
                           sama tampil "Paket X ×N" + rincian, bukan
                           komponen lepas (brief bagian D), reuse
                           groupReceiptItemsByBundle() yang sudah ada. */}
-                      {groupReceiptItemsByBundle(
-                        r.items.map((i) => ({
-                          name: i.name,
-                          quantity: i.quantity,
-                          price_per_day: 0,
-                          bundle_instance_id: i.bundle_instance_id,
-                          bundle_name: i.bundle_name,
-                          bundle_quantity: i.bundle_quantity,
-                        })),
-                      )
-                        .map((group) =>
-                          group.bundleName
-                            ? `Paket ${group.bundleName}${group.bundleQuantity && group.bundleQuantity > 1 ? ` ×${group.bundleQuantity}` : ''}`
-                            : group.items.map((i) => `${i.name} ×${i.quantity}`).join(', '),
-                        )
-                        .join(', ')}
+                      {(() => {
+                        // Varian/ukuran/warna (brief 24 Des 2026) -- live dari
+                        // katalog (r.items sudah membawanya, lihat
+                        // useBookingRequests.ts). groupReceiptItemsByBundle()
+                        // tidak membawa field ini (tipe ReceiptItem generik),
+                        // jadi dicocokkan balik lewat cursor posisi: tiap grup
+                        // TANPA bundle selalu berisi SATU item dan grup
+                        // mengonsumsi r.items berurutan tanpa diacak, jadi
+                        // cursor bisa dipercaya (bukan dicocokkan lewat nama,
+                        // yang akan keliru kalau dua alat beda varian punya
+                        // nama sama -- justru skenario fitur ini).
+                        const groups = groupReceiptItemsByBundle(
+                          r.items.map((i) => ({
+                            name: i.name,
+                            quantity: i.quantity,
+                            price_per_day: 0,
+                            bundle_instance_id: i.bundle_instance_id,
+                            bundle_name: i.bundle_name,
+                            bundle_quantity: i.bundle_quantity,
+                          })),
+                        );
+                        let cursor = 0;
+                        return groups
+                          .map((group) => {
+                            const groupStart = cursor;
+                            cursor += group.items.length;
+                            if (group.bundleName) {
+                              return `Paket ${group.bundleName}${group.bundleQuantity && group.bundleQuantity > 1 ? ` ×${group.bundleQuantity}` : ''}`;
+                            }
+                            return group.items
+                              .map((i, idx) => {
+                                const source = r.items[groupStart + idx];
+                                const detail = source ? formatItemDetails(source.variant, source.size, source.color) : '';
+                                return `${i.name}${detail ? ` (${detail})` : ''} ×${i.quantity}`;
+                              })
+                              .join(', ');
+                          })
+                          .join(', ');
+                      })()}
                     </p>
                     {/* Barang Jual di Pesanan Online (migration 089) --
                         baris terpisah, TIDAK dirender sama sekali kalau
@@ -1729,13 +1753,17 @@ function BookingCard({
         <div className="space-y-2">
           <h5 className="font-semibold text-[#26302B] uppercase text-[10px] tracking-wider">Item Disewa ({b.items.length}):</h5>
           <ul className="space-y-1 bg-white p-2.5 rounded-xl border border-[#DBD5C1] max-h-28 overflow-y-auto">
-            {b.items.map((it, idx) => (
-              <li key={idx} className="flex justify-between text-[11px]">
-                <span className="text-[#26302B] font-medium">
-                  • {it.name} ({it.quantity}x)
-                </span>
-              </li>
-            ))}
+            {b.items.map((it, idx) => {
+              const detail = formatItemDetails(it.variant, it.size, it.color);
+              return (
+                <li key={idx} className="flex justify-between text-[11px]">
+                  <span className="text-[#26302B] font-medium">
+                    • {it.name}
+                    {detail && <span className="text-[#6E6853] font-normal"> ({detail})</span>} ({it.quantity}x)
+                  </span>
+                </li>
+              );
+            })}
           </ul>
           {/* Barang Jual (habis pakai), v1 (brief 16 Nov 2026) -- ringkas
               saja ("+2 barang jual"), rincian lengkap ada di struk/Nota. */}

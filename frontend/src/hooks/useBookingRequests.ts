@@ -8,6 +8,13 @@ export type BookingRequestItem = {
   item_id: string;
   quantity: number;
   name: string;
+  // Varian/ukuran/warna (brief 24 Des 2026, lanjutan Kalender) -- LIVE
+  // dari katalog lewat join `items(...)` di bawah, BUKAN snapshot. Kalau
+  // alat diedit setelah pesanan masuk, baris ini ikut berubah (sama
+  // prinsip `name` di atas, yang juga live bukan snapshot).
+  variant: string | null;
+  size: string | null;
+  color: string | null;
   bundle_id: string | null;
   bundle_instance_id: string | null;
   bundle_name: string | null;
@@ -56,7 +63,7 @@ type RawRow = {
   booking_request_items: {
     item_id: string;
     quantity: number;
-    items: { name: string } | null;
+    items: { name: string; variant: string | null; size: string | null; color: string | null } | null;
     bundle_id: string | null;
     bundle_instance_id: string | null;
     bundle_name: string | null;
@@ -66,7 +73,7 @@ type RawRow = {
 };
 
 const SELECT_FIELDS =
-  'id, status, customer_name, customer_phone, note, start_date, end_date, estimated_price, expires_at, created_at, confirmation_token, payment_method, booking_request_items(item_id, quantity, items(name), bundle_id, bundle_instance_id, bundle_name, bundle_quantity), booking_request_sale_items(sale_item_id, name, price, quantity, subtotal)';
+  'id, status, customer_name, customer_phone, note, start_date, end_date, estimated_price, expires_at, created_at, confirmation_token, payment_method, booking_request_items(item_id, quantity, items(name, variant, size, color), bundle_id, bundle_instance_id, bundle_name, bundle_quantity), booking_request_sale_items(sale_item_id, name, price, quantity, subtotal)';
 
 function mapRow(row: RawRow): BookingRequest {
   return {
@@ -86,6 +93,9 @@ function mapRow(row: RawRow): BookingRequest {
       item_id: bri.item_id,
       quantity: bri.quantity,
       name: bri.items?.name ?? 'Alat',
+      variant: bri.items?.variant ?? null,
+      size: bri.items?.size ?? null,
+      color: bri.items?.color ?? null,
       bundle_id: bri.bundle_id,
       bundle_instance_id: bri.bundle_instance_id,
       bundle_name: bri.bundle_name,

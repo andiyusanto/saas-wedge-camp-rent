@@ -6,6 +6,23 @@ export function formatIDR(amount: number): string {
   }).format(amount);
 }
 
+// Gabungan varian/ukuran/warna alat (items.variant/size/color, migration
+// 015) -- brief 24 Des 2026, lanjutan Kalender Ketersediaan -- disamakan
+// urutan+pemisah dengan pola yang SUDAH ADA di backend/src/routes/etalase.ts
+// (`[item.variant, item.size, item.color].filter(Boolean).join(' · ')`),
+// supaya satu alat tampil SAMA di seluruh layar (Kalender, Ubah Alat,
+// Transaksi Aktif, struk, Laporan), bukan urutan/pemisah baru yang beda.
+// Bagian kosong/whitespace-saja dilewati; ketiganya kosong -> string
+// kosong (pemanggil TIDAK merender baris sama sekali, identik tampilan
+// sebelum fitur ini).
+export function formatItemDetails(
+  variant: string | null | undefined,
+  size: string | null | undefined,
+  color: string | null | undefined,
+): string {
+  return [variant, size, color].filter((v) => (v ?? '').trim()).join(' · ');
+}
+
 // Nama hari singkat Indonesia, indeks SAMA PERSIS dengan Date.getDay()
 // (0 = Minggu). Dipakai formatDateIndo() di bawah.
 const DAY_NAMES_ID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];

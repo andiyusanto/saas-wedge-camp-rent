@@ -6,6 +6,12 @@ import { ModalBackdrop, ModalPanel } from './ModalShell';
 import { MoneyInput } from './MoneyInput';
 import type { TrackingBooking } from '../hooks/useTrackings';
 import { apiFetch } from '../lib/api';
+import { formatItemDetails } from '../utils/formatters';
+
+function itemOptionLabel(name: string, variant: string | null | undefined, size: string | null | undefined, color: string | null | undefined): string {
+  const detail = formatItemDetails(variant, size, color);
+  return detail ? `${name} (${detail})` : name;
+}
 
 type FineType = 'kerusakan' | 'kehilangan';
 
@@ -145,7 +151,7 @@ export function AddFineModal({
                 <option value="">Pilih alat...</option>
                 {booking.items.map((i) => (
                   <option key={i.item_id} value={i.item_id}>
-                    {i.name}
+                    {itemOptionLabel(i.name, i.variant, i.size, i.color)}
                   </option>
                 ))}
               </select>

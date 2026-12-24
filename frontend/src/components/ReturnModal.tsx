@@ -13,7 +13,13 @@ import {
   getWhatsAppShareUrl,
   computeRemainingBalance,
   formatIDR,
+  formatItemDetails,
 } from '../utils/formatters';
+
+function itemOptionLabel(name: string, variant: string | null | undefined, size: string | null | undefined, color: string | null | undefined): string {
+  const detail = formatItemDetails(variant, size, color);
+  return detail ? `${name} (${detail})` : name;
+}
 
 export function ReturnModal({
   isOpen,
@@ -403,7 +409,7 @@ export function ReturnModal({
                     <option value="">Pilih alat...</option>
                     {booking.items.map((i) => (
                       <option key={i.item_id} value={i.item_id}>
-                        {i.name}
+                        {itemOptionLabel(i.name, i.variant, i.size, i.color)}
                       </option>
                     ))}
                   </select>
@@ -438,7 +444,7 @@ export function ReturnModal({
                     <option value="">Pilih alat...</option>
                     {booking.items.map((i) => (
                       <option key={i.item_id} value={i.item_id}>
-                        {i.name}
+                        {itemOptionLabel(i.name, i.variant, i.size, i.color)}
                       </option>
                     ))}
                   </select>

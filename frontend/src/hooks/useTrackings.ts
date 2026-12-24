@@ -66,6 +66,14 @@ export type TrackingBooking = {
   items: {
     item_id: string;
     name: string;
+    // Varian/ukuran/warna (brief 24 Des 2026, lanjutan Kalender) -- live
+    // dari katalog lewat join, bukan snapshot (sama seperti `name`).
+    // Opsional (bukan SELALU ada) -- hasil PATCH /bookings/:id/items
+    // (SavedResultItem, UbahAlatModal.tsx) belum membawa field ini,
+    // formatItemDetails() aman menerima undefined.
+    variant?: string | null;
+    size?: string | null;
+    color?: string | null;
     quantity: number;
     price_per_day: number;
     subtotal: number | null;

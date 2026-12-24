@@ -7,7 +7,7 @@ import { useSaleItems } from '../hooks/useSaleItems';
 import type { SaleItem } from '../hooks/useSaleItems';
 import { buildReceiptData } from '../hooks/useTrackings';
 import type { TrackingBooking } from '../hooks/useTrackings';
-import { formatIDR, rentalDays, computeItemRentalPrice, generateWhatsAppReceipt, getWhatsAppShareUrl } from '../utils/formatters';
+import { formatIDR, rentalDays, computeItemRentalPrice, generateWhatsAppReceipt, getWhatsAppShareUrl, formatItemDetails } from '../utils/formatters';
 import { filterKeepingSelected, matchesSearchQuery } from '../utils/search';
 import { MoneyInput } from './MoneyInput';
 import { numberToCanonicalDigits } from '../utils/money';
@@ -145,12 +145,13 @@ export function UbahAlatModal({
   const filteredItems = useMemo(() => {
     // Koreksi koordinator (brief cari-paket-barang-jual 30 Nov 2026,
     // disetujui Andi): alat terpilih tetap tampil + matchesSearchQuery
-    // (AND-per-token, OR antar-field) -- field yang dicari TETAP SAMA
-    // seperti sebelumnya (nama/kategori/varian), lihat utils/search.ts.
+    // (AND-per-token, OR antar-field) -- lihat utils/search.ts. Diperluas
+    // ikut size/color (brief 24 Des 2026, lanjutan Kalender
+    // varian/ukuran/warna) -- sebelumnya cuma nama/kategori/varian.
     return filterKeepingSelected(
       pickerItems,
       deferredItemSearchQuery,
-      (item) => [item.name, item.category, item.variant],
+      (item) => [item.name, item.category, item.variant, item.size, item.color],
       (item) => (quantities[rowKey(item.id, null)] ?? 0) > 0,
     );
   }, [pickerItems, deferredItemSearchQuery, quantities]);
@@ -495,6 +496,11 @@ export function UbahAlatModal({
                                 <span className="ml-1.5 text-[9px] font-semibold text-[#A8412E] uppercase">Nonaktif</span>
                               )}
                             </p>
+                            {formatItemDetails(item.variant, item.size, item.color) && (
+                              <p className="text-[11px] text-[#6E6853] truncate">
+                                {formatItemDetails(item.variant, item.size, item.color)}
+                              </p>
+                            )}
                             <p className="text-[11px] text-[#6E6853]">
                               {!checked && <>{formatIDR(item.price_per_day)}/hr</>}
                               {checked && (

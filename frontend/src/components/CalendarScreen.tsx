@@ -4,7 +4,7 @@ import { Search, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus, Pack
 import { useAvailability } from '../hooks/useAvailability';
 import { useBundles } from '../hooks/useBundles';
 import { computeBundleAvailability, computeBundleDayOnePrice, resolveBundleImageUrl } from '../utils/bundleAvailability';
-import { formatIDR, formatDateIndo, todayStr, formatOverdueLabel } from '../utils/formatters';
+import { formatIDR, formatDateIndo, todayStr, formatOverdueLabel, formatItemDetails } from '../utils/formatters';
 import { matchesSearchQuery } from '../utils/search';
 import { ScrollableRow } from './ScrollableRow';
 import { ImagePreviewModal } from './ImagePreviewModal';
@@ -556,9 +556,9 @@ export function CalendarScreen({
                       {item.category && <span className="text-[11px] font-medium text-[#6E6853]">{item.category}</span>}
                     </div>
                     <h3 className="font-bold text-sm text-[#26302B] mt-0.5">{item.name}</h3>
-                    {[item.variant, item.size, item.color].filter((v) => (v ?? '').trim()).length > 0 && (
+                    {formatItemDetails(item.variant, item.size, item.color) && (
                       <p className="text-[11px] font-medium text-[#6E6853]">
-                        {[item.variant, item.size, item.color].filter((v) => (v ?? '').trim()).join(' · ')}
+                        {formatItemDetails(item.variant, item.size, item.color)}
                       </p>
                     )}
                     <div className="flex items-center space-x-3 text-xs mt-1">
