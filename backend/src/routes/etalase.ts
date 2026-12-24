@@ -74,6 +74,13 @@ export type PublicBundleComponent = {
   day4_rate: number;
   day5_rate: number;
   extra_day_rate: number;
+  // Varian/ukuran/warna (brief 24 Des 2026, lanjutan Kalender,
+  // migration 097) -- opsional karena RPC get_public_page belum
+  // mengirim field ini sampai migration itu dijalankan Andi; undefined
+  // di masa jeda deploy berarti tampilan identik seperti sebelumnya.
+  variant?: string | null;
+  size?: string | null;
+  color?: string | null;
 };
 export type PublicBundle = {
   id: string;
@@ -393,7 +400,7 @@ router.get('/api/public/etalase/:slug/ordering-config', async (req, res) => {
   });
 });
 
-type BookingRequestStatus = {
+export type BookingRequestStatus = {
   status: 'menunggu' | 'dikonfirmasi' | 'ditolak' | 'kedaluwarsa';
   // 6 karakter pertama booking_requests.id, huruf besar (migration 051)
   // — kode pendek buat dicocokkan manual antar admin, BUKAN rahasia
@@ -442,7 +449,19 @@ type BookingRequestStatus = {
   } | null;
   // Penanda paket (migration 065) — null untuk baris alat lepas, pola
   // sama booking_items Tahap 1.
-  items: { name: string; quantity: number; bundle_name: string | null; bundle_instance_id: string | null; bundle_quantity: number | null }[];
+  // Varian/ukuran/warna (brief 24 Des 2026, lanjutan Kalender, migration
+  // 097) -- opsional, RPC belum mengirim field ini sampai migration
+  // dijalankan Andi; undefined di masa jeda deploy == tampilan lama.
+  items: {
+    name: string;
+    quantity: number;
+    bundle_name: string | null;
+    bundle_instance_id: string | null;
+    bundle_quantity: number | null;
+    variant?: string | null;
+    size?: string | null;
+    color?: string | null;
+  }[];
   // Barang Jual di Pesanan Online (migration 089, brief 3 Des 2026) --
   // snapshot nama/harga/qty/subtotal per baris, TERPISAH dari `items`
   // (alat sewa). Array kosong = tidak ada barang jual di pesanan ini.
@@ -604,7 +623,7 @@ function formatDeadline(expiresAtIso: string, timezone: string | null | undefine
 // lib/publicUrls.ts, butuh slug) -- fallback ke bentuk lama /pesanan/
 // {token} kalau entah kenapa data.slug null (defensif, seharusnya tidak
 // pernah terjadi untuk pesanan normal).
-function renderStatusPage(data: BookingRequestStatus, req: import('express').Request, token: string): string {
+export function renderStatusPage(data: BookingRequestStatus, req: import('express').Request, token: string): string {
   // Defensif (migration 089): array kosong kalau entah kenapa field ini
   // absen (jeda deploy/cache PostgREST), bukan crash.
   data.sale_items = data.sale_items ?? [];
@@ -643,13 +662,23 @@ function renderStatusPage(data: BookingRequestStatus, req: import('express').Req
       itemGroups.push({ bundleName: null, bundleQuantity: null, items: [it] });
     }
   }
+  // Varian/ukuran/warna (brief 24 Des 2026, lanjutan Kalender, migration
+  // 097) -- detail digabung ke nama, pola SAMA `details`/`isiPaket` di
+  // atas. Aman sebelum migration 097 live -- get_booking_request_status
+  // belum mengirim it.variant/size/color sampai Andi menjalankannya,
+  // field itu undefined, filter(Boolean) menghasilkan string kosong,
+  // tampilan identik seperti sebelumnya.
+  const itemLabelWithDetail = (it: BookingRequestStatus['items'][number]): string => {
+    const detail = [it.variant, it.size, it.color].filter(Boolean).join(' · ');
+    return detail ? `${escapeHtml(it.name)} (${escapeHtml(detail)})` : escapeHtml(it.name);
+  };
   const itemsListHtml = itemGroups
     .map((group) => {
       if (!group.bundleName) {
-        return group.items.map((it) => `<li>${escapeHtml(it.name)} × ${it.quantity}</li>`).join('');
+        return group.items.map((it) => `<li>${itemLabelWithDetail(it)} × ${it.quantity}</li>`).join('');
       }
       const header = `<li style="font-weight:700;">📦 Paket ${escapeHtml(group.bundleName)}${group.bundleQuantity && group.bundleQuantity > 1 ? ` ×${group.bundleQuantity}` : ''}<ul style="margin:2px 0 0;padding-left:16px;font-weight:400;">`;
-      const rows = group.items.map((it) => `<li>${escapeHtml(it.name)} × ${it.quantity}</li>`).join('');
+      const rows = group.items.map((it) => `<li>${itemLabelWithDetail(it)} × ${it.quantity}</li>`).join('');
       return `${header}${rows}</ul></li>`;
     })
     .join('');
@@ -1260,7 +1289,18 @@ export function renderPage(
                 ? computeItemRentalPrice(combined, bundleLabel.days) - computeItemRentalPrice(effectiveRates, bundleLabel.days)
                 : combined.price_per_day - effectiveRates.price_per_day
               : 0;
-          const isiPaket = bundle.components.map((c) => `${c.name} ×${c.quantity}`).join(', ');
+          // Varian/ukuran/warna (brief 24 Des 2026, lanjutan Kalender) --
+          // detail komponen digabung ke nama, pola SAMA dengan `details`
+          // alat satuan di bawah. Aman sebelum migration 097 live --
+          // get_public_page belum mengirim c.variant/size/color sampai
+          // Andi menjalankannya, (c as any) field itu undefined, filter(Boolean)
+          // menghasilkan string kosong, tampilan identik seperti sebelumnya.
+          const isiPaket = bundle.components
+            .map((c) => {
+              const cDetail = [c.variant, c.size, c.color].filter(Boolean).join(' · ');
+              return cDetail ? `${c.name} (${cDetail}) ×${c.quantity}` : `${c.name} ×${c.quantity}`;
+            })
+            .join(', ');
           const bundleImage = bundle.image_url ?? bundle.components[0]?.image_url ?? null;
           const componentsForClient = bundle.components.map((c) => ({ item_id: c.item_id, quantity: c.quantity }));
 
