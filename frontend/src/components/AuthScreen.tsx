@@ -4,6 +4,8 @@ import { Building2, Loader2, X } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { API_BASE_URL } from '../lib/api';
 import { getWhatsAppShareUrl } from '../utils/formatters';
+import { isDemoAccountEmail } from '../utils/demo';
+import { PasswordInput } from './PasswordInput';
 import {
   translateAuthError,
   isEmailNotConfirmedError,
@@ -168,6 +170,14 @@ function AuthForm({
   const [authErrorKind, setAuthErrorKind] = useState<
     'email_not_confirmed' | 'invalid_credentials' | 'rate_limit_project' | null
   >(null);
+  // Blok "Cek email kamu" setelah Lupa Password dikirim (brief 24 Des 2026)
+  // -- terpisah dari `message` generik supaya teksnya terstruktur (judul +
+  // bullet bantuan), bukan satu paragraf. `resetSentEmail` dibekukan saat
+  // kirim sukses, supaya kalau user mengetik ulang email sebelum menekan
+  // "Kirim Ulang", blok ini tetap menampilkan email yang TADI dikirimi,
+  // bukan yang sedang diketik.
+  const [resetSent, setResetSent] = useState(false);
+  const [resetSentEmail, setResetSentEmail] = useState('');
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -270,7 +280,8 @@ function AuthForm({
       }
       return;
     }
-    setMessage('Kalau email itu terdaftar, link reset password sudah dikirim. Cek inbox (termasuk folder spam).');
+    setResetSentEmail(email);
+    setResetSent(true);
   }
 
   async function handleResetDemo() {
@@ -336,7 +347,7 @@ function AuthForm({
           <Brand />
           <h2 className="text-sm font-bold text-[#26302B] mt-4">Lupa Password</h2>
           <p className="text-xs text-[#6E6853] mt-1">
-            Masukkan email akun Sewalog kamu, kami kirim link buat bikin password baru.
+            Masukkan email akun Sewalog kamu. Kami kirim link untuk mengganti password.
           </p>
 
           <form onSubmit={handleForgotPassword} className="flex flex-col gap-3.5 mt-4">
@@ -348,7 +359,7 @@ function AuthForm({
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 autoFocus
-                className="px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+                className="px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
               />
             </label>
 
@@ -356,14 +367,43 @@ function AuthForm({
             {error && authErrorKind === 'rate_limit_project' && (
               <WaHelpLink label="Chat kami di WhatsApp" />
             )}
-            {message && <p className="text-sm text-[#2B4739]">{message}</p>}
+
+            {resetSent && (
+              <div className="rounded-xl bg-[#E8EFEA] border border-[#2B4739]/20 p-3.5 text-xs text-[#26302B] space-y-2">
+                <p className="font-bold text-sm">Cek email kamu</p>
+                <p>
+                  Kami mengirim link untuk mengganti password ke <strong>{resetSentEmail}</strong>. Buka inbox, cek
+                  juga folder spam.
+                </p>
+                <p className="font-bold mt-1">Belum masuk dalam 5 menit?</p>
+                <ul className="list-disc pl-4 space-y-1">
+                  <li>Pastikan email ini sama dengan yang dipakai saat daftar Sewalog.</li>
+                  <li>Tekan Kirim Ulang, atau ganti email di atas lalu kirim lagi.</li>
+                  <li>
+                    Masih belum bisa? Hubungi kami via{' '}
+                    <a
+                      href={getWhatsAppShareUrl(
+                        SEWALOG_SUPPORT_WHATSAPP,
+                        `Halo Sewalog, saya tidak bisa masuk ke akun. Saya sudah coba reset password lewat email ${resetSentEmail}, tapi link-nya belum masuk.`,
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold underline hover:text-[#1E3429]"
+                    >
+                      WhatsApp
+                    </a>
+                    .
+                  </li>
+                </ul>
+              </div>
+            )}
 
             <button
               type="submit"
               disabled={submitting}
               className="mt-1 px-4 py-2.5 rounded-xl bg-[#2B4739] hover:bg-[#1E3429] text-white font-bold text-sm shadow-sm transition active:scale-95 disabled:opacity-60"
             >
-              {submitting ? 'Mengirim...' : 'Kirim Link Reset'}
+              {submitting ? 'Mengirim...' : resetSent ? 'Kirim Ulang' : 'Kirim Link'}
             </button>
           </form>
 
@@ -374,6 +414,8 @@ function AuthForm({
               setError(null);
               setMessage(null);
               setAuthErrorKind(null);
+              setResetSent(false);
+              setResetSentEmail('');
             }}
             className="mt-4 text-xs text-[#6E6853] underline hover:text-[#26302B] transition"
           >
@@ -459,18 +501,17 @@ function AuthForm({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className="px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+              className="px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
             />
           </label>
           <label className="flex flex-col gap-1.5 text-sm text-[#6E6853]">
             Password
-            <input
-              type="password"
+            <PasswordInput
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={setPassword}
               minLength={6}
               required
-              className="px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
+              showToggle={!isDemoAccountEmail(email)}
             />
           </label>
 

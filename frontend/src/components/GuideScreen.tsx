@@ -343,10 +343,13 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           pintu) di pojok kanan atas navbar.
         </p>
         <p>
-          Lupa password? Tekan <Ui>Lupa Password?</Ui> di halaman login, isi email, lalu cek inbox (termasuk folder
-          spam) untuk link reset. Klik link itu untuk masuk ke layar <Ui>Buat Password Baru</Ui>, isi password baru,
+          Lupa password? Tekan <Ui>Lupa Password?</Ui> di halaman login, isi email, lalu tekan <Ui>Kirim Link</Ui>.
+          Cek inbox (termasuk folder spam) untuk link reset. Belum masuk dalam 5 menit? Pastikan emailnya sama
+          dengan yang dipakai saat daftar, tekan <Ui>Kirim Ulang</Ui>, atau hubungi kami via WhatsApp lewat tautan di
+          layar yang sama. Klik link resetnya untuk masuk ke layar <Ui>Buat Password Baru</Ui>, isi password baru,
           dan langsung masuk memakainya. Berlaku sama untuk pemilik maupun karyawan — password itu urusan akun login,
-          bukan peran usaha.
+          bukan peran usaha. Ikon mata di kolom password (Masuk, Daftar, dan Buat Password Baru) menampilkan
+          sementara ketikan password kalau ditekan.
         </p>
         <p>
           Akun baru tanpa usaha akan diarahkan ke <Ui>Setup Usaha</Ui> — isi nama usaha, nama pemilik, dan nomor

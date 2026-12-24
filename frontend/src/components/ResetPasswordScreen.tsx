@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { KeyRound } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { translateAuthError, type AuthErrorLike } from '../utils/authErrors';
+import { PasswordInput } from './PasswordInput';
 
 function isExpiredSessionError(err: AuthErrorLike): boolean {
   const code = (err.code ?? '').toLowerCase();
@@ -63,26 +64,11 @@ export function ResetPasswordScreen({ onDone }: { onDone: () => void }) {
         <form onSubmit={handleSubmit} className="flex flex-col gap-3.5 mt-4">
           <label className="flex flex-col gap-1.5 text-sm text-[#6E6853]">
             Password baru
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              minLength={6}
-              required
-              autoFocus
-              className="px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
-            />
+            <PasswordInput value={password} onChange={setPassword} minLength={6} required autoFocus />
           </label>
           <label className="flex flex-col gap-1.5 text-sm text-[#6E6853]">
             Ulangi password baru
-            <input
-              type="password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              minLength={6}
-              required
-              className="px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
-            />
+            <PasswordInput value={confirmPassword} onChange={setConfirmPassword} minLength={6} required />
           </label>
 
           {error && <p className="text-sm text-[#A8412E]">{error}</p>}
