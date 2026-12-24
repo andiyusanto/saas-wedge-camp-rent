@@ -2293,15 +2293,22 @@ export function NewBookingModal({
                         />
                         <span className="min-w-0">
                           <p className="font-bold text-[#26302B] truncate">{item.name}</p>
-                          {(item.variant || item.size || item.color) && (
+                          {/* Baris Warna dipisah sendiri (brief 24 Des 2026,
+                              lanjutan Kalender) -- digabung satu baris
+                              Varian+Ukuran+Warna terpotong (truncate) di HP
+                              360px kalau ketiganya terisi, Warna jadi tidak
+                              terbaca. Varian+Ukuran tetap satu baris (jarang
+                              sepanjang itu berdua); Warna baris sendiri HANYA
+                              kalau terisi -- kalau cuma Warna yang terisi,
+                              tetap satu baris saja. */}
+                          {(item.variant || item.size) && (
                             <p className="text-[9px] text-[#6E6853] font-semibold uppercase tracking-wide truncate">
-                              {[
-                                item.variant && `Varian: ${item.variant}`,
-                                item.size && `Ukuran: ${item.size}`,
-                                item.color && `Warna: ${item.color}`,
-                              ]
-                                .filter(Boolean)
-                                .join('   •   ')}
+                              {[item.variant && `Varian: ${item.variant}`, item.size && `Ukuran: ${item.size}`].filter(Boolean).join('   •   ')}
+                            </p>
+                          )}
+                          {item.color && (
+                            <p className="text-[9px] text-[#6E6853] font-semibold uppercase tracking-wide truncate">
+                              Warna: {item.color}
                             </p>
                           )}
                           <p className="text-[11px] text-[#6E6853]">

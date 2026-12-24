@@ -5,7 +5,7 @@ import { ModalBackdrop, ModalPanel } from './ModalShell';
 import { useItems } from '../hooks/useItems';
 import { useBundles } from '../hooks/useBundles';
 import type { Bundle, BundleComponentInput, BundleInput } from '../hooks/useBundles';
-import { formatIDR, resolveBundleOwnTiers, tierColumnStatusText, formatItemDetails } from '../utils/formatters';
+import { formatIDR, resolveBundleOwnTiers, tierColumnStatusText } from '../utils/formatters';
 import type { TierColumnKey } from '../utils/formatters';
 import { resizeImageToDataUrl } from '../utils/imageResize';
 import { apiFetch } from '../lib/api';
@@ -229,12 +229,26 @@ function BundleFormModal({
                         onChange={(e) => setComponentQty(item.id, e.target.checked ? 1 : 0)}
                         className="w-4 h-4 accent-[#2B4739] shrink-0"
                       />
-                      <span className="min-w-0 truncate">
-                        <span className="font-semibold text-[#26302B]">{item.name}</span>
-                        {formatItemDetails(item.variant, item.size, item.color) && (
-                          <span className="block text-[11px] font-normal text-[#6E6853]">
-                            {formatItemDetails(item.variant, item.size, item.color)}
+                      {/* Dulu satu <span> truncate membungkus nama+detail --
+                          white-space:nowrap ikut diwarisi anak block-nya,
+                          jadi detail (variant/size/color) ikut terpotong di
+                          360px, bukan cuma nama. Dipisah per baris, masing-
+                          masing truncate sendiri (brief 24 Des 2026, lanjutan
+                          Kalender). Baris ini sempit (berbagi ruang dengan
+                          checkbox+stepper), jadi Warna DIPISAH lagi ke baris
+                          ketiga sendiri -- "Varian · Ukuran" + "Warna" gabung
+                          tetap bisa terpotong di 360px kalau digabung satu
+                          baris (diverifikasi: 171px dibutuhkan vs 124px
+                          tersedia di layar ini). */}
+                      <span className="min-w-0 flex-1">
+                        <span className="font-semibold text-[#26302B] block truncate">{item.name}</span>
+                        {(item.variant || item.size) && (
+                          <span className="block truncate text-[11px] font-normal text-[#6E6853]">
+                            {[item.variant, item.size].filter(Boolean).join(' · ')}
                           </span>
+                        )}
+                        {item.color && (
+                          <span className="block truncate text-[11px] font-normal text-[#6E6853]">{item.color}</span>
                         )}
                       </span>
                     </label>
