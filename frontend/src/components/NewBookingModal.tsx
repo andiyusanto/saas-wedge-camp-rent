@@ -2458,7 +2458,7 @@ export function NewBookingModal({
               id="transaction-note"
               rows={2}
               maxLength={TRANSACTION_NOTE_MAX_LENGTH}
-              placeholder="Contoh: tenda warna hijau, carrier ukuran M"
+              placeholder="Contoh: diambil jam 17.00, tenda warna hijau"
               value={transactionNote}
               onChange={(e) => setTransactionNote(e.target.value)}
               className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-base text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
