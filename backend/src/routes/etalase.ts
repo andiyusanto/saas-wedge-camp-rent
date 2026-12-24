@@ -1328,7 +1328,12 @@ export function renderPage(
             ? PAKET_SENTINEL
             : item.category ?? '';
           const itemLabel = priceLabelHtml(item, minRentalDays);
-          return `<div class="item-card" data-cat="${escapeHtml(itemCat)}" data-search="${escapeHtml(item.name)}" style="background:#FBFAF4;border:1px solid #DBD5C1;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;">
+          // Varian/ukuran/warna (brief 24 Des 2026, lanjutan Kalender) --
+          // pencarian diperluas ikut variant/size/color, pola SAMA dengan
+          // bundleSearchHaystack di atas (haystack '|||' -- lihat JS
+          // pencarian "haystacks" sekitar baris 1872).
+          const itemSearchHaystack = [item.name, item.variant, item.size, item.color].filter(Boolean).join('|||');
+          return `<div class="item-card" data-cat="${escapeHtml(itemCat)}" data-search="${escapeHtml(itemSearchHaystack)}" style="background:#FBFAF4;border:1px solid #DBD5C1;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;">
   ${
     item.image_url
       ? `<img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.name)}" class="zoomable" width="400" height="160" style="width:100%;height:160px;object-fit:cover;display:block;" ${imgLoadingAttrs()} onclick="openZoom(this)" />`
