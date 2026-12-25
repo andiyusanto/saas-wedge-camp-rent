@@ -43,6 +43,7 @@
       {
         "@context": "https://schema.org",
         "@type": "Organization",
+        "@id": "https://sewalog.com/#organization",
         "name": "Sewalog",
         "url": "https://sewalog.com/",
         "logo": "https://sewalog.com/logo.svg",
@@ -52,6 +53,36 @@
           "name": "Indonesia"
         },
         "sameAs": ["https://www.instagram.com/sewalogdotcom/", "https://www.tiktok.com/@sewalogdotcom"]
+      }
+    </script>
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Sewalog",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Web",
+        "inLanguage": "id",
+        "url": "https://sewalog.com/",
+        "description": "Cek stok per tanggal, catat sewa dari HP, denda telat otomatis, nota via WhatsApp. Coba gratis sekarang.",
+        "publisher": { "@id": "https://sewalog.com/#organization" },
+        "offers": [
+          {
+            "@type": "Offer",
+            "name": "Perkenalan (mulai berlangganan 2027)",
+            "price": "49000",
+            "priceCurrency": "IDR",
+            "url": "https://sewalog.com/#harga"
+          },
+          {
+            "@type": "Offer",
+            "name": "Normal (mulai 2028)",
+            "price": "69000",
+            "priceCurrency": "IDR",
+            "url": "https://sewalog.com/#harga"
+          }
+        ]
       }
     </script>
 
@@ -205,6 +236,30 @@
             "acceptedAnswer": {
               "@type": "Answer",
               "text": "Sudah kami uji dengan 5.000 transaksi dan 600 unit alat dalam satu rental. Kalender ketersediaan tetap terbuka dalam waktu kurang dari 2 detik, dan rekap setahun penuh tetap lengkap tanpa ada transaksi yang terlewat."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Ada toko online atau link katalog buat dibagikan ke pelanggan?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Ada, namanya Etalase Online — halaman katalog publik per rental yang bisa ditautkan di link bio Instagram, berisi daftar alat, harga, jam operasional, alamat, dan tombol WhatsApp, plus formulir Pesanan Online opsional."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Bisa kirim struk atau invoice lewat WhatsApp?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Bisa. Tiap transaksi bisa dikirim sebagai struk WhatsApp, dicetak sebagai Nota PDF, atau dicetak ke printer struk thermal Bluetooth/USB."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Apakah uang pembayaran pelanggan lewat Sewalog?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Tidak. Pembayaran pelanggan selalu langsung ke rekening bank atau QRIS milik rental sendiri — Sewalog tidak pernah menerima, memproses, atau menyimpan uang pelanggan."
             }
           }
         ]

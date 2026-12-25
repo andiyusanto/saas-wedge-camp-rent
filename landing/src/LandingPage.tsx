@@ -120,6 +120,21 @@ const FAQ_ITEMS: { question: string; answer: string }[] = [
     answer:
       'Sudah kami uji dengan 5.000 transaksi dan 600 unit alat dalam satu rental. Kalender ketersediaan tetap terbuka dalam waktu kurang dari 2 detik, dan rekap setahun penuh tetap lengkap tanpa ada transaksi yang terlewat.',
   },
+  {
+    question: 'Ada toko online atau link katalog buat dibagikan ke pelanggan?',
+    answer:
+      'Ada, namanya Etalase Online — halaman katalog publik per rental yang bisa ditautkan di link bio Instagram, berisi daftar alat, harga, jam operasional, alamat, dan tombol WhatsApp, plus formulir Pesanan Online opsional.',
+  },
+  {
+    question: 'Bisa kirim struk atau invoice lewat WhatsApp?',
+    answer:
+      'Bisa. Tiap transaksi bisa dikirim sebagai struk WhatsApp, dicetak sebagai Nota PDF, atau dicetak ke printer struk thermal Bluetooth/USB.',
+  },
+  {
+    question: 'Apakah uang pembayaran pelanggan lewat Sewalog?',
+    answer:
+      'Tidak. Pembayaran pelanggan selalu langsung ke rekening bank atau QRIS milik rental sendiri — Sewalog tidak pernah menerima, memproses, atau menyimpan uang pelanggan.',
+  },
 ];
 
 // Klip video singkat yang relevan untuk FAQ tertentu, key harus sama persis
