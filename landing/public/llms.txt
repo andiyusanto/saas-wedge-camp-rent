@@ -8,6 +8,7 @@
 - [Aplikasi Rental Alat Camping](https://sewalog.com/aplikasi-rental-alat-camping/): ringkasan fitur Sewalog (kalender stok, catat transaksi, jaminan & denda, Etalase Online, paket alat, barang jual, struk, laporan) + FAQ.
 - [Cara Menghitung Alat Rental Mana yang Laku dan Paling Menghasilkan](https://sewalog.com/blog/cara-hitung-alat-rental-paling-menghasilkan.html): cara hitung keterpakaian %, pendapatan per alat, dan kapan saatnya tambah unit baru.
 - [Cara Membuat Katalog Online Rental Alat Camping (Tanpa Website Sendiri)](https://sewalog.com/blog/cara-buat-katalog-online-rental-alat-camping.html): kenapa katalog online membantu, apa yang perlu ada di dalamnya, dan cara mengaktifkan Etalase Online di Sewalog.
+- [Cara Memulai Bisnis Rental Alat Camping](https://sewalog.com/blog/cara-memulai-bisnis-rental-alat-camping.html): alat apa dulu, cara menentukan harga sewa, aturan jaminan & denda, dan kesalahan umum rental baru.
 - [Cara Pasang Printer Struk Bluetooth di Sewalog (Android)](https://sewalog.com/panduan/printer-bluetooth/): panduan video + 9 langkah menyambungkan printer struk thermal Bluetooth lewat aplikasi gratis RawBT.
 
 ## Cara menghubungi
