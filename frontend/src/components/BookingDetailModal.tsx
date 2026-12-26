@@ -1,10 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { X } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
 import { ImagePreviewModal } from './ImagePreviewModal';
 import { supabase } from '../lib/supabaseClient';
 import { apiFetch } from '../lib/api';
+import {
+  getCachedCustomerPhotoUrl,
+  setCachedCustomerPhotoUrl,
+  invalidateCachedCustomerPhotoUrl,
+} from '../lib/customerPhotoCache';
 import {
   formatDateIndo,
   formatIDR,
@@ -179,20 +184,32 @@ export function BookingDetailModal({
   const [customerExtra, setCustomerExtra] = useState<CustomerExtraRow | 'failed'>({ picked_up_at: null, actual_return_at: null, note: null, is_watchlisted: false });
   const [timeline, setTimeline] = useState<BookingTimelineEvent[] | 'failed'>([]);
   const [timelineFailed, setTimelineFailed] = useState(false);
-  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  // Cache memori link presigned (brief biaya 26 Des 2026) -- lihat
+  // lib/customerPhotoCache.ts, dipakai sama dengan CustomerPhotoThumbnail
+  // di TrackingScreen.tsx supaya buka Nota/detail transaksi yang sama
+  // tidak minta link baru kalau sudah ada link yang masih berlaku.
+  const [photoUrl, setPhotoUrl] = useState<string | null>(() => getCachedCustomerPhotoUrl(booking.id));
   const [photoPreviewOpen, setPhotoPreviewOpen] = useState(false);
+  const photoRetriedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
 
-    apiFetch<{ url: string }>(session, `/api/bookings/${booking.id}/customer-photo`)
-      .then((body) => {
-        if (!cancelled) setPhotoUrl(body.url);
-      })
-      .catch(() => {
-        // Tidak ada foto, atau link gagal dibuat -- diam saja (opsional).
-      });
+    const cachedPhoto = getCachedCustomerPhotoUrl(booking.id);
+    if (cachedPhoto) {
+      setPhotoUrl(cachedPhoto);
+    } else {
+      apiFetch<{ url: string }>(session, `/api/bookings/${booking.id}/customer-photo`)
+        .then((body) => {
+          if (cancelled) return;
+          setCachedCustomerPhotoUrl(booking.id, body.url);
+          setPhotoUrl(body.url);
+        })
+        .catch(() => {
+          // Tidak ada foto, atau link gagal dibuat -- diam saja (opsional).
+        });
+    }
 
     fetchBookingDetail(booking.id).then((result) => {
       if (cancelled) return;
@@ -271,6 +288,22 @@ export function BookingDetailModal({
   );
   const isPendingPickup = booking.status === 'dipesan';
 
+  // Retry tunggal kalau link ternyata sudah kedaluwarsa lebih cepat dari
+  // margin cache (bukan loop) -- pola sama CustomerPhotoThumbnail.
+  const handlePhotoError = () => {
+    if (photoRetriedRef.current) return;
+    photoRetriedRef.current = true;
+    invalidateCachedCustomerPhotoUrl(booking.id);
+    apiFetch<{ url: string }>(session, `/api/bookings/${booking.id}/customer-photo`)
+      .then((body) => {
+        setCachedCustomerPhotoUrl(booking.id, body.url);
+        setPhotoUrl(body.url);
+      })
+      .catch(() => {
+        setPhotoUrl(null);
+      });
+  };
+
   return (
     <ModalBackdrop>
       <ModalPanel className="bg-[#FBFAF4] rounded-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
@@ -285,7 +318,12 @@ export function BookingDetailModal({
           {photoUrl && (
             <div className="flex justify-center">
               <button type="button" onClick={() => setPhotoPreviewOpen(true)} aria-label="Perbesar foto penyewa">
-                <img src={photoUrl} alt="Foto penyewa" className="w-20 h-20 rounded-full object-cover border border-[#DBD5C1]" />
+                <img
+                  src={photoUrl}
+                  alt="Foto penyewa"
+                  onError={handlePhotoError}
+                  className="w-20 h-20 rounded-full object-cover border border-[#DBD5C1]"
+                />
               </button>
             </div>
           )}

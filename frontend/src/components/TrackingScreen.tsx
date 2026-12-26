@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import type { Business, MemberRole } from '../hooks/useBusiness';
 import { usePushNotifications } from '../hooks/usePushNotifications';
@@ -6,6 +6,11 @@ import { useInstallPrompt } from '../hooks/useInstallPrompt';
 import type { BookingRequest, UseBookingRequestsResult } from '../hooks/useBookingRequests';
 import { NewBookingModal } from './NewBookingModal';
 import { apiFetch, API_BASE_URL } from '../lib/api';
+import {
+  getCachedCustomerPhotoUrl,
+  setCachedCustomerPhotoUrl,
+  invalidateCachedCustomerPhotoUrl,
+} from '../lib/customerPhotoCache';
 
 // Sama persis pola TOKO_BASE_URL di EtalaseOnlineScreen.tsx -- VITE_TOKO_PUBLIC_BASE_URL
 // HARUS konsisten dengan TOKO_PUBLIC_HOST di backend (lib/publicUrls.ts).
@@ -1556,20 +1561,42 @@ function PushNotificationCard({
 
 // Audit privasi 2 Nov 2026 — foto penyewa tidak lagi di bucket publik,
 // jadi tidak ada URL tetap untuk ditaruh langsung di <img src>. Komponen
-// ini minta link presigned (umur 5 menit) SETIAP KALI dipasang ke layar
-// (mount), tidak pernah menyimpan/memakai ulang link lama — sesuai
-// instruksi audit (frontend selalu fetch link baru, tidak caching).
+// ini minta link presigned (umur 5 menit dari sisi R2/backend, TETAP
+// pendek -- lihat SIGNED_URL_EXPIRY_SECONDS di backend/src/lib/r2.ts).
+//
+// Update 26 Des 2026 (brief biaya Log Ingestion Supabase): endpoint ini
+// sumber terbesar kedua di log (16%), ketahuan bukan karena remount list
+// (key={b.id} di daftar sudah stabil, session yang diteruskan juga
+// reference yang sama selama tidak ada auth event sungguhan -- dicek,
+// bukan bug) melainkan karena tiap kali layar ini dibuka/dipoll, setiap
+// thumbnail minta link baru walau link lama masih berlaku. SEKARANG
+// dipakai ulang dari cache MEMORI (bukan localStorage -- lihat
+// lib/customerPhotoCache.ts, privasi foto pelanggan tidak boleh
+// persisten) selama masih dalam margin aman (kedaluwarsa dianggap 60
+// detik lebih awal dari umur 5 menit sungguhan), baru minta link baru
+// kalau sudah lewat margin itu atau <img> gagal dimuat (retry TUNGGAL,
+// bukan loop -- lihat handleImgError). Link presigned-nya sendiri tidak
+// pernah disimpan permanen di mana pun, cache dikosongkan saat
+// logout/ganti business (App.tsx).
 function CustomerPhotoThumbnail({ session, bookingId }: { session: Session; bookingId: string }) {
-  const [url, setUrl] = useState<string | null>(null);
+  const [url, setUrl] = useState<string | null>(() => getCachedCustomerPhotoUrl(bookingId));
   // Perbesar foto penyewa (brief 18 Des 2026, permintaan vendor Varisha) --
   // pakai URL yang SUDAH ADA di thumbnail, tidak refetch saat dibuka.
   const [previewOpen, setPreviewOpen] = useState(false);
+  const retriedRef = useRef(false);
 
   useEffect(() => {
+    const cached = getCachedCustomerPhotoUrl(bookingId);
+    if (cached) {
+      setUrl(cached);
+      return;
+    }
     let cancelled = false;
     apiFetch<{ url: string }>(session, `/api/bookings/${bookingId}/customer-photo`)
       .then((body) => {
-        if (!cancelled) setUrl(body.url);
+        if (cancelled) return;
+        setCachedCustomerPhotoUrl(bookingId, body.url);
+        setUrl(body.url);
       })
       .catch(() => {
         // Tidak ada foto, atau link gagal dibuat — diam saja, thumbnail
@@ -1579,6 +1606,23 @@ function CustomerPhotoThumbnail({ session, bookingId }: { session: Session; book
       cancelled = true;
     };
   }, [session, bookingId]);
+
+  const handleImgError = () => {
+    // Retry tunggal -- link ternyata sudah kedaluwarsa lebih cepat dari
+    // margin yang diasumsikan (mis. jam klien/server meleset). Bukan loop:
+    // kalau link BARU pun gagal lagi, retriedRef sudah true, diam saja.
+    if (retriedRef.current) return;
+    retriedRef.current = true;
+    invalidateCachedCustomerPhotoUrl(bookingId);
+    apiFetch<{ url: string }>(session, `/api/bookings/${bookingId}/customer-photo`)
+      .then((body) => {
+        setCachedCustomerPhotoUrl(bookingId, body.url);
+        setUrl(body.url);
+      })
+      .catch(() => {
+        setUrl(null);
+      });
+  };
 
   if (!url) return null;
   return (
@@ -1592,6 +1636,7 @@ function CustomerPhotoThumbnail({ session, bookingId }: { session: Session; book
         <img
           src={url}
           alt="Foto penyewa"
+          onError={handleImgError}
           className="w-9 h-9 rounded-full object-cover border border-[#DBD5C1]"
         />
       </button>

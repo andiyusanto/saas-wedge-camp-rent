@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { LogOut } from 'lucide-react';
 import { supabase } from './lib/supabaseClient';
@@ -28,6 +28,7 @@ import { SaleInvoiceModal } from './components/SaleInvoiceModal';
 import type { SaleReceiptData } from './utils/formatters';
 import { useSaleItems } from './hooks/useSaleItems';
 import { listBookingDrafts, clearAllBookingDraftsOnLogout } from './hooks/useBookingDrafts';
+import { clearCustomerPhotoCache } from './lib/customerPhotoCache';
 import { TrackingScreen } from './components/TrackingScreen';
 import type { StatusFilter } from './components/TrackingScreen';
 import { TeamScreen } from './components/TeamScreen';
@@ -177,6 +178,11 @@ function clearInviteCode() {
 // diubah sama sekali oleh brief ini.
 function performLogout(isDemo: boolean) {
   clearAllBookingDraftsOnLogout();
+  // Cache foto penyewa (brief biaya 26 Des 2026) -- di memori proses tab
+  // (bukan localStorage), tapi tetap WAJIB dikosongkan saat logout supaya
+  // tidak nyangkut kalau tab yang sama dipakai login akun lain sesudahnya
+  // (akun demo dibagi banyak pengunjung).
+  clearCustomerPhotoCache();
   // Tandai logout ini SENGAJA (brief "Sesi berakhir" 25 Nov 2026) --
   // dipasang SEBELUM signOut() supaya listener SIGNED_OUT (useAuth.ts,
   // termasuk di tab lain via BroadcastChannel) tahu ini bukan kematian
@@ -313,6 +319,20 @@ function App() {
     refresh: refreshBusiness,
     updateBusiness,
   } = useBusiness(session, authLoading);
+  // Cache foto penyewa (brief biaya 26 Des 2026) -- jaring pengaman kalau
+  // business.id berganti TANPA logout penuh (app ini belum punya UI ganti
+  // business beneran, non-goal CLAUDE.md bagian 8, tapi tetap dijaga di
+  // sini supaya cache tidak pernah nyangkut ke business lain kalau
+  // kemampuan itu ditambah nanti). Ref dulu diisi null; perubahan id
+  // berikutnya yang beneran mengosongkan cache, bukan mount awal.
+  const prevBusinessIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const currentId = business?.id ?? null;
+    if (prevBusinessIdRef.current !== null && prevBusinessIdRef.current !== currentId) {
+      clearCustomerPhotoCache();
+    }
+    prevBusinessIdRef.current = currentId;
+  }, [business?.id]);
   // Gelombang 2 Bagian B (Google Maps, brief 1 Des 2026) -- fetch ringan
   // sekali per business, dipakai TrackingScreen/HistoryScreen (dan modal
   // di dalamnya) untuk mengisi ReceiptData.mapsUrl saat membangun Nota.
