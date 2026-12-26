@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { apiFetch } from '../lib/api';
 import { isDocumentVisible } from '../utils/visibility';
+import { subscribeToIdleChange } from '../utils/idle';
 
 // Hook-factory generik buat "GET satu resource, lacak loading/error, refresh
 // manual + polling opsional" — dulu useAvailability.ts dan useTrackings.ts
@@ -50,12 +51,17 @@ export function useApiResource<T>(
   // bukan cuma skip fetch-nya) saat `document.visibilityState !== 'visible'`,
   // dan begitu terlihat lagi: refresh() sekali LANGSUNG, baru interval
   // jalan lagi. Nilai pollMs sendiri TIDAK berubah.
+  // Brief biaya 26 Des 2026 (poin 5A): selain berhenti saat tab tersembunyi
+  // (18 Des 2026), SEKARANG juga berhenti total saat pengguna diam >10
+  // menit (lihat utils/idle.ts) -- idleRef dicek di SAMPING visibility,
+  // kedua kondisi itu independen (tab bisa terlihat tapi pengguna diam).
+  const idleRef = useRef(false);
   useEffect(() => {
     if (!options?.pollMs || !session || !path) return;
 
     let id: ReturnType<typeof setInterval> | null = null;
     function start() {
-      if (id) return;
+      if (id || idleRef.current || !isDocumentVisible()) return;
       id = setInterval(refresh, options!.pollMs!);
     }
     function stop() {
@@ -65,7 +71,7 @@ export function useApiResource<T>(
       }
     }
     function onVisibilityChange() {
-      if (isDocumentVisible()) {
+      if (isDocumentVisible() && !idleRef.current) {
         refresh();
         start();
       } else {
@@ -75,9 +81,19 @@ export function useApiResource<T>(
 
     if (isDocumentVisible()) start();
     document.addEventListener('visibilitychange', onVisibilityChange);
+    const unsubscribeIdle = subscribeToIdleChange((idle) => {
+      idleRef.current = idle;
+      if (idle) {
+        stop();
+      } else if (isDocumentVisible()) {
+        refresh();
+        start();
+      }
+    });
     return () => {
       stop();
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      unsubscribeIdle();
     };
   }, [options?.pollMs, session, path, refresh]);
 

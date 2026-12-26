@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { isDocumentVisible } from '../utils/visibility';
+import { subscribeToIdleChange } from '../utils/idle';
 
 // Penanda paket (migration 065, Paket Alat Tahap 2) -- null untuk alat
 // lepas, pola sama booking_items Tahap 1.
@@ -189,11 +190,17 @@ export function useBookingRequests(businessId: string | null) {
   // ada tetap memanggil refresh, TAPI sekarang digerbang
   // isDocumentVisible() supaya tidak ikut refresh pas tab baru saja
   // disembunyikan (visibilitychange juga fire ke arah hidden).
+  // Brief biaya 26 Des 2026 (poin 5A): berhenti total juga saat pengguna
+  // diam >10 menit (utils/idle.ts) -- idleRef independen dari visibility
+  // (tab bisa tetap terlihat tapi pengguna diam). Interaksi berikutnya
+  // memicu refresh() sekali (tanpa paksa expire -- bukan mount/visible-
+  // return, cukup refresh biasa) lalu polling jalan normal lagi.
+  const idleRef = useRef(false);
   useEffect(() => {
     refresh(true); // mount awal -- WAJIB expire sekali (brief 26 Des 2026), ref masih 0 jadi lolos throttle dengan sendirinya juga
 
     function startPolling() {
-      if (pollRef.current) return;
+      if (pollRef.current || idleRef.current || !isDocumentVisible()) return;
       pollRef.current = setInterval(refresh, POLL_INTERVAL_MS);
     }
     function stopPolling() {
@@ -206,10 +213,10 @@ export function useBookingRequests(businessId: string | null) {
     if (isDocumentVisible()) startPolling();
 
     const onFocus = () => {
-      if (isDocumentVisible()) refresh();
+      if (isDocumentVisible() && !idleRef.current) refresh();
     };
     function onVisibilityChange() {
-      if (isDocumentVisible()) {
+      if (isDocumentVisible() && !idleRef.current) {
         refresh(true); // tab kembali visible -- WAJIB expire (brief 26 Des 2026), lewati throttle biasa
         startPolling();
       } else {
@@ -219,10 +226,20 @@ export function useBookingRequests(businessId: string | null) {
 
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onVisibilityChange);
+    const unsubscribeIdle = subscribeToIdleChange((idle) => {
+      idleRef.current = idle;
+      if (idle) {
+        stopPolling();
+      } else if (isDocumentVisible()) {
+        refresh();
+        startPolling();
+      }
+    });
     return () => {
       stopPolling();
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      unsubscribeIdle();
     };
   }, [refresh]);
 
