@@ -60,6 +60,100 @@ const STATUS_CLASS: Record<AdminBusinessRow['status'], string> = {
   'hanya-baca': 'bg-[#A8412E]/10 text-[#A8412E] border-[#A8412E]/30',
 };
 
+// Kontrol "Berlaku s/d" harga Pendiri (brief 26 Des 2026, perbaikan bug
+// produksi) -- SEBELUMNYA input tanggal polos dengan onBlur autosave ke
+// RPC set_founder_price_until TANPA tombol/konfirmasi apa pun. Insiden
+// nyata: satu rental yang BELUM PERNAH BAYAR kebetulan ter-set
+// founder_price_until = 2026-11-13 (kemungkinan klik-tidak-sengaja/fokus-
+// lalu-blur tanpa niat ubah), yang membuat tab Langganan vendor itu
+// menampilkan harga Normal 69rb alih-alih Pendiri 39rb -- sudah dikoreksi
+// manual oleh Andi sebelum perbaikan ini dibuat.
+//
+// SEKARANG: state lokal (tidak langsung menulis ke DB), tombol "Simpan"
+// HANYA muncul kalau nilainya benar-benar berubah dari semula (dirty),
+// dan window.confirm() wajib menampilkan nama rental + tanggal lama ->
+// baru + kalimat dampak sebelum RPC dipanggil. Batal (Cancel pada
+// confirm) mengembalikan ke nilai semula, TIDAK menulis apa pun.
+// Komponen ini sengaja di-key ulang oleh pemanggil (lihat `key=` di
+// pemanggilan di bawah) pakai founder_price_until TERKINI -- supaya
+// setelah Simpan sukses (parent refetch lewat search()), state lokalnya
+// otomatis mengikuti nilai baru dari server (remount), bukan nyangkut ke
+// draf lama.
+//
+// Revisi koordinator 26 Des 2026: draf pertama memakai `active_until ===
+// null` sebagai proxy "belum pernah bayar" -- TERNYATA TIDAK COCOK,
+// rental di insiden justru punya active_until terisi (masa trial) dengan
+// 0 pembayaran sungguhan. admin_list_businesses tidak punya sinyal pasti
+// jumlah pembayaran, jadi peringatan diganti jadi UMUM: tampil setiap
+// kali tanggal diisi/diubah jadi nilai TIDAK KOSONG (bukan cuma saat
+// mengosongkan balik ke otomatis, yang bukan tindakan berisiko), plus
+// peringatan terpisah kalau tanggalnya sudah lewat hari ini.
+function FounderPriceUntilControl({
+  row,
+  saving,
+  onSave,
+}: {
+  row: AdminBusinessRow;
+  saving: boolean;
+  onSave: (businessId: string, until: string) => Promise<void>;
+}) {
+  const initial = row.founder_price_until ?? '';
+  const [value, setValue] = useState(initial);
+  const dirty = value !== initial;
+
+  function handleSimpanClick() {
+    const oldLabel = initial ? formatDateIndo(initial) : '(kosong)';
+    const newLabel = value ? formatDateIndo(value) : '(kosong)';
+    const warnings: string[] = [];
+    // Peringatan UMUM setiap kali tanggal diisi/diubah jadi nilai tidak
+    // kosong -- tidak ada sinyal pasti "sudah/belum pernah bayar" di
+    // admin_list_businesses yang bisa dipakai andal (lihat revisi
+    // koordinator di atas), jadi admin selalu diingatkan isian manual ini
+    // normalnya otomatis. Mengosongkan balik ke otomatis TIDAK memicu ini.
+    if (value) {
+      warnings.push('Biasanya kolom ini terisi otomatis saat pembayaran pertama. Isi manual hanya untuk koreksi.');
+    }
+    if (value && new Date(`${value}T00:00:00`).getTime() < Date.now()) {
+      warnings.push('Tanggal yang dipilih sudah lewat (masa lalu).');
+    }
+    const warningText = warnings.length > 0 ? `\n\n⚠ ${warnings.join(' ')}` : '';
+    const confirmed = window.confirm(
+      `${row.name}\n\nUbah "Berlaku s/d" harga Pendiri dari ${oldLabel} menjadi ${newLabel}?\n\n` +
+        'Tanggal ini menentukan sampai kapan harga Pendiri (39rb) berlaku untuk rental ini -- ' +
+        'kosong berarti diisi otomatis saat pembayaran pertama.' +
+        warningText,
+    );
+    if (!confirmed) {
+      setValue(initial);
+      return;
+    }
+    void onSave(row.business_id, value);
+  }
+
+  return (
+    <label className="text-[10px] text-[#6E6853] flex items-center gap-1">
+      Berlaku s/d
+      <input
+        type="date"
+        value={value}
+        disabled={saving}
+        onChange={(e) => setValue(e.target.value)}
+        className="px-1.5 py-0.5 rounded border border-[#DBD5C1] text-[10px]"
+      />
+      {dirty && (
+        <button
+          type="button"
+          disabled={saving}
+          onClick={handleSimpanClick}
+          className="text-[10px] font-semibold px-2 py-0.5 rounded-full border border-[#2B4739] text-[#2B4739] hover:bg-[#2B4739]/10 transition disabled:opacity-50"
+        >
+          Simpan
+        </button>
+      )}
+    </label>
+  );
+}
+
 // Alat admin internal — HANYA untuk akun di app_admins (migration 044),
 // dicek Navbar via is_app_admin() SEBELUM tab ini bahkan dirender (lihat
 // App.tsx), RLS lintas-business sendiri ditegakkan di RPC
@@ -313,16 +407,12 @@ export function AdminScreen({ session }: { session: Session }) {
                     Kembalikan ke otomatis
                   </button>
                 )}
-                <label className="text-[10px] text-[#6E6853] flex items-center gap-1">
-                  Berlaku s/d
-                  <input
-                    type="date"
-                    defaultValue={row.founder_price_until ?? ''}
-                    disabled={founderSavingId === row.business_id}
-                    onBlur={(e) => handleFounderPriceUntilChange(row.business_id, e.target.value)}
-                    className="px-1.5 py-0.5 rounded border border-[#DBD5C1] text-[10px]"
-                  />
-                </label>
+                <FounderPriceUntilControl
+                  key={`founder-until-${row.business_id}-${row.founder_price_until ?? 'none'}`}
+                  row={row}
+                  saving={founderSavingId === row.business_id}
+                  onSave={handleFounderPriceUntilChange}
+                />
               </div>
               {/* 3 tingkat harga — kunci "Perkenalan 49rb selamanya" DATA
                   tersimpan, bisa dikoreksi manual di sini kalau perlu
