@@ -114,48 +114,72 @@ function mapRow(row: RawRow): BookingRequest {
 // Rencana 2.7/review -c1 (tahap 4, poin 2 & 7): tidak ada realtime
 // sama sekali di stack ini — badge/daftar "Pesanan masuk" disegarkan
 // lewat polling ringan (60 detik) + saat tab/window kembali fokus,
-// BUKAN websocket. expire_stale_booking_requests (migration 038)
-// dipanggil setiap refresh (murah, cuma UPDATE baris yang benar-benar
-// sudah lewat expires_at untuk business ini) supaya count/daftar yang
-// ditampilkan konsisten dengan status 'kedaluwarsa' yang sungguhan,
-// bukan basi. Query sendiri JUGA memfilter expires_at > now() di sisi
-// klien (poin 7) sebagai lapis kedua — kalau request LAIN sempat
-// expired tapi belum sempat ter-flip oleh RPC ini (race antar-refresh),
-// badge/daftar tidak ikut menghitungnya sebagai valid.
+// BUKAN websocket. Query sendiri JUGA memfilter expires_at > now() di
+// sisi klien (poin 7) sebagai lapis kedua — kalau request LAIN sempat
+// expired tapi belum sempat ter-flip oleh RPC expire_stale_booking_requests
+// (race antar-refresh), badge/daftar tidak ikut menghitungnya sebagai valid.
 const POLL_INTERVAL_MS = 60_000;
+
+// Brief biaya 26 Des 2026 (Log Ingestion Supabase, sampel log 26 Des
+// menunjukkan hook ini dobel traffic -- lihat juga catatan hook dipanggil
+// sekali di App.tsx di bawah): expire_stale_booking_requests (migration
+// 038) SEBELUMNYA dipanggil di SETIAP refresh (tiap poll 60 detik + tiap
+// focus/visibilitychange) -- murah per panggilan, tapi frekuensinya yang
+// jadi beban Log Ingestion kalau tab dibiarkan terbuka lama. Sekarang
+// DITHROTTLE: cuma dipanggil kalau sudah lewat ~5 menit sejak panggilan
+// terakhir (lastExpireAtRef), KECUALI dipaksa (`forceExpire=true`) --
+// dipakai utk 2 titik yang brief minta WAJIB tetap langsung expire: mount
+// awal (pertama kali hook ini aktif, ref masih 0 jadi otomatis lolos
+// throttle) dan saat tab kembali visible (kemungkinan sudah lama
+// tersembunyi, wajar langsung dicek, bukan nunggu sampai 5 menit lagi).
+// Poll 60 detik & window-focus biasa TETAP memanggil refresh() apa adanya
+// (TANPA paksa) -- throttle di dalam refresh() sendiri yang memutuskan
+// apakah RPC-nya sungguhan dipanggil kali ini atau dilewati. Filter
+// `expires_at > now()` di query SELECT (poin 7 di atas) TIDAK diubah --
+// tetap lapis kedua kalau RPC expire belum sempat jalan di antara dua
+// pemanggilan yang di-throttle.
+const EXPIRE_THROTTLE_MS = 5 * 60_000;
 
 export function useBookingRequests(businessId: string | null) {
   const [requests, setRequests] = useState<BookingRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lastExpireAtRef = useRef(0);
 
-  const refresh = useCallback(async () => {
-    if (!supabase || !businessId) {
-      setRequests([]);
+  const refresh = useCallback(
+    async (forceExpire = false) => {
+      if (!supabase || !businessId) {
+        setRequests([]);
+        setLoading(false);
+        return;
+      }
+
+      const now = Date.now();
+      if (forceExpire || now - lastExpireAtRef.current >= EXPIRE_THROTTLE_MS) {
+        lastExpireAtRef.current = now;
+        await supabase.rpc('expire_stale_booking_requests', { p_business_id: businessId });
+      }
+
+      const { data, error: err } = await supabase
+        .from('booking_requests')
+        .select(SELECT_FIELDS)
+        .eq('business_id', businessId)
+        .eq('status', 'menunggu')
+        .gt('expires_at', new Date().toISOString())
+        .order('created_at', { ascending: true });
+
+      if (err) {
+        setError(err.message);
+        setLoading(false);
+        return;
+      }
+      setRequests(((data ?? []) as unknown as RawRow[]).map(mapRow));
+      setError(null);
       setLoading(false);
-      return;
-    }
-
-    await supabase.rpc('expire_stale_booking_requests', { p_business_id: businessId });
-
-    const { data, error: err } = await supabase
-      .from('booking_requests')
-      .select(SELECT_FIELDS)
-      .eq('business_id', businessId)
-      .eq('status', 'menunggu')
-      .gt('expires_at', new Date().toISOString())
-      .order('created_at', { ascending: true });
-
-    if (err) {
-      setError(err.message);
-      setLoading(false);
-      return;
-    }
-    setRequests(((data ?? []) as unknown as RawRow[]).map(mapRow));
-    setError(null);
-    setLoading(false);
-  }, [businessId]);
+    },
+    [businessId],
+  );
 
   // Brief biaya 18 Des 2026: Log Ingestion Supabase membengkak karena
   // polling tetap jalan walau tab tersembunyi. Interval di sini sekarang
@@ -166,7 +190,7 @@ export function useBookingRequests(businessId: string | null) {
   // isDocumentVisible() supaya tidak ikut refresh pas tab baru saja
   // disembunyikan (visibilitychange juga fire ke arah hidden).
   useEffect(() => {
-    refresh();
+    refresh(true); // mount awal -- WAJIB expire sekali (brief 26 Des 2026), ref masih 0 jadi lolos throttle dengan sendirinya juga
 
     function startPolling() {
       if (pollRef.current) return;
@@ -186,7 +210,7 @@ export function useBookingRequests(businessId: string | null) {
     };
     function onVisibilityChange() {
       if (isDocumentVisible()) {
-        refresh();
+        refresh(true); // tab kembali visible -- WAJIB expire (brief 26 Des 2026), lewati throttle biasa
         startPolling();
       } else {
         stopPolling();
@@ -269,3 +293,13 @@ export function useBookingRequests(businessId: string | null) {
     fetchHistoricalRequests,
   };
 }
+
+// Brief biaya 26 Des 2026 (Log Ingestion Supabase) -- hook ini dulu
+// dipanggil DUA KALI terpisah (App.tsx untuk badge Navbar/banner Kalender,
+// TrackingScreen.tsx untuk daftar "Pesanan masuk"), masing-masing dengan
+// polling+expire_stale_booking_requests SENDIRI -- dobel traffic untuk
+// data yang sama persis. Sekarang HANYA dipanggil sekali di App.tsx,
+// hasilnya diteruskan ke TrackingScreen lewat prop `bookingRequests` --
+// tipe ini dipakai di sana supaya bentuknya selalu sinkron dengan hook
+// (bukan diketik ulang manual yang bisa basi kalau hook berubah).
+export type UseBookingRequestsResult = ReturnType<typeof useBookingRequests>;

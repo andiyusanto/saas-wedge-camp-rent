@@ -333,12 +333,15 @@ function App() {
     if (tab !== 'tracking') setTrackingInitialFilter(null);
   }, [tab]);
   const [refreshSignal, setRefreshSignal] = useState(0);
-  // Badge tab + banner Kalender (rencana 2.4 bagian B+C) — instance
-  // terpisah dari yang dipakai TrackingScreen sendiri (poll ringan
-  // masing-masing, bukan realtime, lihat useBookingRequests.ts) supaya
-  // badge/banner tetap jalan walau belum pernah membuka tab Transaksi
-  // Aktif sama sekali.
-  const { pendingCount: pendingRequestCount } = useBookingRequests(business?.id ?? null);
+  // Badge tab + banner Kalender (rencana 2.4 bagian B+C) -- SATU instance
+  // untuk SELURUH app (brief biaya 26 Des 2026, Log Ingestion Supabase
+  // membengkak karena hook ini dulu dipanggil dua kali terpisah di sini
+  // DAN di TrackingScreen, dobel poll+RPC expire_stale_booking_requests
+  // untuk data yang sama persis). Hasil lengkapnya (bukan cuma
+  // pendingCount) diteruskan ke TrackingScreen lewat prop `bookingRequests`
+  // di bawah, supaya daftar "Pesanan masuk"-nya ikut instance yang sama.
+  const bookingRequests = useBookingRequests(business?.id ?? null);
+  const pendingRequestCount = bookingRequests.pendingCount;
   const { subscription, loading: subscriptionLoading, refetch: refetchSubscription } = useSubscription(business?.id ?? null);
   const { isAdmin: isAppAdmin, loading: isAppAdminLoading } = useIsAppAdmin(session);
   const isDemoAccount = isDemoAccountEmail(session?.user.email);
@@ -751,6 +754,7 @@ function App() {
               requestGuideScroll(sectionId);
               setTab('panduan');
             }}
+            bookingRequests={bookingRequests}
           />
         )}
         {tab === 'alat' && (

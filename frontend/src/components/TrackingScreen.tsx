@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import type { Business, MemberRole } from '../hooks/useBusiness';
-import { useBookingRequests } from '../hooks/useBookingRequests';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { useInstallPrompt } from '../hooks/useInstallPrompt';
-import type { BookingRequest } from '../hooks/useBookingRequests';
+import type { BookingRequest, UseBookingRequestsResult } from '../hooks/useBookingRequests';
 import { NewBookingModal } from './NewBookingModal';
 import { apiFetch, API_BASE_URL } from '../lib/api';
 
@@ -129,6 +128,7 @@ export function TrackingScreen({
   writable = true,
   onNavigateToGuide,
   initialFilter,
+  bookingRequests,
 }: {
   session: Session;
   // DP hangus saat batal (Bagian B Gelombang 3, migration 088) -- opsi
@@ -156,6 +156,12 @@ export function TrackingScreen({
   // tab berpindah, lihat App.tsx), jadi menekan tab menu Transaksi Aktif
   // secara manual nanti (initialFilter kosong) tetap kembali ke default.
   initialFilter?: StatusFilter;
+  // Brief biaya 26 Des 2026 (Log Ingestion Supabase) -- diangkat ke
+  // App.tsx jadi SATU instance polling untuk badge Navbar DAN daftar
+  // "Pesanan masuk" di sini (dulu dua instance terpisah, dobel traffic
+  // untuk data yang sama). Diteruskan utuh sebagai prop, bukan dipanggil
+  // ulang di sini.
+  bookingRequests: UseBookingRequestsResult;
 }) {
   const {
     bookings,
@@ -186,7 +192,7 @@ export function TrackingScreen({
     rejectRequest,
     refresh: refreshPendingRequests,
     fetchHistoricalRequests,
-  } = useBookingRequests(business.id);
+  } = bookingRequests;
   const push = usePushNotifications(session, business.id);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialFilter ?? 'all');
   // Pilihan Urutan Transaksi Aktif (brief 7 Des 2026) -- PER PERANGKAT
