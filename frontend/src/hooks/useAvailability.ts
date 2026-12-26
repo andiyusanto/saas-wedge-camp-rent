@@ -35,7 +35,20 @@ export type AvailabilityResponse = {
   items: AvailabilityItem[];
 };
 
-const POLL_MS = 30_000; // ketersediaan stok paling kritis dijaga tetap segar (risiko double-booking)
+// Brief biaya 26 Des 2026 (Log Ingestion Supabase): sampel log 26 Des
+// menunjukkan poll Kalender ini sendirian ~45% dari seluruh log (tiap
+// poll memicu beberapa query backend). Dinaikkan dari 30 detik -- yang
+// SEBELUMNYA dipilih dengan alasan "stok paling kritis dijaga segar,
+// risiko double-booking" -- jadi 60 detik murni untuk MENGURANGI
+// FREKUENSI POLL TAMPILAN, BUKAN melonggarkan jaminan konsistensi stok:
+// validasi stok YANG SEBENARNYA MENENTUKAN (create_booking_atomic,
+// migration 070/090, dalam advisory lock + cek ulang DI DALAM transaksi
+// saat Simpan) TIDAK disentuh sama sekali oleh perubahan ini -- angka
+// yang tampil di layar Kalender cuma bisa selisih maksimal ~1 menit lebih
+// basi dari sebelumnya (30 detik -> 60 detik), tapi staf tetap TIDAK
+// BISA menyimpan transaksi yang melebihi stok sungguhan: backend menolak
+// 409 di titik Simpan terlepas dari kapan tampilan terakhir di-poll.
+const POLL_MS = 60_000;
 
 export function useAvailability(session: Session | null, days = 7, startDate?: string) {
   const path = useMemo(() => {
