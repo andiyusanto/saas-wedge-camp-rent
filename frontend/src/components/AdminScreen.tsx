@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { ChangeEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { Search, ShieldCheck, Wallet, Star, Download, ChevronLeft, ChevronRight } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
@@ -151,6 +152,62 @@ function FounderPriceUntilControl({
         </button>
       )}
     </label>
+  );
+}
+
+// Dropdown pilih Paket (brief 26 Des 2026 poin 3) -- SEBELUMNYA onChange
+// langsung memanggil RPC tanpa konfirmasi. confirm() dipasang langsung di
+// onChange (bukan state+tombol Simpan terpisah, pola sama tiga tombol di
+// atas), TAPI select ini beda dari tombol biasa: browser SUDAH mengubah
+// DOM-nya ke pilihan baru begitu onChange fire, SEBELUM confirm() bahkan
+// muncul. Kalau admin menekan Batal, `value` prop (dari displayPlan(row),
+// belum berubah karena RPC belum dipanggil) tetap sama seperti semula,
+// tapi React TIDAK otomatis menulis ulang DOM select kalau tidak ada
+// render baru dipicu -- select akan tampak "nyangkut" di pilihan baru
+// padahal sebenarnya belum tersimpan. `resetNonce` di sini MURNI buat
+// memaksa re-render (bukan dipakai sebagai key/dibaca di tempat lain)
+// supaya React menyinkronkan ulang DOM ke `value` terkini begitu dibatalkan.
+function PlanSelectControl({
+  row,
+  saving,
+  onChange,
+}: {
+  row: AdminBusinessRow;
+  saving: boolean;
+  onChange: (businessId: string, plan: string) => Promise<void>;
+}) {
+  const [, setResetNonce] = useState(0);
+
+  function handleSelectChange(e: ChangeEvent<HTMLSelectElement>) {
+    const newPlan = e.target.value;
+    const oldPlan = displayPlan(row);
+    if (newPlan === oldPlan) return;
+    const oldLabel = PLAN_OPTIONS.find((opt) => opt.value === oldPlan)?.label ?? oldPlan;
+    const newLabel = PLAN_OPTIONS.find((opt) => opt.value === newPlan)?.label ?? newPlan;
+    const confirmed = window.confirm(
+      `${row.name}\n\nUbah label Paket dari ${oldLabel} menjadi ${newLabel}?\n\n` +
+        'Catatan: field ini MURNI label administratif/pelaporan -- harga sungguhan yang ditampilkan ke vendor tetap dihitung dari tanggal daftar + aturan harga otomatis, bukan dari paket ini.',
+    );
+    if (!confirmed) {
+      setResetNonce((n) => n + 1); // paksa re-render supaya DOM select disinkronkan ulang ke value lama
+      return;
+    }
+    void onChange(row.business_id, newPlan);
+  }
+
+  return (
+    <select
+      value={displayPlan(row)}
+      disabled={saving}
+      onChange={handleSelectChange}
+      className="px-2.5 py-2 rounded-lg bg-white border border-[#DBD5C1] text-xs"
+    >
+      {PLAN_OPTIONS.map((opt) => (
+        <option key={opt.value} value={opt.value}>
+          {opt.label}
+        </option>
+      ))}
+    </select>
   );
 }
 
@@ -387,13 +444,22 @@ export function AdminScreen({ session }: { session: Session }) {
                 )}
                 <button
                   disabled={founderSavingId === row.business_id}
-                  onClick={() =>
-                    handleFounderOverride(
-                      row.business_id,
-                      !isFounderEligible(row.signed_up_at, row.founder_override),
-                      false,
-                    )
-                  }
+                  onClick={() => {
+                    const willBeFounder = !isFounderEligible(row.signed_up_at, row.founder_override);
+                    // Brief 26 Des 2026 poin 3 (lanjutan perbaikan "Berlaku
+                    // s/d") -- tombol ini SEBELUMNYA autosave langsung tanpa
+                    // konfirmasi apa pun, pola yang sama dengan insiden
+                    // founder_price_until. window.confirm() di sini, BUKAN
+                    // state lokal + tombol Simpan terpisah (beda dari
+                    // founder_price_until) -- tombol ini murni toggle,
+                    // tidak ada nilai menengah untuk didraf.
+                    const confirmed = window.confirm(
+                      `${row.name}\n\n${willBeFounder ? 'Tandai' : 'Batalkan'} status Pendiri (override manual) untuk rental ini?\n\n` +
+                        `Dampak: harga yang ditampilkan ke vendor ${willBeFounder ? 'langsung jadi Pendiri (39rb)' : 'kembali mengikuti aturan otomatis berdasarkan tanggal daftar (bisa Pendiri/Perkenalan/Normal)'}.`,
+                    );
+                    if (!confirmed) return;
+                    void handleFounderOverride(row.business_id, willBeFounder, false);
+                  }}
                   className="text-[10px] font-semibold px-2 py-0.5 rounded-full border border-[#DBD5C1] text-[#6E6853] hover:bg-[#F1EEE2] transition disabled:opacity-50"
                 >
                   {isFounderEligible(row.signed_up_at, row.founder_override) ? 'Batalkan Pendiri' : 'Tandai Pendiri'}
@@ -401,7 +467,14 @@ export function AdminScreen({ session }: { session: Session }) {
                 {row.founder_override !== null && (
                   <button
                     disabled={founderSavingId === row.business_id}
-                    onClick={() => handleFounderOverride(row.business_id, false, true)}
+                    onClick={() => {
+                      const confirmed = window.confirm(
+                        `${row.name}\n\nKembalikan status Pendiri ke aturan OTOMATIS (hapus override manual: ${row.founder_override ? 'Pendiri' : 'Bukan Pendiri'})?\n\n` +
+                          'Dampak: status Pendiri rental ini akan mengikuti aturan tanggal daftar lagi, bukan override manual yang sedang aktif sekarang.',
+                      );
+                      if (!confirmed) return;
+                      void handleFounderOverride(row.business_id, false, true);
+                    }}
                     className="text-[10px] font-semibold px-2 py-0.5 rounded-full border border-[#DBD5C1] text-[#6E6853] hover:bg-[#F1EEE2] transition disabled:opacity-50"
                   >
                     Kembalikan ke otomatis
@@ -442,7 +515,17 @@ export function AdminScreen({ session }: { session: Session }) {
                 )}
                 <button
                   disabled={founderSavingId === row.business_id}
-                  onClick={() => handlePerkenalanLockedForeverToggle(row.business_id, !row.perkenalan_locked_forever)}
+                  onClick={() => {
+                    const willBeLocked = !row.perkenalan_locked_forever;
+                    const confirmed = window.confirm(
+                      `${row.name}\n\n${willBeLocked ? 'Kunci' : 'Cabut kunci'} status "harga 49rb selamanya" untuk rental ini?\n\n` +
+                        (willBeLocked
+                          ? 'Dampak: rental ini TIDAK PERNAH kembali ke harga Normal (69rb) lagi, walau langganannya putus.'
+                          : 'Dampak: rental ini kembali mengikuti aturan harga normal (bisa naik ke Normal/69rb kalau langganannya putus, tergantung status Pendiri).'),
+                    );
+                    if (!confirmed) return;
+                    void handlePerkenalanLockedForeverToggle(row.business_id, willBeLocked);
+                  }}
                   className="text-[10px] font-semibold px-2 py-0.5 rounded-full border border-[#DBD5C1] text-[#6E6853] hover:bg-[#F1EEE2] transition disabled:opacity-50"
                 >
                   {row.perkenalan_locked_forever ? 'Cabut kunci 49 selamanya' : 'Kunci 49 selamanya'}
@@ -457,18 +540,11 @@ export function AdminScreen({ session }: { session: Session }) {
                 habis dipakai nama/email panjang. flex-wrap membiarkan
                 tombol turun ke baris sendiri kalau memang tidak muat. */}
             <div className="flex items-center gap-2 flex-wrap">
-              <select
-                value={displayPlan(row)}
-                disabled={planSavingId === row.business_id}
-                onChange={(e) => handlePlanChange(row.business_id, e.target.value)}
-                className="px-2.5 py-2 rounded-lg bg-white border border-[#DBD5C1] text-xs"
-              >
-                {PLAN_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+              <PlanSelectControl
+                row={row}
+                saving={planSavingId === row.business_id}
+                onChange={handlePlanChange}
+              />
               <button
                 onClick={() => setPaymentTarget(row)}
                 className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#A65C2A] hover:bg-[#9E5524] text-white font-semibold text-xs shadow-sm transition"
