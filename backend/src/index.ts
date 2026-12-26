@@ -17,6 +17,7 @@ import pricingRouter from './routes/pricing.js';
 import referralsRouter from './routes/referrals.js';
 import adminConfigRouter from './routes/adminConfig.js';
 import salesRouter from './routes/sales.js';
+import { requestMetricsMiddleware, startRequestMetricsLogger } from './lib/requestMetrics.js';
 
 // Node global fetch (dipakai @supabase/supabase-js) nyimpen koneksi
 // keep-alive lebih lama dari idle timeout sisi Supabase/Cloudflare — begitu
@@ -39,6 +40,11 @@ app.use(cors({ origin: process.env.FRONTEND_ORIGIN ?? 'http://localhost:5173' })
 // Default 100kb terlalu kecil buat foto ter-resize (base64 nambah ~33%
 // ukurannya) — lihat routes/uploads.ts.
 app.use(express.json({ limit: '8mb' }));
+// Brief biaya 26 Des 2026 (poin 6B) -- dipasang SEBELUM semua router
+// supaya res.on('finish') di dalamnya menangkap SETIAP request yang
+// benar-benar masuk (termasuk yang 404), lihat lib/requestMetrics.ts.
+app.use(requestMetricsMiddleware);
+startRequestMetricsLogger();
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok' });
