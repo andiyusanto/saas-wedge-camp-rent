@@ -16,7 +16,7 @@
 
 Sewalog adalah aplikasi web untuk membantu usaha rental alat kamping dan
 outdoor mengelola stok, mencatat transaksi sewa, serta memantau jaminan dan
-denda. Sewalog dikelola oleh PT Perorangan Markabam Notodesun Digital
+denda. Sewalog dikelola oleh PT MARKABAM NOTODESUN DIGITAL
 ("kami"). Dengan mendaftar atau memakai Sewalog, kamu ("pengguna" atau
 "rental") menyetujui syarat berikut.
 
@@ -117,7 +117,7 @@ keluhan dapat disampaikan ke WhatsApp 0896-4945-4000 atau sewalogdotcomcorp@gmai
 
 ## 1. Siapa kami
 
-Sewalog dikelola oleh PT Perorangan Markabam Notodesun Digital.
+Sewalog dikelola oleh PT MARKABAM NOTODESUN DIGITAL.
 
 ## 2. Data yang kami simpan
 
