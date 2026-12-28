@@ -1,9 +1,15 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabaseClient';
 import type { DurationLabelStyle, RentalDayMode } from '../utils/formatters';
 import type { BusinessTimezone } from './useRegencies';
 import { mapBusinessCheckViolation } from '../utils/businessCheckErrors';
+import { fetchWithRetry } from '../utils/retryableError';
+
+// Error yang disurfacing ke UI (App.tsx) -- bukan cuma string pesan mentah,
+// supaya layar "Gagal Memuat Usaha" bisa menampilkan kode singkat non-teknis
+// (brief 28 Des 2026, poin 3) tanpa pernah menampilkan pesan Postgres asli.
+export type BusinessError = { message: string; code?: string | null };
 
 export type Business = {
   id: string;
@@ -108,7 +114,7 @@ export function useBusiness(session: Session | null, authLoading: boolean) {
   const [business, setBusiness] = useState<Business | null>(null);
   const [role, setRole] = useState<MemberRole | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<BusinessError | null>(null);
   // User id TERAKHIR yang hasil fetch-nya sudah tersimpan di business/role
   // di atas (null = belum pernah fetch sama sekali, atau fetch terakhir
   // untuk "tidak ada session"). Dipakai di bawah untuk mendeteksi momen
@@ -121,8 +127,27 @@ export function useBusiness(session: Session | null, authLoading: boolean) {
   // ini soal transisi session null->ada SETELAH authLoading sudah settle.
   const [fetchedForUserId, setFetchedForUserId] = useState<string | null>(null);
 
+  // Generasi invocation refresh() TERAKHIR -- useEffect di bawah memanggil
+  // refresh() ulang tiap kali `session` berganti IDENTITAS objek (bukan
+  // cuma user id-nya), dan ditemukan lewat Playwright (brief 28 Des 2026)
+  // bahwa ini bisa terjadi BEBERAPA KALI dalam hitungan detik pada satu
+  // reload halaman yang sama (supabase-js memancarkan event auth beberapa
+  // kali berurutan) -- sebelum retry ditambahkan ini harmless (tiap
+  // invocation instan, yang terakhir menang begitu saja), tapi SEKARANG
+  // tiap invocation bisa menghabiskan waktu lama (retry+timeout), jadi
+  // invocation LAMA yang baru selesai belakangan (lebih lambat dari yang
+  // lebih baru) tidak boleh menimpa state dengan hasil basi. Dicek sebelum
+  // tiap setState hasil fetch DAN diteruskan ke fetchWithRetry supaya
+  // invocation basi berhenti retry secepatnya, bukan terus mencoba di
+  // latar belakang sampai timeout/retry-nya sendiri habis.
+  const refreshGenerationRef = useRef(0);
+
   const refresh = useCallback(async () => {
+    const myGeneration = ++refreshGenerationRef.current;
+    const isStale = () => refreshGenerationRef.current !== myGeneration;
+
     if (!supabase || !session) {
+      if (isStale()) return;
       setBusiness(null);
       setRole(null);
       setError(null);
@@ -133,10 +158,44 @@ export function useBusiness(session: Session | null, authLoading: boolean) {
 
     setLoading(true);
     // RLS (members_select_own_business) sudah membatasi ke baris milik user ini.
-    const { data, error: queryError } = await supabase
-      .from('businesses')
-      .select('id, name, owner_name, phone, address, regency_id, district_id, late_tolerance_hours, logo_url, rental_day_mode, duration_label_style, timezone, min_rental_days, max_rental_days, reschedule_deadline_days, return_deadline_time, return_deadline_next_day, late_fee_mode, late_fee_per_hour, late_fee_per_hour_cap_enabled, late_fee_custom_tiers, voucher_enabled, voucher_every_n_rentals, voucher_min_rental_value, voucher_type, voucher_value, voucher_percent_cap, voucher_combine_with_member_discount, referral_code, created_at')
-      .maybeSingle();
+    // Retry otomatis (brief 28 Des 2026) -- "Gagal Memuat Usaha" sering
+    // muncul di HP vendor untuk gangguan SEMENTARA (jaringan putus sesaat,
+    // 401/JWT expired tepat saat token sedang disegarkan -- dikonfirmasi
+    // nyata lewat log Supabase 26 Des: refresh_token dan request ber-token-
+    // lama terjadi di detik yang sama -- ATAU request yang menggantung
+    // tanpa pernah sampai/balik dari server sama sekali, lihat log Supabase
+    // 24 jam yang menunjukkan SEMUA request businesses berstatus 200,
+    // konsisten dengan video vendor "layar abu-abu lama dulu" sebelum
+    // error, makanya tiap percobaan dibatasi timeout lewat AbortController,
+    // lihat DEFAULT_ATTEMPT_TIMEOUT_MS) yang sebenarnya bisa pulih sendiri
+    // kalau dicoba ulang. `loading` TETAP true sepanjang retry (tidak
+    // pernah flip ke error sampai retry benar-benar habis), lihat
+    // fetchWithRetry (utils/retryableError.ts) untuk klasifikasi
+    // retryable-vs-tidak (PGRST116 "multiple rows" TIDAK pernah diretry --
+    // itu soal data, bukan gangguan sementara, lihat komentar di bawah).
+    const client = supabase;
+    // `.retry(false)`: postgrest-js (sejak 2.x versi terbaru) PUNYA retry
+    // bawaan sendiri (3x, exponential 1s/2s/4s, aktif default) untuk error
+    // jaringan mentah -- kalau TIDAK dimatikan, retry kita di bawah
+    // (fetchWithRetry) jadi BERSARANG di atas retry bawaan itu (sampai 4×4
+    // percobaan, ~35 detik sebelum benar-benar menyerah), ditemukan lewat
+    // Playwright nyata (bukan dugaan) saat layar error tidak kunjung
+    // muncul walau sudah ditunggu 20 detik. Retry bawaan itu juga TIDAK
+    // tahu soal 401/PGRST301 (cuma network-error mentah + status
+    // 520/503) jadi tidak menggantikan klasifikasi kita. Mematikannya di
+    // sini membuat satu panggilan `run()` = SATU percobaan sungguhan,
+    // selaras dengan hitungan percobaan/timeout di fetchWithRetry.
+    const { data, error: queryError, cancelled } = await fetchWithRetry<Business>(
+      async (signal) =>
+        client
+          .from('businesses')
+          .select('id, name, owner_name, phone, address, regency_id, district_id, late_tolerance_hours, logo_url, rental_day_mode, duration_label_style, timezone, min_rental_days, max_rental_days, reschedule_deadline_days, return_deadline_time, return_deadline_next_day, late_fee_mode, late_fee_per_hour, late_fee_per_hour_cap_enabled, late_fee_custom_tiers, voucher_enabled, voucher_every_n_rentals, voucher_min_rental_value, voucher_type, voucher_value, voucher_percent_cap, voucher_combine_with_member_discount, referral_code, created_at')
+          .abortSignal(signal)
+          .retry(false)
+          .maybeSingle(),
+      { isCancelled: isStale },
+    );
+    if (cancelled || isStale()) return;
 
     // PENTING: error di sini (mis. PGRST116 "multiple rows" kalau akun ini
     // somehow jadi anggota lebih dari satu business — lihat diskusi soal
@@ -147,11 +206,13 @@ export function useBusiness(session: Session | null, authLoading: boolean) {
     // disimpan dan ditampilkan (lihat App.tsx), bukan ditimpa jadi
     // OnboardingScreen yang bisa bikin user tanpa sadar membuat business
     // baru lagi. Ini BUKAN fitur pindah-bisnis/multi-bisnis — cuma
-    // berhenti menyembunyikan errornya.
+    // berhenti menyembunyikan errornya. PGRST116 jenis ini TIDAK diretry
+    // (lihat isRetryableError) karena mengulang query tidak mengubah
+    // jumlah baris di database -- hasilnya akan selalu sama.
     if (queryError) {
       setBusiness(null);
       setRole(null);
-      setError(queryError.message);
+      setError({ message: queryError.message ?? '', code: queryError.code });
       setLoading(false);
       setFetchedForUserId(session.user.id);
       return;
@@ -163,21 +224,47 @@ export function useBusiness(session: Session | null, authLoading: boolean) {
     if (data) {
       // Dipakai buat menyembunyikan menu Kelola Karyawan dari karyawan
       // (lihat migration 014 — pengecualian pertama dari prinsip "karyawan
-      // akses penuh", khusus manajemen tim).
-      const { data: memberRow } = await supabase
-        .from('business_members')
-        .select('role')
-        .eq('business_id', data.id)
-        .eq('user_id', session.user.id)
-        .maybeSingle();
+      // akses penuh", khusus manajemen tim). Query ringan (satu baris by
+      // PK+unique), tapi tetap lewat retry yang sama supaya gangguan
+      // sementara yang sama (401/jaringan) tidak membuat role "hilang"
+      // (null) padahal business-nya sendiri berhasil dimuat.
+      const { data: memberRow, cancelled: roleCancelled } = await fetchWithRetry<{ role: string }>(
+        async (signal) =>
+          client
+            .from('business_members')
+            .select('role')
+            .eq('business_id', data.id)
+            .eq('user_id', session.user.id)
+            .abortSignal(signal)
+            .retry(false)
+            .maybeSingle(),
+        { isCancelled: isStale },
+      );
+      if (roleCancelled || isStale()) return;
       setRole((memberRow?.role as MemberRole) ?? null);
     } else {
       setRole(null);
     }
 
+    if (isStale()) return;
     setLoading(false);
     setFetchedForUserId(session.user.id);
-  }, [session]);
+    // Sengaja memoize di user id, BUKAN identitas objek `session` --
+    // ditemukan lewat Playwright (brief 28 Des 2026) bahwa supabase-js
+    // memancarkan `onAuthStateChange` dengan objek `session` BARU
+    // beberapa kali berturut-turut untuk USER YANG SAMA (mis. token
+    // internal disegarkan tanpa user berganti), dan effect di bawah yang
+    // bergantung ke identitas `refresh` ini akan memulai ULANG seluruh
+    // siklus retry dari nol tiap kali itu terjadi -- membuat error
+    // sementara yang gagal terus-menerus TIDAK PERNAH sempat tersurfacing
+    // (selalu "diselamatkan" oleh invocation baru sebelum retry lama
+    // habis). Query di dalam closure ini cuma membaca `session.user.id`
+    // (tidak pernah membaca token mentahnya) -- Supabase client sendiri
+    // yang mengurus token aktif secara internal -- jadi closure yang
+    // "basi" terhadap objek `session` lama aman dipakai selama user id-
+    // nya sama persis.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.user?.id]);
 
   // Belum settled untuk session SAAT INI selama user id-nya belum cocok
   // dengan fetch terakhir yang tersimpan -- lihat komentar fetchedForUserId
