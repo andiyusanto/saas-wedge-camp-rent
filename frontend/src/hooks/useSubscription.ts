@@ -81,6 +81,20 @@ async function fetchSubscription(businessId: string): Promise<Subscription> {
 export function useSubscription(businessId: string | null) {
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [loading, setLoading] = useState(true);
+  // Dibaca BARENG `loading` lewat `settledForBusinessId` di bawah -- bug
+  // "layar dua kali" 28 Des 2026 (Playwright): efek ini cuma SET
+  // loading=true SETELAH commit (effects jalan pasca-render), jadi pada
+  // render PERTAMA `businessId` berubah dari null ke id asli (begitu
+  // useBusiness selesai), `loading` di sini masih nilai LAMA (false, dari
+  // mount awal businessId=null) selama SATU render -- App.tsx sempat
+  // lolos gate (subscriptionLoading saat itu false) dan merender penuh,
+  // baru di render BERIKUTNYA efek ini benar2 set loading=true, bikin
+  // app blank total LAGI sesaat setelah sempat tampil. Dengan
+  // `fetchedForBusinessId` (pola sama `fetchedForUserId`/
+  // `settledForSession` di useBusiness.ts), gate-nya SUDAH true pada
+  // render yang sama business.id pertama kali tersedia -- tidak ada lagi
+  // celah satu-render itu.
+  const [fetchedForBusinessId, setFetchedForBusinessId] = useState<string | null>(null);
   const lastFetchedAtRef = useRef(0);
 
   useEffect(() => {
@@ -98,6 +112,7 @@ export function useSubscription(businessId: string | null) {
       if (!supabase || !businessId) {
         setSubscription(null);
         setLoading(false);
+        setFetchedForBusinessId(null);
         return;
       }
       setLoading(true);
@@ -113,7 +128,10 @@ export function useSubscription(businessId: string | null) {
         if (cancelled) return;
         setSubscription(null);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+          setFetchedForBusinessId(businessId);
+        }
       }
     }
 
@@ -123,6 +141,10 @@ export function useSubscription(businessId: string | null) {
       cancelled = true;
     };
   }, [businessId]);
+
+  const settledForBusinessId = businessId === null
+    ? fetchedForBusinessId === null
+    : fetchedForBusinessId === businessId;
 
   // Dipanggil dari luar (App.tsx) saat tab Langganan dibuka / tab browser
   // jadi visible lagi -- lihat bug report 16 Des 2026: Catat Pembayaran
@@ -145,5 +167,5 @@ export function useSubscription(businessId: string | null) {
       });
   }, [businessId]);
 
-  return { subscription, loading, refetch };
+  return { subscription, loading: loading || !settledForBusinessId, refetch };
 }
