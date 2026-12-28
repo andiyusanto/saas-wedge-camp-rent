@@ -5,6 +5,7 @@ import { supabase } from './lib/supabaseClient';
 import { useAuth } from './hooks/useAuth';
 import { markIntentionalLogout, clearIntentionalLogoutMarker } from './lib/intentionalLogout';
 import { useBusiness } from './hooks/useBusiness';
+import { shortErrorLabel } from './utils/retryableError';
 import { useReceiptMapsUrl } from './hooks/useReceiptMapsUrl';
 import { useBookingRequests } from './hooks/useBookingRequests';
 import { useSubscription } from './hooks/useSubscription';
@@ -319,6 +320,49 @@ function App() {
     refresh: refreshBusiness,
     updateBusiness,
   } = useBusiness(session, authLoading);
+  // Retry otomatis sekali saat koneksi pulih ('online') atau tab kembali
+  // terlihat (visibilitychange ke visible) SELAMA layar "Gagal Memuat
+  // Usaha" sedang tampil (brief 28 Des 2026 poin 2) -- error sementara
+  // (jaringan putus sebentar, token baru selesai disegarkan) sering pulih
+  // sendiri begitu user kembali ke app/tab, tanpa harus menekan "Coba
+  // Lagi" manual. Listener dipasang/dilepas ulang tiap kali businessError
+  // berubah (termasuk jadi null setelah retry berhasil), jadi tidak ada
+  // listener menumpuk dan tidak jalan lagi begitu error sudah hilang.
+  useEffect(() => {
+    if (!businessError) return;
+    const retryOnce = () => {
+      refreshBusiness();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') retryOnce();
+    };
+    window.addEventListener('online', retryOnce);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('online', retryOnce);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [businessError, refreshBusiness]);
+  // Status online/offline BROWSER (brief 28 Des 2026, tambahan koordinator)
+  // -- layar "Gagal Memuat Usaha" dipecah jadi dua versi tergantung ini:
+  // "Tidak Ada Koneksi Internet" selama benar-benar offline (penyebabnya
+  // jelas, tidak perlu kode error teknis), "Gagal Memuat Usaha" kalau
+  // online tapi tetap gagal setelah retry habis (penyebab tidak jelas,
+  // makanya ada kode error singkat). Dipantau lewat event 'online'/
+  // 'offline' (BUKAN cuma dicek sekali saat render) supaya layar
+  // berganti otomatis begitu status koneksi berubah, independen dari
+  // effect retry di atas.
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
   // Cache foto penyewa (brief biaya 26 Des 2026) -- jaring pengaman kalau
   // business.id berganti TANPA logout penuh (app ini belum punya UI ganti
   // business beneran, non-goal CLAUDE.md bagian 8, tapi tetap dijaga di
@@ -624,18 +668,37 @@ function App() {
     // Pesan teknis dari Postgres/PostgREST (mis. "multiple rows returned")
     // disimpan di console buat dukungan/debug, tapi TIDAK ditampilkan
     // mentah-mentah ke vendor — bukan non-technical-friendly (CLAUDE.md
-    // bagian 3).
+    // bagian 3). Cuma kode/label pendek (shortErrorLabel, tanpa data
+    // pribadi) yang ditampilkan di layar supaya tangkapan layar vendor
+    // terbaca jelas oleh dukungan (brief 28 Des 2026 poin 3).
     console.error('Gagal memuat business:', businessError);
+    // Dua versi (tambahan koordinator 28 Des 2026): offline punya
+    // penyebab yang sudah jelas (tidak perlu kode error), online-tapi-
+    // gagal tidak jelas penyebabnya (kode error singkat membantu
+    // dukungan). `isOnline` dipantau lewat event, bukan dicek sekali --
+    // layar ini otomatis berganti kalau status koneksi berubah SELAGI
+    // layar ini terbuka.
     return (
       <main className="min-h-screen flex items-center justify-center p-4 bg-[#F1EEE2]">
         <div className="w-full max-w-sm bg-[#FBFAF4] rounded-2xl border border-[#DBD5C1] shadow-sm p-6 text-center">
-          <h2 className="text-lg font-bold text-[#A8412E]">Gagal Memuat Usaha</h2>
-          <p className="text-xs text-[#6E6853] mt-2">
-            Ada masalah saat memuat data usahamu. Coba muat ulang halaman ini.
-          </p>
-          <p className="text-xs text-[#6E6853] mt-2">
-            Hubungi dukungan Sewalog kalau pesan ini terus muncul setelah dicoba lagi.
-          </p>
+          {isOnline ? (
+            <>
+              <h2 className="text-lg font-bold text-[#A8412E]">Gagal Memuat Usaha</h2>
+              <p className="text-xs text-[#6E6853] mt-2">
+                Koneksi internet mungkin sedang lemah. Coba pindah ke WiFi atau data seluler, lalu tekan Coba Lagi.
+              </p>
+              <p className="text-[11px] text-[#6E6853]/70 mt-3">
+                Kalau pesan ini terus muncul, hubungi dukungan Sewalog. {shortErrorLabel(businessError)}
+              </p>
+            </>
+          ) : (
+            <>
+              <h2 className="text-lg font-bold text-[#A8412E]">Tidak Ada Koneksi Internet</h2>
+              <p className="text-xs text-[#6E6853] mt-2">
+                Periksa sinyal atau WiFi kamu. Sewalog akan mencoba lagi otomatis begitu internet tersambung.
+              </p>
+            </>
+          )}
           <button
             onClick={() => refreshBusiness()}
             className="w-full mt-4 px-4 py-2.5 rounded-xl bg-[#2B4739] hover:bg-[#1E3429] text-white font-bold text-sm shadow-sm transition active:scale-95"
