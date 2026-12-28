@@ -6,6 +6,7 @@ import { MoneyInput } from './MoneyInput';
 import { numberToCanonicalDigits } from '../utils/money';
 import type { TrackingBooking } from '../hooks/useTrackings';
 import { apiFetch } from '../lib/api';
+import { translateNetworkError } from '../utils/retryableError';
 import {
   formatDateIndo,
   depositLabel,
@@ -183,7 +184,10 @@ export function ReturnModal({
       });
     } catch (err) {
       setSubmitting(false);
-      setError((err as Error).message);
+      const message = (err as Error).message;
+      // Pesan browser mentah diganti kalimat Indonesia (brief lanjutan 28
+      // Des 2026) -- data isian tidak hilang, cuma teks error yang diganti.
+      setError(translateNetworkError({ message }, 'save') ?? message);
       return;
     }
     setSubmitting(false);

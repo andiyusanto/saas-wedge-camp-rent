@@ -45,6 +45,7 @@ import {
 } from '../utils/formatters';
 import { useCustomerVouchers } from '../hooks/useCustomerVouchers';
 import { mapBookingSubmitError } from '../utils/bookingSubmitErrors';
+import { translateNetworkError } from '../utils/retryableError';
 
 // Paket Alat Tahap 1 (brief 15 Nov 2026, migration 064) — satu paket
 // "dipecah" jadi booking_items per komponen TEPAT di sini (sebelum POST
@@ -1366,7 +1367,7 @@ export function NewBookingModal({
       setCustomerPhotoKey(key);
       setCustomerPhotoPreview(previewDataUrl);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mengunggah foto.');
+      { const message = err instanceof Error ? err.message : 'Gagal mengunggah foto.'; setError(translateNetworkError({ message }, 'save') ?? message); }
     } finally {
       setUploadingPhoto(false);
     }
@@ -1514,7 +1515,11 @@ export function NewBookingModal({
       });
     } catch (err) {
       setSubmitting(false);
-      setError(mapBookingSubmitError((err as Error).message));
+      const message = (err as Error).message;
+      // Jaringan/timeout diterjemahkan dulu (brief lanjutan 28 Des 2026,
+      // data isian TIDAK hilang) -- baru kalau bukan itu, lewat
+      // mapBookingSubmitError seperti biasa.
+      setError(translateNetworkError({ message }, 'save') ?? mapBookingSubmitError(message));
       return;
     }
     setSubmitting(false);

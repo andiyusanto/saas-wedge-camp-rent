@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabaseClient';
 import { apiFetch } from '../lib/api';
+import { translateNetworkError } from '../utils/retryableError';
 
 // Order Jasa (laundry & reparasi, brief Gelombang 3, migration 085) --
 // dibangun DI ATAS Jual Cepat/sales. Hook ini CUMA untuk daftar "Order
@@ -127,7 +128,7 @@ export function useServiceOrders(session: Session, businessId: string) {
       await refresh();
       return { error: null };
     } catch (err) {
-      return { error: err instanceof Error ? err.message : 'Gagal mengubah harga.' };
+      { const message = err instanceof Error ? err.message : 'Gagal mengubah harga.'; return { error: translateNetworkError({ message }, 'save') ?? message }; }
     }
   }
 
@@ -144,7 +145,7 @@ export function useServiceOrders(session: Session, businessId: string) {
       await refresh();
       return { error: null };
     } catch (err) {
-      return { error: err instanceof Error ? err.message : 'Gagal mengubah status.' };
+      { const message = err instanceof Error ? err.message : 'Gagal mengubah status.'; return { error: translateNetworkError({ message }, 'save') ?? message }; }
     }
   }
 
@@ -162,7 +163,7 @@ export function useServiceOrders(session: Session, businessId: string) {
       await refresh();
       return { error: null };
     } catch (err) {
-      return { error: err instanceof Error ? err.message : 'Gagal membatalkan order.' };
+      { const message = err instanceof Error ? err.message : 'Gagal membatalkan order.'; return { error: translateNetworkError({ message }, 'save') ?? message }; }
     }
   }
 

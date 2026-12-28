@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { apiFetch } from '../lib/api';
 import { isDocumentVisible } from '../utils/visibility';
 import { subscribeToIdleChange } from '../utils/idle';
+import { translateNetworkError } from '../utils/retryableError';
 
 // Hook-factory generik buat "GET satu resource, lacak loading/error, refresh
 // manual + polling opsional" — dulu useAvailability.ts dan useTrackings.ts
@@ -29,7 +30,11 @@ export function useApiResource<T>(
       const body = await apiFetch<T>(session, path);
       setData(body);
     } catch (err) {
-      setError((err as Error).message);
+      const message = (err as Error).message;
+      // Pesan browser mentah ("Failed to fetch", "Load failed", dsb)
+      // diganti kalimat Indonesia (brief lanjutan 28 Des 2026) -- error
+      // LAIN (validasi, dsb) tetap tampil apa adanya.
+      setError(translateNetworkError({ message }, 'load') ?? message);
     } finally {
       setLoading(false);
     }

@@ -8,6 +8,7 @@ import { useCustomerSearch } from '../hooks/useCustomerSearch';
 import type { CustomerMatch } from '../hooks/useCustomerSearch';
 import { formatIDR } from '../utils/formatters';
 import type { SaleReceiptData } from '../utils/formatters';
+import { translateNetworkError } from '../utils/retryableError';
 import { filterKeepingSelected } from '../utils/search';
 import { apiFetch } from '../lib/api';
 import { MoneyInput } from './MoneyInput';
@@ -206,7 +207,8 @@ export function QuickSaleModal({
       };
       onSaved(receipt);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan penjualan.');
+      const message = err instanceof Error ? err.message : 'Gagal menyimpan penjualan.';
+      setError(translateNetworkError({ message }, 'save') ?? message);
     } finally {
       setSaving(false);
     }

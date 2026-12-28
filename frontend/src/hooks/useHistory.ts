@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabaseClient';
 import { todayStr, tzOffsetSuffix } from '../utils/formatters';
 import type { RentalDayMode } from '../utils/formatters';
 import { isMoneyDepositHeld } from '../utils/depositSummary';
+import { translateNetworkError } from '../utils/retryableError';
 
 export type HistoryBookingItem = {
   item_id: string | null;
@@ -796,7 +797,10 @@ export function useHistory(
     ]);
 
     if (pageError || saleError) {
-      setError(pageError ?? saleError);
+      const message = pageError ?? saleError ?? '';
+      // Pesan browser mentah diganti kalimat Indonesia (brief lanjutan 28
+      // Des 2026) -- error lain (mis. RLS/constraint) tetap apa adanya.
+      setError(translateNetworkError({ message }, 'load') ?? message);
       setLoading(false);
       return;
     }
