@@ -3,7 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { apiFetch } from '../lib/api';
 import { isDocumentVisible } from '../utils/visibility';
 import { subscribeToIdleChange } from '../utils/idle';
-import { translateNetworkError } from '../utils/retryableError';
+import { fetchApiWithRetry, translateApiError } from '../utils/retryableError';
 
 // Hook-factory generik buat "GET satu resource, lacak loading/error, refresh
 // manual + polling opsional" — dulu useAvailability.ts dan useTrackings.ts
@@ -19,25 +19,60 @@ export function useApiResource<T>(
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Generation guard (pola sama useBusiness.ts) -- cegah refresh() yang
+  // tumpang tindih (poll berikutnya mulai sebelum retry punya refresh()
+  // sebelumnya selesai) saling menimpa state satu sama lain.
+  const generationRef = useRef(0);
+
   const refresh = useCallback(async () => {
     if (!session || !path) {
       setLoading(false);
       return;
     }
 
+    const myGeneration = ++generationRef.current;
+    const isStale = () => generationRef.current !== myGeneration;
+
     setError(null);
-    try {
-      const body = await apiFetch<T>(session, path);
+    // Retry otomatis (brief lanjutan 28 Des 2026, lanjutan dari retry
+    // useBusiness.ts) -- HANYA untuk GET ini, TIDAK PERNAH untuk
+    // POST/PATCH/DELETE (lihat useTrackings.ts dkk, tidak disentuh).
+    // Transient = jaringan/timeout/5xx (lihat isRetryableApiError);
+    // 4xx (termasuk 401 yang sudah dicoba refresh token sekali di dalam
+    // apiFetch sendiri) TIDAK diretry -- mengulang tidak mengubah hasil.
+    const { data: body, error: fetchError, cancelled } = await fetchApiWithRetry<T>(
+      (signal) => apiFetch<T>(session, path, { signal }),
+      { isCancelled: isStale },
+    );
+    if (cancelled || isStale()) return;
+
+    if (fetchError) {
+      // Koreksi koordinator 28 Des 2026: log Render 24-28 Des TIDAK
+      // menunjukkan backend mati (restart cuma saat deploy, metrics
+      // 15-menit tidak putus) -- "Failed to fetch" yang dilaporkan
+      // vendor lebih mungkin request yang terputus SELAGI tab/app di
+      // latar belakang (HP terkunci), bukan backend sungguhan tidak
+      // terjangkau. Kegagalan yang BARU diketahui saat tab tersembunyi
+      // TIDAK ditampilkan sebagai error -- data lama (kalau ada) tetap
+      // apa adanya, dan listener visibilitychange di bawah (sudah ada
+      // sebelum brief ini) akan memuat ulang diam-diam begitu tab aktif
+      // lagi, tanpa pernah menunjukkan error dari kegagalan yang
+      // terjadi saat tidak aktif.
+      if (!isDocumentVisible()) {
+        setLoading(false);
+        return;
+      }
+      const message = fetchError.message;
+      const status = (fetchError as { status?: number } | null)?.status;
+      // Pesan jaringan/5xx mentah diganti kalimat Indonesia (brief
+      // lanjutan 28 Des 2026, cakupan lebih luas dari translateNetworkError
+      // -- lihat translateApiError) -- error LOGIKA (4xx, dsb) tetap
+      // tampil apa adanya.
+      setError(translateApiError({ message, status }, 'load') ?? message);
+    } else {
       setData(body);
-    } catch (err) {
-      const message = (err as Error).message;
-      // Pesan browser mentah ("Failed to fetch", "Load failed", dsb)
-      // diganti kalimat Indonesia (brief lanjutan 28 Des 2026) -- error
-      // LAIN (validasi, dsb) tetap tampil apa adanya.
-      setError(translateNetworkError({ message }, 'load') ?? message);
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   }, [session, path]);
 
   useEffect(() => {

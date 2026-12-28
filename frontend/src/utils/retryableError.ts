@@ -240,12 +240,122 @@ export function isNetworkOrTimeoutError(error: RetryableErrorLike | null | undef
  * (risiko transaksi dobel) -- ini CUMA mengganti teksnya, staf tetap harus
  * menekan tombol Simpan/dsb lagi secara manual.
  */
+const NETWORK_ERROR_TEXT_SAVE =
+  'Belum tersimpan karena koneksi internet terputus. Data yang kamu isi masih ada, periksa sinyal lalu tekan Simpan lagi.';
+const NETWORK_ERROR_TEXT_LOAD = 'Koneksi internet terputus atau lemah. Periksa sinyal atau WiFi, lalu coba lagi.';
+
 export function translateNetworkError(
   error: RetryableErrorLike | null | undefined,
   context: 'load' | 'save',
 ): string | null {
   if (!isNetworkOrTimeoutError(error)) return null;
-  return context === 'save'
-    ? 'Belum tersimpan karena koneksi internet terputus. Data yang kamu isi masih ada, periksa sinyal lalu tekan Simpan lagi.'
-    : 'Koneksi internet terputus atau lemah. Periksa sinyal atau WiFi, lalu coba lagi.';
+  return context === 'save' ? NETWORK_ERROR_TEXT_SAVE : NETWORK_ERROR_TEXT_LOAD;
+}
+
+// --- Retry untuk jalur GET lewat backend Express (apiFetch, lib/api.ts) ---
+// Brief lanjutan 28 Des 2026: vendor Yusuf lapor "Gagal memuat: Failed to
+// fetch" di tab Transaksi Aktif, jaringan stabil, jam tidak menentu. Log
+// Render 24-28 Des TIDAK menunjukkan crash/OOM (restart cuma saat deploy,
+// metrics 15-menit tidak putus) -- backend TIDAK pernah benar-benar mati.
+// Lebih mungkin: request sedang berjalan TEPAT saat tab/app di latar
+// belakang (HP terkunci), lalu browser memutusnya begitu tab aktif lagi.
+// Beda dari fetchWithRetry() di atas (dipakai query Supabase langsung,
+// shape {data,error}): apiFetch() THROW, bukan return {error} -- jadi
+// classifier & loop retry di sini kerja dari Error yang di-throw/catch,
+// bukan dari object hasil resolve.
+export interface ApiErrorLike {
+  message?: string | null;
+  status?: number | null;
+}
+
+/**
+ * True kalau error dari apiFetch() boleh dicoba ulang otomatis: status
+ * 5xx (backend/proxy gangguan sementara -- 502/503/504 dkk) ATAU tanpa
+ * status sama sekali (network-level throw, request tidak pernah sampai ke
+ * backend) yang pesannya cocok pola jaringan/timeout murni. Status 4xx
+ * SELALU dianggap error LOGIKA (validasi, 403 otorisasi, dst) -- mengulang
+ * tidak akan mengubah hasilnya. 401 TIDAK pernah muncul di sini dengan
+ * `status` terisi -- apiFetch() sendiri SUDAH mencoba refresh token+ulang
+ * sekali sebelum menyerah (lihat lib/api.ts), dan kalau itu juga gagal dia
+ * melempar pesan terminal ("Sesi berakhir...") TANPA `status` -- pesan itu
+ * tidak cocok pola jaringan di bawah, jadi otomatis TIDAK diretry di sini
+ * juga (benar -- sesi memang sudah mati, mengulang GET tidak akan
+ * membantu).
+ */
+export function isRetryableApiError(error: ApiErrorLike | null | undefined): boolean {
+  if (!error) return false;
+  if (typeof error.status === 'number') {
+    return error.status >= 500 && error.status <= 599;
+  }
+  const message = error.message ?? '';
+  return NETWORK_MESSAGE_PATTERNS.some((pattern) => pattern.test(message));
+}
+
+export interface FetchApiWithRetryResult<T> {
+  data: T | null;
+  error: Error | null;
+  attempts: number;
+  cancelled?: boolean;
+}
+
+/**
+ * Pembungkus retry untuk `run` yang THROW (gaya apiFetch), bukan
+ * mengembalikan `{data,error}` (lihat fetchWithRetry di atas untuk gaya
+ * Supabase). Timeout per percobaan + backoff sama (RETRY_DELAYS_MS,
+ * DEFAULT_ATTEMPT_TIMEOUT_MS) -- HANYA untuk request GET (caller wajib
+ * pastikan ini, retry otomatis TIDAK PERNAH dipakai untuk POST/PATCH/
+ * DELETE, risiko transaksi dobel).
+ */
+export async function fetchApiWithRetry<T>(
+  run: (signal: AbortSignal) => Promise<T>,
+  options?: FetchWithRetryOptions,
+): Promise<FetchApiWithRetryResult<T>> {
+  const delays = options?.delays ?? RETRY_DELAYS_MS;
+  const sleep = options?.sleep ?? defaultSleep;
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_ATTEMPT_TIMEOUT_MS;
+  let attempt = 0;
+  for (;;) {
+    if (options?.isCancelled?.()) {
+      return { data: null, error: null, attempts: attempt, cancelled: true };
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const data = await run(controller.signal);
+      clearTimeout(timer);
+      return { data, error: null, attempts: attempt + 1 };
+    } catch (thrown) {
+      clearTimeout(timer);
+      const err = thrown instanceof Error ? thrown : new Error(String(thrown));
+      const status = (thrown as { status?: number } | null)?.status;
+      const errorLike: ApiErrorLike = { message: err.message, status };
+
+      if (attempt >= delays.length || !isRetryableApiError(errorLike)) {
+        return { data: null, error: err, attempts: attempt + 1 };
+      }
+      if (options?.isCancelled?.()) {
+        return { data: null, error: null, attempts: attempt + 1, cancelled: true };
+      }
+      await sleep(delays[attempt]);
+      attempt++;
+    }
+  }
+}
+
+/**
+ * Terjemahan error akhir (SETELAH retry habis) dari jalur apiFetch ke
+ * kalimat Indonesia yang sama dengan translateNetworkError() (fa580fd) --
+ * tapi klasifikasinya lebih luas dari isNetworkOrTimeoutError: SELURUH
+ * kegagalan yang tadinya dianggap "boleh diretry" (isRetryableApiError --
+ * 5xx DENGAN status, atau network/timeout murni TANPA status) tetap
+ * dijelaskan sebagai gangguan koneksi/server walau backend SEMPAT
+ * membalas (mis. "503 Service Unavailable" dari proxy Render, bukan
+ * "Failed to fetch" di sisi klien) -- vendor tidak perlu tahu bedanya,
+ * keduanya sama-sama "coba lagi nanti". Error 4xx (validasi/403/404/dst)
+ * TIDAK disentuh -- tetap tampil apa adanya seperti sebelum brief ini.
+ */
+export function translateApiError(error: ApiErrorLike | null | undefined, context: 'load' | 'save'): string | null {
+  if (!isRetryableApiError(error)) return null;
+  return context === 'save' ? NETWORK_ERROR_TEXT_SAVE : NETWORK_ERROR_TEXT_LOAD;
 }

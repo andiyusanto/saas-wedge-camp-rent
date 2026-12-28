@@ -28,7 +28,7 @@ if (typeof (globalThis as Record<string, unknown>).WebSocket === 'undefined') {
 }
 
 const { supabase } = await import('../supabaseClient');
-const { apiFetch } = await import('../api');
+const { apiFetch, ApiError } = await import('../api');
 
 if (!supabase) throw new Error('supabase client gagal dibuat di test harness -- cek env fallback di atas');
 
@@ -127,6 +127,30 @@ test('apiFetch: 401 pertama tapi refresh berhasil dan retry sukses -> signOut TI
     assert.deepEqual(result, { ok: true });
     assert.equal(refreshSessionMock.mock.callCount(), 1);
     assert.equal(signOutMock.mock.callCount(), 0, 'retry sukses setelah refresh tidak boleh memicu signOut');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+// Brief lanjutan 28 Des 2026 (retry GET lewat backend/Transaksi Aktif) --
+// `ApiError.status` dipakai fetchApiWithRetry (utils/retryableError.ts)
+// untuk membedakan 5xx (boleh diretry) dari 4xx (jangan) tanpa membongkar
+// teks pesan -- pastikan statusnya benar-benar terbawa sampai ke caller.
+test('apiFetch: error non-auth melempar ApiError dengan .status terisi sesuai respons HTTP', async () => {
+  const getSessionMock = mock.fn(async () => ({ data: { session: { access_token: 'ok-token' } } }));
+  supabase.auth.getSession = getSessionMock as typeof supabase.auth.getSession;
+
+  const fetchMock = mock.fn(async () => jsonResponse(503, { error: 'Service Unavailable' }));
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = fetchMock as typeof fetch;
+
+  try {
+    await apiFetch(fakeSession, '/api/whatever');
+    assert.fail('seharusnya melempar error');
+  } catch (err) {
+    assert.ok(err instanceof ApiError);
+    assert.equal((err as InstanceType<typeof ApiError>).status, 503);
+    assert.equal((err as Error).message, 'Service Unavailable');
   } finally {
     globalThis.fetch = originalFetch;
   }

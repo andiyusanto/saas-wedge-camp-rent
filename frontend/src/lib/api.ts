@@ -10,6 +10,22 @@ import { supabase } from './supabaseClient';
 // berpengaruh ke hasil.
 export const API_BASE_URL = import.meta.env?.VITE_API_BASE_URL ?? 'http://localhost:3001';
 
+// Error HTTP dari backend Express, dengan `status` dibawa serta (brief
+// retry Transaksi Aktif/Kalender lanjutan 28 Des 2026) -- supaya caller
+// (fetchApiWithRetry, utils/retryableError.ts) bisa membedakan 5xx
+// (transient, boleh dicoba ulang) dari 4xx (logika, jangan diulang)
+// tanpa perlu membongkar teks pesan. `.message` TETAP format yang sama
+// seperti sebelumnya (`body.error ?? "HTTP ${res.status}"`) supaya
+// caller lama yang cuma baca `(err as Error).message` tidak berubah.
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
 // Satu titik masuk buat semua panggilan ke backend Express — dulu tiap
 // komponen/hook nulis ulang fetch+Authorization+parse-error sendiri-sendiri
 // (7 salinan `const API_BASE_URL = ...` tersebar). Melempar Error di sini
@@ -98,7 +114,7 @@ export async function apiFetch<T = unknown>(session: Session, path: string, init
       await supabase?.auth.signOut({ scope: 'local' });
       throw new Error('Sesi berakhir, silakan masuk lagi.');
     }
-    throw new Error(body.error ?? `HTTP ${res.status}`);
+    throw new ApiError(body.error ?? `HTTP ${res.status}`, res.status);
   }
   return body as T;
 }

@@ -6,6 +6,9 @@ import {
   fetchWithRetry,
   isNetworkOrTimeoutError,
   translateNetworkError,
+  isRetryableApiError,
+  fetchApiWithRetry,
+  translateApiError,
   RETRY_DELAYS_MS,
   MAX_RETRY_ATTEMPTS,
 } from '../retryableError.ts';
@@ -245,4 +248,203 @@ test('translateNetworkError: error non-jaringan mengembalikan null (pemanggil pa
   assert.equal(translateNetworkError({ message: 'Nama pelanggan wajib diisi' }, 'save'), null);
   assert.equal(translateNetworkError({ code: '23505', message: 'duplicate key value' }, 'load'), null);
   assert.equal(translateNetworkError(null, 'load'), null);
+});
+
+// --- isRetryableApiError / fetchApiWithRetry (apiFetch, gaya throw) ---
+// Brief lanjutan 28 Des 2026: Transaksi Aktif/Kalender muat lewat backend
+// Express (apiFetch), bukan Supabase langsung -- status HTTP dibawa lewat
+// `ApiError.status` (lib/api.ts), BUKAN `code` seperti PostgrestError.
+
+test('isRetryableApiError: 5xx (502/503/504) diretry', () => {
+  assert.equal(isRetryableApiError({ status: 502, message: 'Bad Gateway' }), true);
+  assert.equal(isRetryableApiError({ status: 503, message: 'Service Unavailable' }), true);
+  assert.equal(isRetryableApiError({ status: 504, message: 'Gateway Timeout' }), true);
+  assert.equal(isRetryableApiError({ status: 500, message: 'Internal Server Error' }), true);
+});
+
+test('isRetryableApiError: 4xx TIDAK diretry (error logika/validasi/otorisasi)', () => {
+  assert.equal(isRetryableApiError({ status: 400, message: 'Nama wajib diisi' }), false);
+  assert.equal(isRetryableApiError({ status: 403, message: 'Bukan anggota business ini' }), false);
+  assert.equal(isRetryableApiError({ status: 404, message: 'Tidak ditemukan' }), false);
+  assert.equal(isRetryableApiError({ status: 409, message: 'Stok tidak cukup' }), false);
+});
+
+test('isRetryableApiError: tanpa status (network-level throw) -- retryable kalau pesan cocok pola jaringan', () => {
+  assert.equal(isRetryableApiError({ message: 'Failed to fetch' }), true);
+  assert.equal(isRetryableApiError({ message: 'Load failed' }), true);
+  assert.equal(isRetryableApiError({ message: 'The operation was aborted.' }), true);
+});
+
+test('isRetryableApiError: pesan terminal sesi ("Sesi berakhir...") TIDAK diretry -- sesi sungguhan sudah mati', () => {
+  assert.equal(isRetryableApiError({ message: 'Sesi berakhir, silakan masuk lagi.' }), false);
+});
+
+test('isRetryableApiError: null/undefined -- false', () => {
+  assert.equal(isRetryableApiError(null), false);
+  assert.equal(isRetryableApiError(undefined), false);
+});
+
+test('fetchApiWithRetry: sukses di percobaan pertama -- tanpa sleep', async () => {
+  let sleepCalls = 0;
+  const result = await fetchApiWithRetry(async () => 'ok', {
+    sleep: async () => {
+      sleepCalls++;
+    },
+  });
+  assert.equal(result.data, 'ok');
+  assert.equal(result.error, null);
+  assert.equal(result.attempts, 1);
+  assert.equal(sleepCalls, 0);
+});
+
+test('fetchApiWithRetry: status 4xx (error logika) berhenti SEGERA tanpa retry', async () => {
+  let callCount = 0;
+  let sleepCalls = 0;
+  const err = Object.assign(new Error('Bukan anggota business ini'), { status: 403 });
+  const result = await fetchApiWithRetry(
+    async () => {
+      callCount++;
+      throw err;
+    },
+    { sleep: async () => { sleepCalls++; } },
+  );
+  assert.equal(callCount, 1);
+  assert.equal(sleepCalls, 0);
+  assert.equal(result.error?.message, 'Bukan anggota business ini');
+  assert.equal(result.attempts, 1);
+});
+
+test('fetchApiWithRetry: status 5xx diretry sampai sukses, delay sesuai RETRY_DELAYS_MS', async () => {
+  let callCount = 0;
+  const delaysUsed: number[] = [];
+  const result = await fetchApiWithRetry(
+    async () => {
+      callCount++;
+      if (callCount < 3) {
+        throw Object.assign(new Error('Bad Gateway'), { status: 502 });
+      }
+      return 'recovered';
+    },
+    {
+      sleep: async (ms: number) => {
+        delaysUsed.push(ms);
+      },
+    },
+  );
+  assert.equal(result.data, 'recovered');
+  assert.equal(callCount, 3);
+  assert.deepEqual(delaysUsed, [RETRY_DELAYS_MS[0], RETRY_DELAYS_MS[1]]);
+});
+
+test('fetchApiWithRetry: 5xx terus-menerus menghabiskan semua retry lalu menyerah', async () => {
+  let callCount = 0;
+  const result = await fetchApiWithRetry(
+    async () => {
+      callCount++;
+      throw Object.assign(new Error('Service Unavailable'), { status: 503 });
+    },
+    { sleep: async () => {} },
+  );
+  assert.equal(callCount, MAX_RETRY_ATTEMPTS + 1);
+  assert.equal(result.data, null);
+  assert.equal(result.error?.message, 'Service Unavailable');
+});
+
+test('fetchApiWithRetry: network error mentah (tanpa status) diretry seperti 5xx', async () => {
+  let callCount = 0;
+  const result = await fetchApiWithRetry(
+    async () => {
+      callCount++;
+      if (callCount < 2) throw new Error('Failed to fetch');
+      return 'ok';
+    },
+    { sleep: async () => {} },
+  );
+  assert.equal(result.data, 'ok');
+  assert.equal(callCount, 2);
+});
+
+test('fetchApiWithRetry: request menggantung -- timeout per percobaan lewat AbortSignal, lanjut ke percobaan berikutnya', async () => {
+  let callCount = 0;
+  const result = await fetchApiWithRetry(
+    async (signal: AbortSignal) => {
+      callCount++;
+      if (callCount === 1) {
+        return new Promise<string>((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(new Error('The operation was aborted.')));
+        });
+      }
+      return 'ok setelah timeout pertama';
+    },
+    { timeoutMs: 5, sleep: async () => {} },
+  );
+  assert.equal(result.data, 'ok setelah timeout pertama');
+  assert.equal(callCount, 2);
+});
+
+test('fetchApiWithRetry: isCancelled true sebelum percobaan pertama -- tidak pernah memanggil run', async () => {
+  let called = false;
+  const result = await fetchApiWithRetry(
+    async () => {
+      called = true;
+      return 'ok';
+    },
+    { isCancelled: () => true },
+  );
+  assert.equal(called, false);
+  assert.equal(result.cancelled, true);
+});
+
+test('fetchApiWithRetry: isCancelled true di tengah retry -- berhenti sebelum percobaan berikutnya, tidak sleep lagi', async () => {
+  let runCalls = 0;
+  let cancelAfter = false;
+  const sleptMs: number[] = [];
+  const result = await fetchApiWithRetry(
+    async () => {
+      runCalls++;
+      cancelAfter = true; // "basi" tepat setelah percobaan pertama
+      throw Object.assign(new Error('Service Unavailable'), { status: 503 });
+    },
+    {
+      isCancelled: () => cancelAfter,
+      sleep: async (ms: number) => {
+        sleptMs.push(ms);
+      },
+    },
+  );
+  assert.equal(runCalls, 1);
+  assert.equal(sleptMs.length, 0);
+  assert.equal(result.cancelled, true);
+});
+
+test('translateApiError: status 5xx -- kalimat jaringan Indonesia (backend/proxy balas error, bukan cuma putus di klien)', () => {
+  assert.equal(
+    translateApiError({ status: 503, message: 'Service Unavailable' }, 'load'),
+    'Koneksi internet terputus atau lemah. Periksa sinyal atau WiFi, lalu coba lagi.',
+  );
+  assert.equal(
+    translateApiError({ status: 502, message: 'Bad Gateway' }, 'save'),
+    'Belum tersimpan karena koneksi internet terputus. Data yang kamu isi masih ada, periksa sinyal lalu tekan Simpan lagi.',
+  );
+});
+
+test('translateApiError: network-level throw tanpa status -- kalimat yang sama', () => {
+  assert.equal(
+    translateApiError({ message: 'Failed to fetch' }, 'load'),
+    'Koneksi internet terputus atau lemah. Periksa sinyal atau WiFi, lalu coba lagi.',
+  );
+});
+
+test('translateApiError: status 4xx (error logika) -- null, pemanggil pakai pesan asli', () => {
+  assert.equal(translateApiError({ status: 400, message: 'Nama wajib diisi' }, 'load'), null);
+  assert.equal(translateApiError({ status: 403, message: 'Bukan anggota business ini' }, 'load'), null);
+  assert.equal(translateApiError({ status: 404, message: 'Tidak ditemukan' }, 'load'), null);
+});
+
+test('translateApiError: pesan terminal sesi -- null (bukan gangguan koneksi, sesi sungguhan sudah mati)', () => {
+  assert.equal(translateApiError({ message: 'Sesi berakhir, silakan masuk lagi.' }, 'load'), null);
+});
+
+test('translateApiError: null -- null', () => {
+  assert.equal(translateApiError(null, 'load'), null);
 });
