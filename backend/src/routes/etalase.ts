@@ -1076,6 +1076,12 @@ export function renderPage(
     ? 'Cek stok alat & pesan online sekarang — tinggal pilih tanggal, kirim pesanan.'
     : 'Cek katalog & stok alat sewa, lalu hubungi lewat WhatsApp.';
 
+  // Label kecil di atas nama rental (brief 28 Des 2026) — CUMA label
+  // header halaman publik ini. Nama menu/tab "Etalase Online" di app
+  // vendor, judul og/share (shareTitle di atas), pesan WA, dan halaman
+  // status pesanan SENGAJA TIDAK ikut berubah — tetap "Etalase Online".
+  const headerLabel = orderingEnabled ? 'Katalog & Pesan Online' : 'Etalase Online';
+
   const title = `${shareTitleFull} | Sewalog`;
   const description =
     page.description?.trim() ||
@@ -1679,12 +1685,12 @@ export function renderPage(
         ? `<div style="display:flex;align-items:center;gap:12px;">
       <img src="${escapeHtml(page.logo_url)}" alt="" style="width:56px;height:56px;object-fit:contain;border-radius:12px;border:1px solid #DBD5C1;background:#fff;flex-shrink:0;" />
       <div style="min-width:0;">
-        <p style="margin:0 0 4px;font-size:0.75rem;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:#A65C2A;">Etalase Online</p>
+        <p style="margin:0 0 4px;font-size:0.75rem;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:#A65C2A;">${escapeHtml(headerLabel)}</p>
         <h1 style="margin:0;font-size:1.5rem;color:#26302B;">${escapeHtml(page.business_name)}</h1>
         ${locationLabel ? `<p style="margin:4px 0 0;color:#6E6853;font-size:0.875rem;">${escapeHtml(locationLabel)}</p>` : ''}
       </div>
     </div>`
-        : `<p style="margin:0 0 4px;font-size:0.75rem;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:#A65C2A;">Etalase Online</p>
+        : `<p style="margin:0 0 4px;font-size:0.75rem;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:#A65C2A;">${escapeHtml(headerLabel)}</p>
     <h1 style="margin:0;font-size:1.5rem;color:#26302B;">${escapeHtml(page.business_name)}</h1>
     ${locationLabel ? `<p style="margin:4px 0 0;color:#6E6853;font-size:0.875rem;">${escapeHtml(locationLabel)}</p>` : ''}`
     }

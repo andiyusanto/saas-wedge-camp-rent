@@ -1807,6 +1807,10 @@ export function GuideScreen({ businessName }: { businessName: string }) {
             </>,
           ]}
         />
+        <Note>
+          Kalau Pesanan Online aktif, judul kecil di halaman Etalase berubah jadi "Katalog &amp; Pesan Online",
+          supaya pelanggan tahu mereka bisa memesan langsung.
+        </Note>
 
         <p className="font-bold text-[#26302B] text-sm pt-1">Menangani pesanan yang masuk</p>
         <p>
