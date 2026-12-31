@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import { createRequestClient } from '../lib/supabaseClient.js';
 import {
+  getCachedTrackingsBusinessData,
+  setCachedTrackingsBusinessData,
+  type CachedTrackingsBusinessData,
+} from '../lib/trackingsBusinessCache.js';
+import {
   computeDueAt,
   hoursLate,
   computeLateFee,
@@ -159,28 +164,47 @@ router.get('/trackings', async (req, res) => {
   }
 
   const supabase = createRequestClient(req);
+  const authHeader = req.headers.authorization ?? '';
 
-  const { data: business, error: bizError } = await supabase
-    .from('businesses')
-    .select('id, late_tolerance_hours, timezone, reschedule_deadline_days, late_fee_mode')
-    .maybeSingle();
+  // Brief biaya Log Ingestion Supabase, 31 Des 2026 (poin 3) -- businesses
+  // (late_tolerance_hours/timezone/reschedule_deadline_days/late_fee_mode)
+  // dan slug Etalase di bawah HAMPIR TIDAK PERNAH berubah dalam rentang
+  // beberapa menit, jadi di-cache memori 5 menit per sesi (lihat
+  // lib/trackingsBusinessCache.ts untuk alasan lengkap & keterbatasannya).
+  let business: CachedTrackingsBusinessData['business'];
+  let publicPageSlug: CachedTrackingsBusinessData['publicPageSlug'];
+  const cached = getCachedTrackingsBusinessData(authHeader);
+  if (cached) {
+    business = cached.business;
+    publicPageSlug = cached.publicPageSlug;
+  } else {
+    const { data: bizData, error: bizError } = await supabase
+      .from('businesses')
+      .select('id, late_tolerance_hours, timezone, reschedule_deadline_days, late_fee_mode')
+      .maybeSingle();
 
-  if (bizError || !business) {
-    res.status(400).json({ error: bizError?.message ?? 'Business tidak ditemukan' });
-    return;
+    if (bizError || !bizData) {
+      res.status(400).json({ error: bizError?.message ?? 'Business tidak ditemukan' });
+      return;
+    }
+
+    // Slug Etalase milik business ini -- dipakai TrackingScreen.tsx
+    // membangun link status pesanan bentuk baru
+    // (toko.sewalog.com/{slug}/pesanan/{token}, brief 12 Nov 2026).
+    // public_pages SELECT RLS (migration 019) SENGAJA cuma is_owner_of()
+    // (kolom info bayar owner-only), bukan is_member_of() -- jadi
+    // dipanggil lewat RPC get_public_page_slug() (migration 059) yang
+    // CUMA mengembalikan kolom slug, dibatasi is_member_of() (owner
+    // MAUPUN karyawan dapat), bukan query tabel langsung. null kalau
+    // Etalase belum pernah disetel -- frontend jatuh balik ke format
+    // lama /pesanan/{token}, yang tetap benar lewat redirect 301 (lihat
+    // routes/etalase.ts).
+    const { data: slugData } = await supabase.rpc('get_public_page_slug', { p_business_id: bizData.id });
+
+    business = bizData;
+    publicPageSlug = slugData ?? null;
+    setCachedTrackingsBusinessData(authHeader, { business, publicPageSlug });
   }
-
-  // Slug Etalase milik business ini -- dipakai TrackingScreen.tsx membangun
-  // link status pesanan bentuk baru (toko.sewalog.com/{slug}/pesanan/
-  // {token}, brief 12 Nov 2026). public_pages SELECT RLS (migration 019)
-  // SENGAJA cuma is_owner_of() (kolom info bayar owner-only), bukan
-  // is_member_of() -- jadi dipanggil lewat RPC get_public_page_slug()
-  // (migration 059) yang CUMA mengembalikan kolom slug, dibatasi
-  // is_member_of() (owner MAUPUN karyawan dapat), bukan query tabel
-  // langsung. null kalau Etalase belum pernah disetel -- frontend jatuh
-  // balik ke format lama /pesanan/{token}, yang tetap benar lewat
-  // redirect 301 (lihat routes/etalase.ts).
-  const { data: publicPageSlug } = await supabase.rpc('get_public_page_slug', { p_business_id: business.id });
 
   const { data: bookings, error: bookingsError } = await supabase
     .from('bookings')
