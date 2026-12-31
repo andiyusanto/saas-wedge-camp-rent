@@ -30,7 +30,7 @@ const MSG_MULAI = 'Halo, saya mau coba Sewalog untuk usaha rental saya.';
 
 // Teks di bawah ini HARUS sama persis dengan FAQPage schema di index.html
 // (di dalam <head>). Kalau ubah jawaban di sini, update yang di sana juga.
-const FAQ_ITEMS: { question: string; answer: string; steps?: string[] }[] = [
+const FAQ_ITEMS: { question: string; answer: string; steps?: string[]; stepsFooter?: string }[] = [
   {
     question: 'Apa itu Sewalog?',
     answer:
@@ -48,8 +48,12 @@ const FAQ_ITEMS: { question: string; answer: string; steps?: string[] }[] = [
   },
   {
     question: 'Bagaimana cara mulai pakai Sewalog?',
-    answer:
-      'Ada dua cara: daftar sendiri lewat tombol Daftar Gratis, atau hubungi kami lewat WhatsApp kalau mau dibantu masukkan data alat dan atur cara sewa — tanpa kontrak, tanpa kartu kredit.',
+    answer: 'Ada dua cara:',
+    steps: [
+      'Daftar sendiri lewat tombol Daftar Gratis. Langsung bisa dipakai, gratis 14 hari.',
+      'Minta dibantu lewat WhatsApp. Kirim daftar alatmu, kami siapkan file untuk kamu unggah, dan kami pandu atur cara sewa.',
+    ],
+    stepsFooter: 'Tanpa kontrak dan tanpa kartu kredit.',
   },
   {
     question: 'Apakah harus download aplikasi?',
@@ -1159,6 +1163,9 @@ export function LandingPage() {
                           <li key={i}>{step}</li>
                         ))}
                       </ol>
+                    )}
+                    {item.stepsFooter && (
+                      <p className="mt-2 text-sm text-[#6E6853]">{item.stepsFooter}</p>
                     )}
                   </div>
                   {clip && clip.src && (
