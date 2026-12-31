@@ -44,7 +44,7 @@ const FAQ_ITEMS: { question: string; answer: string }[] = [
   {
     question: 'Apakah Sewalog berbayar?',
     answer:
-      'Rental baru bisa coba Sewalog gratis 14 hari sejak daftar, tanpa kartu kredit. Setelah itu mulai berlangganan dapat Rp49.000/bulan selama 12 bulan pertama, lalu Rp69.000/bulan seterusnya; mulai 2028 langsung Rp69.000/bulan. Bayar tahunan cukup bayar 10 bulan, fitur semua sama, dan tidak ada tagihan otomatis. Harga Pendiri (Rp39.000/bulan) sudah ditutup untuk pendaftar baru sejak 31 Desember 2026 — rental yang sudah daftar sebelum itu tetap memakai harga Pendirinya seperti biasa.',
+      'Rental baru bisa coba Sewalog gratis 14 hari sejak daftar, tanpa kartu kredit. Setelah itu mulai berlangganan dapat Rp49.000/bulan selama 12 bulan pertama, lalu Rp69.000/bulan seterusnya; mulai 2028 langsung Rp69.000/bulan. Bayar tahunan cukup bayar 10 bulan, fitur semua sama, dan tidak ada tagihan otomatis. Harga Pendiri (Rp39.000/bulan) sudah ditutup untuk pendaftar baru sejak 31 Desember 2026 — rental yang sudah daftar sebelum itu tetap memakai harga Pendirinya seperti biasa. Pernah diwawancara Sewalog sebelum 31 Des 2026? DM kami dulu sebelum bayar.',
   },
   {
     question: 'Bagaimana cara mulai pakai Sewalog?',
@@ -638,7 +638,10 @@ const PRICING_TIERS: PricingTier[] = [
   },
 ];
 
-const SHOW_INTERVIEW_NOTE = new Date() < new Date('2027-02-01T00:00:00+07:00');
+// Keputusan 30 Des 2026 (research/keputusan/2026-12-30-pendiri-peserta-
+// wawancara-tanpa-batas.md): peserta wawancara dapat harga Pendiri TANPA
+// batas waktu klaim -- catatan ini SELALU tampil, tidak lagi bersyarat
+// tanggal (sebelumnya dibatasi sampai 1 Feb 2027).
 
 function PricingSection({ referralCode }: { referralCode: string | null }) {
   return (
@@ -669,10 +672,10 @@ function PricingSection({ referralCode }: { referralCode: string | null }) {
             <p className="text-2xl font-extrabold text-[#26302B]">{tier.monthly}</p>
             <p className="text-sm text-[#6E6853]">{tier.yearly}</p>
             <p className="text-sm text-[#6E6853] mt-1">{tier.note}</p>
-            {tier.showInterviewNote && SHOW_INTERVIEW_NOTE && (
+            {tier.showInterviewNote && (
               <p className="text-xs text-[#6E6853] mt-1">
                 Pernah diwawancara Sewalog sebelum 31 Des 2026 tapi belum daftar? DM kami dulu sebelum bayar — harga
-                Pendiri masih berlaku untukmu sampai 31 Januari 2027.
+                Pendiri masih berlaku untukmu.
               </p>
             )}
             {tier.highlighted && (

@@ -88,17 +88,17 @@ export const PERKENALAN_CUTOFF_ISO = '2027-12-31T23:59:59+07:00';
 // pengumuman dipercepat), sebelumnya 20 Des 2026 (brief Post 31).
 export const PRICING_ANNOUNCE_AT_ISO = '2026-12-13T00:00:00+07:00';
 
-// Batas tampil info "pernah ikut wawancara? DM dulu sebelum transfer"
-// di kartu Bayar Langganan (keputusan Andi 12 Des 2026) -- vendor yang
-// sempat diwawancara tapi belum ditandai founder_override tetap bisa
-// klaim harga Pendiri kalau DM dulu sebelum bayar. Ditampilkan sampai
-// `31 Jan 2027 23:59 WIB` inklusif, lalu dihentikan (bukan dibiarkan
-// selamanya) -- tidak terkait rupiah sama sekali, jadi aman di
-// frontend tanpa risiko embargo.
-export const FOUNDER_INTERVIEW_NOTE_UNTIL_ISO = '2027-01-31T23:59:59+07:00';
-
-export function founderInterviewNoteVisible(now: Date = new Date()): boolean {
-  return now.getTime() <= new Date(FOUNDER_INTERVIEW_NOTE_UNTIL_ISO).getTime();
+// Info "pernah ikut wawancara? DM dulu sebelum transfer" di kartu Bayar
+// Langganan -- vendor yang sempat diwawancara tapi belum ditandai
+// founder_override tetap bisa klaim harga Pendiri kalau DM dulu sebelum
+// bayar. Sebelumnya dibatasi sampai `31 Jan 2027 23:59 WIB`
+// (FOUNDER_INTERVIEW_NOTE_UNTIL_ISO, keputusan Andi 12 Des 2026) --
+// keputusan 30 Des 2026 (research/keputusan/2026-12-30-pendiri-peserta-
+// wawancara-tanpa-batas.md) menghapus batas waktu klaim ini SAMA SEKALI:
+// peserta wawancara dapat harga Pendiri TANPA batas waktu daftar, jadi
+// catatan ini SELALU tampil, tidak lagi bersyarat tanggal.
+export function founderInterviewNoteVisible(): boolean {
+  return true;
 }
 
 export function pricingAnnounced(now: Date = new Date()): boolean {
