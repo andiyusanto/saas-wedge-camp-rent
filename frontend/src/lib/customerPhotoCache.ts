@@ -1,17 +1,20 @@
 // Cache link presigned foto penyewa (brief biaya 26 Des 2026, Log Ingestion
 // Supabase -- GET /api/bookings/:id/customer-photo jadi sumber terbesar
 // kedua di log, 16% dari sampel). Link presigned itu sendiri TETAP berumur
-// pendek dari sisi R2/backend (5 menit, lihat SIGNED_URL_EXPIRY_SECONDS di
+// pendek dari sisi R2/backend (lihat SIGNED_URL_EXPIRY_SECONDS di
 // backend/src/lib/r2.ts) -- cache ini CUMA memakai ulang link yang SAMA di
 // sisi klien selama masih berlaku, tidak pernah menyimpan link secara
 // permanen di mana pun (bukan localStorage -- murni memori proses tab ini,
 // hilang saat tab ditutup/refresh, dan WAJIB dikosongkan manual saat
 // logout/ganti business supaya tidak nyangkut lintas akun).
 //
-// Margin aman 60 detik sebelum umur 5 menit benar-benar habis -- supaya
-// tidak kena race (foto ditampilkan tepat saat link kedaluwarsa di tengah
-// render), bukan dipakai sampai detik terakhir.
-const SIGNED_URL_LIFETIME_MS = 5 * 60_000;
+// Update 31 Des 2026 (brief biaya Log Ingestion lanjutan, usulan c
+// disetujui Andi) -- umur link presigned dinaikkan backend dari 5 ke 15
+// menit (lihat r2.ts untuk pertimbangan privasinya), jendela pakai-ulang
+// di sini ikut naik proporsional (margin aman 60 detik TETAP SAMA,
+// bukan ikut membesar) -- dari ~4 menit jadi ~14 menit, perkiraan ~3,5x
+// lebih sedikit panggilan untuk tab yang dibiarkan terbuka lama.
+const SIGNED_URL_LIFETIME_MS = 15 * 60_000;
 const SAFETY_MARGIN_MS = 60_000;
 const REUSE_WINDOW_MS = SIGNED_URL_LIFETIME_MS - SAFETY_MARGIN_MS;
 

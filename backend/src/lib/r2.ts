@@ -112,12 +112,20 @@ export async function uploadToR2Private(key: string, body: Buffer, contentType: 
   return key;
 }
 
-// 5 menit — cukup untuk satu kali tampil di layar Transaksi Aktif,
-// cukup pendek supaya link yang kebetulan bocor (screenshot, history
-// browser, dsb) tidak berguna lama-lama. Frontend SELALU minta link
-// baru tiap kali foto ditampilkan, tidak pernah menyimpan/memakai ulang
-// link lama (lihat TrackingScreen.tsx).
-const SIGNED_URL_EXPIRY_SECONDS = 5 * 60;
+// Update 31 Des 2026 (brief biaya Log Ingestion, usulan c disetujui Andi)
+// -- dinaikkan dari 5 ke 15 menit supaya cache memori klien
+// (lib/customerPhotoCache.ts) bisa dipakai ulang lebih lama (reuse window
+// 14 menit, margin aman 60 detik tidak berubah) sebelum harus minta link
+// baru -- perkiraan ~3,5x lebih sedikit panggilan GET
+// /bookings/:id/customer-photo untuk tab Transaksi Aktif yang dibiarkan
+// terbuka lama. Pertimbangan privasi (SENGAJA diputuskan, bukan diabaikan):
+// link yang bocor (screenshot, history browser) kini berguna 3x lebih
+// lama -- 15 menit MASIH jauh lebih pendek daripada link berumur
+// jam/hari di layanan lain, dan foto ini tetap TIDAK PERNAH disimpan
+// permanen di mana pun (bukan localStorage, dikosongkan saat
+// logout/ganti business, lihat TrackingScreen.tsx/App.tsx). Jangan
+// dinaikkan lebih jauh tanpa pertimbangan privasi ulang.
+const SIGNED_URL_EXPIRY_SECONDS = 15 * 60;
 
 export async function getCustomerPhotoSignedUrl(key: string): Promise<string> {
   const s3 = getClient();

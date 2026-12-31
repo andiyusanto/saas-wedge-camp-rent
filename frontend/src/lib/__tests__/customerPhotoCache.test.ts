@@ -7,10 +7,12 @@ import {
   clearCustomerPhotoCache,
 } from '../customerPhotoCache';
 
-// Brief biaya 26 Des 2026 -- cache memori link presigned foto penyewa.
-// Link presigned sungguhan berumur 5 menit (lihat SIGNED_URL_EXPIRY_SECONDS
-// di backend/src/lib/r2.ts); cache ini SENGAJA menganggap kedaluwarsa 60
-// detik lebih awal (margin aman) -- diverifikasi lewat mock Date.now.
+// Brief biaya 26 Des 2026, lalu 31 Des 2026 (usulan c, jendela diperpanjang)
+// -- cache memori link presigned foto penyewa. Link presigned sungguhan
+// berumur 15 menit (lihat SIGNED_URL_EXPIRY_SECONDS di backend/src/lib/r2.ts);
+// cache ini SENGAJA menganggap kedaluwarsa 60 detik lebih awal (margin aman,
+// TIDAK ikut membesar) -- jendela pakai-ulang jadi 14 menit, diverifikasi
+// lewat mock Date.now.
 
 function withMockedNow<T>(fn: () => T, nowMs: number): T {
   const original = Date.now;
@@ -30,21 +32,32 @@ test('customerPhotoCache: null kalau belum pernah di-set', () => {
 test('customerPhotoCache: dipakai ulang selagi dalam margin aman', () => {
   clearCustomerPhotoCache();
   withMockedNow(() => setCachedCustomerPhotoUrl('b-2', 'https://r2.example/a'), 1_000_000);
-  // 3 menit kemudian -- masih di bawah margin (4 menit reuse window)
-  const url = withMockedNow(() => getCachedCustomerPhotoUrl('b-2'), 1_000_000 + 3 * 60_000);
+  // 10 menit kemudian -- masih di bawah margin (14 menit reuse window)
+  const url = withMockedNow(() => getCachedCustomerPhotoUrl('b-2'), 1_000_000 + 10 * 60_000);
   assert.equal(url, 'https://r2.example/a');
 });
 
-test('customerPhotoCache: dianggap kedaluwarsa 60 detik SEBELUM umur 5 menit sungguhan habis', () => {
+test('customerPhotoCache: dianggap kedaluwarsa 60 detik SEBELUM umur 15 menit sungguhan habis', () => {
   clearCustomerPhotoCache();
   withMockedNow(() => setCachedCustomerPhotoUrl('b-3', 'https://r2.example/b'), 1_000_000);
-  // Tepat di reuse window (4 menit) -- masih valid (>=  belum lewat)
-  const stillValid = withMockedNow(() => getCachedCustomerPhotoUrl('b-3'), 1_000_000 + 4 * 60_000 - 1);
+  // Tepat di reuse window (14 menit) -- masih valid (>=  belum lewat)
+  const stillValid = withMockedNow(() => getCachedCustomerPhotoUrl('b-3'), 1_000_000 + 14 * 60_000 - 1);
   assert.equal(stillValid, 'https://r2.example/b');
   // Sedetik lebih lama -- sudah dianggap kedaluwarsa walau link sungguhan
-  // (5 menit) belum habis
-  const expired = withMockedNow(() => getCachedCustomerPhotoUrl('b-3'), 1_000_000 + 4 * 60_000 + 1);
+  // (15 menit) belum habis
+  const expired = withMockedNow(() => getCachedCustomerPhotoUrl('b-3'), 1_000_000 + 14 * 60_000 + 1);
   assert.equal(expired, null);
+});
+
+test('customerPhotoCache: jendela pakai-ulang tidak berubah lagi kalau cuma dibaca ulang (tidak di-set ulang)', () => {
+  // Regresi 31 Des 2026 -- memastikan jendela baru (14 menit) BUKAN cuma
+  // perbedaan satu kasus uji, tapi konsisten dipakai di titik batas lain
+  // jauh dari nilai lama (4 menit) yang sebelumnya jadi batas.
+  clearCustomerPhotoCache();
+  withMockedNow(() => setCachedCustomerPhotoUrl('b-9', 'https://r2.example/i'), 0);
+  // 6 menit -- dulu (jendela 4 menit) ini sudah kedaluwarsa, sekarang masih valid
+  const atSixMinutes = withMockedNow(() => getCachedCustomerPhotoUrl('b-9'), 6 * 60_000);
+  assert.equal(atSixMinutes, 'https://r2.example/i');
 });
 
 test('customerPhotoCache: entri yang sudah dianggap kedaluwarsa dibuang dari cache (tidak ketinggalan)', () => {
