@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {
   mergeBookingItemsForUpdate,
   canUbahAlatForStatus,
+  computeUbahAlatStockStartDate,
   type ExistingBookingItemRow,
   type CatalogItemRow,
 } from '../bookingItems.js';
@@ -443,4 +444,25 @@ test('canUbahAlatForStatus: status lain (telat/selesai/dibatalkan) selalu ditola
     const r = canUbahAlatForStatus(status, '2027-06-01', '2027-01-01');
     assert.equal(r.ok, false, `status ${status} harus ditolak`);
   }
+});
+
+// --- computeUbahAlatStockStartDate (celah stok Ubah Alat ambil lebih awal, migration 098) ---
+
+test('computeUbahAlatStockStartDate: dipesan (picked_up_at null) tidak berubah perilakunya -- selalu start_date', () => {
+  assert.equal(computeUbahAlatStockStartDate('2027-06-10', null), '2027-06-10');
+});
+
+test('computeUbahAlatStockStartDate: aktif diambil TEPAT WAKTU (picked_up sama dengan start_date) -- jatuh balik ke start_date', () => {
+  assert.equal(computeUbahAlatStockStartDate('2027-06-10', '2027-06-10'), '2027-06-10');
+});
+
+test('computeUbahAlatStockStartDate: aktif diambil TELAT (picked_up setelah start_date) -- tetap start_date, bukan maju', () => {
+  assert.equal(computeUbahAlatStockStartDate('2027-06-10', '2027-06-12'), '2027-06-10');
+});
+
+test('computeUbahAlatStockStartDate: aktif diambil LEBIH AWAL (picked_up sebelum start_date) -- mundur ke tanggal ambil', () => {
+  // Contoh dari review koordinator: ambil Jumat, Mulai Sewa Sabtu --
+  // cek stok harus mulai dari Jumat (malam ambil), bukan Sabtu, supaya
+  // alat yang ditambah/dinaikkan jumlahnya ikut tervalidasi di malam itu.
+  assert.equal(computeUbahAlatStockStartDate('2027-06-07', '2027-06-06'), '2027-06-06');
 });

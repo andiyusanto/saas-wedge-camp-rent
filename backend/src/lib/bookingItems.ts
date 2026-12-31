@@ -192,3 +192,21 @@ export function canUbahAlatForStatus(
     error: 'Ubah Alat cuma berlaku untuk transaksi berstatus "Siap Diambil" atau "Sedang Disewa" sebelum Mulai Sewa.',
   };
 }
+
+// Titik awal cek stok untuk Ubah Alat (brief 1 Jan 2027, migration Ubah
+// Alat 098, celah ditemukan review koordinator) -- fungsi MURNI (tanggal
+// sebagai string YYYY-MM-DD, zona rental sudah diterapkan di titik
+// pemanggilan lewat toDateStrInTz()) supaya testable tanpa Supabase.
+// Booking 'aktif' yang diambil SEBELUM start_date (picked_up_at, migration
+// 072) sudah membawa alatnya sejak hari ambil itu -- usedUnitsOn() sendiri
+// sudah menganggap alat ini terpakai sejak least(start_date, picked_up_at)
+// (lib/availability.ts), jadi cek stok Ubah Alat WAJIB mulai dari titik
+// yang SAMA, bukan selalu start_date -- kalau tidak, malam [tanggal ambil
+// .. start_date-1] tidak pernah tervalidasi untuk alat yang
+// ditambah/dinaikkan jumlahnya. 'dipesan' selalu null pickedUpDateStr
+// (belum pernah diambil), jatuh balik ke start_date, perilaku identik
+// dengan sebelum perbaikan ini.
+export function computeUbahAlatStockStartDate(startDate: string, pickedUpDateStr: string | null): string {
+  if (pickedUpDateStr && pickedUpDateStr < startDate) return pickedUpDateStr;
+  return startDate;
+}

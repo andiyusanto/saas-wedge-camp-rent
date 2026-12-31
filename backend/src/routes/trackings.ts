@@ -20,11 +20,11 @@ import {
   computeCustomTiersLateFeeFlat,
 } from '../lib/penalty.js';
 import type { LateFeeMode, CustomLateFeeTier } from '../lib/penalty.js';
-import { rentalDuration, todayInTz, addDays } from '../lib/dates.js';
+import { rentalDuration, todayInTz, toDateStrInTz, addDays } from '../lib/dates.js';
 import { logBookingStatus, logBookingReschedule, resolveActorName, getCallerRole } from '../lib/audit.js';
 import { checkStockForNewDates } from '../lib/availability.js';
 import { computeBookingTotalPrice, computeBookingItemSubtotal, applyDiscountPercentToBruto, computeDiscountAmountFromPercent, applyFlatDiscountsToBruto } from '../lib/pricing.js';
-import { mergeBookingItemsForUpdate, canUbahAlatForStatus } from '../lib/bookingItems.js';
+import { mergeBookingItemsForUpdate, canUbahAlatForStatus, computeUbahAlatStockStartDate } from '../lib/bookingItems.js';
 import type { ExistingBookingItemRow, CatalogItemRow } from '../lib/bookingItems.js';
 import { mergeSaleItemsForUpdate } from '../lib/saleItems.js';
 import type { ExistingBookingSaleItemRow, CatalogSaleItemRow } from '../lib/saleItems.js';
@@ -1625,7 +1625,7 @@ router.patch('/bookings/:id/items', async (req, res) => {
   const { data: booking, error: bookingError } = await supabase
     .from('bookings')
     .select(
-      'id, business_id, status, start_date, end_date, rental_day_mode, total_price, discount_percent, voucher_discount_amount, manual_discount_amount, booking_items(item_id, quantity, price_at_booking, day2_rate_at_booking, day3_rate_at_booking, day4_rate_at_booking, day5_rate_at_booking, extra_day_rate_at_booking, bundle_id, bundle_instance_id, bundle_name, bundle_quantity, items(name))',
+      'id, business_id, status, start_date, end_date, picked_up_at, rental_day_mode, total_price, discount_percent, voucher_discount_amount, manual_discount_amount, booking_items(item_id, quantity, price_at_booking, day2_rate_at_booking, day3_rate_at_booking, day4_rate_at_booking, day5_rate_at_booking, extra_day_rate_at_booking, bundle_id, bundle_instance_id, bundle_name, bundle_quantity, items(name))',
     )
     .eq('id', id)
     .maybeSingle();
@@ -1643,10 +1643,18 @@ router.patch('/bookings/:id/items', async (req, res) => {
   // zona rental untuk batas serupa). Gerbang MURNI di canUbahAlatForStatus
   // (lib/bookingItems.ts) supaya testable tanpa Supabase -- RPC migration
   // 098 mengulang persis logika yang sama sebagai jaring pengaman kedua.
+  //
+  // `bizTimezone` juga dipakai di bawah untuk menentukan titik awal cek
+  // stok (celah ditemukan review koordinator 1 Jan 2027, lihat komentar
+  // di checkStockForNewDates di bawah) -- di-fetch SEKALI di sini untuk
+  // status 'aktif' SAJA (tidak perlu untuk 'dipesan', yang selalu mulai
+  // cek dari start_date).
   let todayForGate = '';
+  let bizTimezone: string | null = null;
   if (booking.status === 'aktif') {
     const { data: bizRow } = await supabase.from('businesses').select('timezone').eq('id', booking.business_id).maybeSingle();
-    todayForGate = todayInTz(bizRow?.timezone ?? null);
+    bizTimezone = bizRow?.timezone ?? null;
+    todayForGate = todayInTz(bizTimezone);
   }
   const gate = canUbahAlatForStatus(booking.status, booking.start_date, todayForGate);
   if (!gate.ok) {
@@ -1696,11 +1704,28 @@ router.patch('/bookings/:id/items', async (req, res) => {
   // Stok di tanggal booking INI (tidak berubah) — excludeBookingId
   // mengecualikan booking ini sendiri dari hitungan stoknya sendiri,
   // reuse checkStockForNewDates yang sudah ada untuk Ubah Jadwal/Perpanjang.
+  //
+  // Mulai Sewa + ambil lebih awal (migration 072) -- celah ditemukan
+  // review koordinator 1 Jan 2027: booking 'aktif' yang diambil SEBELUM
+  // start_date (picked_up_at < start_date) sudah membawa alatnya sejak
+  // hari ambil itu -- stok di malam [tanggal ambil .. start_date-1]
+  // TIDAK pernah tervalidasi kalau cek stok selalu mulai dari
+  // start_date, padahal usedUnitsOn() sendiri SUDAH menganggap alat ini
+  // terpakai sejak hari ambil (anchor least(start_date, picked_up_at),
+  // sama persis usedUnitsOn di lib/availability.ts). Tanpa ini, alat
+  // yang DITAMBAH/dinaikkan jumlahnya lewat Ubah Alat bisa bentrok
+  // dengan booking lain yang sudah dijadwalkan di malam ambil itu
+  // (double-booking) tanpa pernah ditolak. Cuma relevan untuk 'aktif'
+  // dengan picked_up_at lebih awal dari start_date -- 'dipesan' selalu
+  // null picked_up_at (belum pernah diambil), jadi stockStartDate di
+  // bawah jatuh balik ke start_date, perilaku identik dengan sebelumnya.
+  const pickedUpDateStr = booking.picked_up_at ? toDateStrInTz(booking.picked_up_at, bizTimezone) : null;
+  const stockStartDate = computeUbahAlatStockStartDate(booking.start_date, pickedUpDateStr);
   const stockError = await checkStockForNewDates(
     supabase,
     booking.business_id,
     id,
-    booking.start_date,
+    stockStartDate,
     booking.end_date,
     requestedItems,
   );
