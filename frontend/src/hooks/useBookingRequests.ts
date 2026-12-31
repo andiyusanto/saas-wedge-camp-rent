@@ -121,13 +121,14 @@ function mapRow(row: RawRow): BookingRequest {
 // refresh), badge/daftar tidak ikut menghitungnya sebagai valid.
 //
 // Update 31 Des 2026 (brief biaya Log Ingestion lanjutan, poin 2 disetujui
-// Andi): dinaikkan dari 60 ke 120 detik -- refresh SETELAH aksi
-// (Konfirmasi/Tolak, lihat confirmWithBooking/rejectRequest di bawah)
-// dan saat tab kembali terlihat TETAP langsung (tidak menunggu interval
-// ini), jadi staf tidak pernah menunggu lebih lama untuk MELIHAT efek
-// aksinya sendiri -- yang melambat cuma deteksi pesanan baru dari
-// pelanggan LAIN/perangkat lain selagi tab dibiarkan diam.
-const POLL_INTERVAL_MS = 120_000;
+// Andi, direvisi dari 120 ke 180 detik di hari yang sama): refresh
+// SETELAH aksi (Konfirmasi/Tolak, lihat confirmWithBooking/rejectRequest
+// di bawah) dan saat tab kembali terlihat TETAP langsung (tidak
+// menunggu interval ini), jadi staf tidak pernah menunggu lebih lama
+// untuk MELIHAT efek aksinya sendiri -- yang melambat cuma deteksi
+// pesanan baru dari pelanggan LAIN/perangkat lain selagi tab dibiarkan
+// diam.
+const POLL_INTERVAL_MS = 180_000;
 
 // Brief biaya 26 Des 2026 (Log Ingestion Supabase, sampel log 26 Des
 // menunjukkan hook ini dobel traffic -- lihat juga catatan hook dipanggil
