@@ -24,7 +24,7 @@ import { rentalDuration, todayInTz, addDays } from '../lib/dates.js';
 import { logBookingStatus, logBookingReschedule, resolveActorName, getCallerRole } from '../lib/audit.js';
 import { checkStockForNewDates } from '../lib/availability.js';
 import { computeBookingTotalPrice, computeBookingItemSubtotal, applyDiscountPercentToBruto, computeDiscountAmountFromPercent, applyFlatDiscountsToBruto } from '../lib/pricing.js';
-import { mergeBookingItemsForUpdate } from '../lib/bookingItems.js';
+import { mergeBookingItemsForUpdate, canUbahAlatForStatus } from '../lib/bookingItems.js';
 import type { ExistingBookingItemRow, CatalogItemRow } from '../lib/bookingItems.js';
 import { mergeSaleItemsForUpdate } from '../lib/saleItems.js';
 import type { ExistingBookingSaleItemRow, CatalogSaleItemRow } from '../lib/saleItems.js';
@@ -220,6 +220,13 @@ router.get('/trackings', async (req, res) => {
   }
 
   const now = new Date();
+  // Ubah Alat untuk Sedang Disewa sampai Mulai Sewa (migration Ubah Alat
+  // 098) -- dihitung SEKALI di luar loop (sama untuk semua booking
+  // business ini), dipakai lewat canUbahAlatForStatus() yang SAMA
+  // dengan gerbang PATCH /bookings/:id/items di bawah, supaya tombol
+  // Ubah Alat frontend tidak pernah tampil untuk transaksi yang
+  // sebenarnya akan ditolak server.
+  const todayForUbahAlat = todayInTz(business.timezone);
 
   const result = (bookings ?? []).map((b) => {
     const bookingItems = (b.booking_items ?? []) as unknown as BookingItemJoin[];
@@ -410,6 +417,7 @@ router.get('/trackings', async (req, res) => {
       picked_up_at: b.picked_up_at,
       due_at: dueAt.toISOString(),
       is_pending_pickup: isPendingPickup,
+      can_ubah_alat: canUbahAlatForStatus(b.status, b.start_date, todayForUbahAlat).ok,
       is_overdue: isOverdue,
       hours_late: Math.round(hLate * 10) / 10,
       daily_rate: dailyRate,
@@ -1626,8 +1634,23 @@ router.patch('/bookings/:id/items', async (req, res) => {
     res.status(404).json({ error: 'Transaksi tidak ditemukan' });
     return;
   }
-  if (booking.status !== 'dipesan') {
-    res.status(400).json({ error: 'Ubah Alat cuma berlaku untuk transaksi berstatus "Siap Diambil" (belum diambil).' });
+
+  // Ubah Alat untuk Sedang Disewa sampai Mulai Sewa (brief 1 Jan 2027,
+  // migration Ubah Alat (098)) -- diperluas dari 'dipesan' saja: 'aktif'
+  // JUGA boleh, SELAMA hari ini (zona rental, businesses.timezone) <=
+  // start_date. Begitu tanggal itu lewat, tetap tertutup seperti
+  // sebelumnya (pola sama Ubah Jadwal/Perpanjang yang membaca today di
+  // zona rental untuk batas serupa). Gerbang MURNI di canUbahAlatForStatus
+  // (lib/bookingItems.ts) supaya testable tanpa Supabase -- RPC migration
+  // 098 mengulang persis logika yang sama sebagai jaring pengaman kedua.
+  let todayForGate = '';
+  if (booking.status === 'aktif') {
+    const { data: bizRow } = await supabase.from('businesses').select('timezone').eq('id', booking.business_id).maybeSingle();
+    todayForGate = todayInTz(bizRow?.timezone ?? null);
+  }
+  const gate = canUbahAlatForStatus(booking.status, booking.start_date, todayForGate);
+  if (!gate.ok) {
+    res.status(400).json({ error: gate.error });
     return;
   }
 

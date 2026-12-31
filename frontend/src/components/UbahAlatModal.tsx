@@ -52,9 +52,12 @@ function rowKey(itemId: string, bundleInstanceId: string | null | undefined): st
   return `${itemId}::${bundleInstanceId ?? ''}`;
 }
 
-// Ubah Alat (migration 061, brief 14 Nov 2026) — HANYA untuk booking
-// berstatus 'dipesan' ("Siap Diambil"), tanggal TIDAK berubah di sini
-// (beda dari RescheduleModal.tsx). Preview harga di modal ini SENGAJA
+// Ubah Alat (migration 061, brief 14 Nov 2026 -- diperluas migration
+// Ubah Alat 098, brief 1 Jan 2027) — untuk booking berstatus 'dipesan'
+// ("Siap Diambil") ATAU 'aktif' ("Sedang Disewa") SELAMA hari ini masih
+// <= tanggal Mulai Sewa (gerbang dicek TrackingScreen.tsx lewat
+// can_ubah_alat, ditegakkan ulang server-side). Tanggal TIDAK berubah di
+// sini (beda dari RescheduleModal.tsx). Preview harga di modal ini SENGAJA
 // perkiraan (bukan final): alat yang SUDAH ADA di booking diestimasi
 // proporsional dari subtotal snapshot LAMA (tidak tahu rincian tarif
 // bertingkat day2..5/extra dari sini, cuma flat price_per_day+subtotal

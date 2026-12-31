@@ -2143,7 +2143,12 @@ function BookingCard({
             {b.is_pending_pickup ? 'Ubah Jadwal' : 'Perpanjang'}
           </button>
 
-          {b.is_pending_pickup && (
+          {/* Ubah Alat untuk Sedang Disewa sampai Mulai Sewa (brief 1 Jan
+             2027, migration Ubah Alat 098) -- `can_ubah_alat` dihitung
+             backend (canUbahAlatForStatus(), sama dengan gerbang PATCH
+             /bookings/:id/items), fallback ke is_pending_pickup (perilaku
+             lama) kalau field ini absen (jeda deploy backend lama). */}
+          {(b.can_ubah_alat ?? b.is_pending_pickup) && (
             <button
               onClick={onUbahAlat}
               className="px-3 py-1.5 rounded-lg bg-white border border-[#DBD5C1] hover:bg-[#F1EEE2] text-[#26302B] text-xs font-bold transition flex items-center gap-1"

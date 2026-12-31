@@ -165,3 +165,30 @@ export function mergeBookingItemsForUpdate(
 
   return { ok: true, items };
 }
+
+// Ubah Alat untuk Sedang Disewa sampai Mulai Sewa (brief 1 Jan 2027,
+// migration 098) -- fungsi MURNI (tanggal sebagai string YYYY-MM-DD,
+// sudah dihitung di zona rental lewat todayInTz() di titik pemanggilan,
+// bukan di sini) supaya gerbang Express bisa diuji tanpa Supabase.
+// RPC apply_booking_item_changes (migration 098) mengulang PERSIS logika
+// yang sama sebagai jaring pengaman kedua (SECURITY DEFINER bypass RLS).
+export function canUbahAlatForStatus(
+  status: string,
+  startDate: string,
+  todayStr: string,
+): { ok: true } | { ok: false; error: string } {
+  if (status === 'dipesan') return { ok: true };
+  if (status === 'aktif') {
+    if (todayStr > startDate) {
+      return {
+        ok: false,
+        error: 'Ubah Alat untuk transaksi Sedang Disewa cuma bisa sebelum atau tepat di tanggal Mulai Sewa.',
+      };
+    }
+    return { ok: true };
+  }
+  return {
+    ok: false,
+    error: 'Ubah Alat cuma berlaku untuk transaksi berstatus "Siap Diambil" atau "Sedang Disewa" sebelum Mulai Sewa.',
+  };
+}

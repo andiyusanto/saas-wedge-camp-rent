@@ -25,6 +25,13 @@ export type TrackingBooking = {
   picked_up_at: string | null;
   due_at: string;
   is_pending_pickup: boolean;
+  // Ubah Alat untuk Sedang Disewa sampai Mulai Sewa (brief 1 Jan 2027,
+  // migration Ubah Alat 098) -- dihitung backend (canUbahAlatForStatus(),
+  // sama dengan gerbang PATCH /bookings/:id/items) supaya frontend tidak
+  // perlu menduplikasi logika zona rental. Opsional: selama jeda deploy
+  // backend lama/frontend baru, field ini bisa absen -- fallback ke
+  // is_pending_pickup (perilaku lama, tombol cuma tampil untuk 'dipesan').
+  can_ubah_alat?: boolean;
   is_overdue: boolean;
   hours_late: number;
   daily_rate: number;

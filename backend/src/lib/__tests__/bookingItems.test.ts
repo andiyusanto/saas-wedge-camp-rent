@@ -3,7 +3,12 @@
 // lama apa adanya, alat baru pakai tarif katalog SAAT INI.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeBookingItemsForUpdate, type ExistingBookingItemRow, type CatalogItemRow } from '../bookingItems.js';
+import {
+  mergeBookingItemsForUpdate,
+  canUbahAlatForStatus,
+  type ExistingBookingItemRow,
+  type CatalogItemRow,
+} from '../bookingItems.js';
 
 // Alat A sudah ada di booking dengan tarif SNAPSHOT lama (katalog
 // sekarang sudah berbeda, sengaja — supaya tes membuktikan snapshot
@@ -403,4 +408,39 @@ test('kuantitas komponen paket DIKURANGI (2 -> 1) -> subtotal turun PERSIS propo
   // (1 hari x 2 unit x 2500 = 5000), linear terhadap quantity baru.
   assert.equal(result.items[0].subtotal, 2_500);
   assert.equal(result.items[0].bundle_id, null); // label dilepas karena quantity berubah
+});
+
+// --- canUbahAlatForStatus (Ubah Alat untuk Sedang Disewa, migration 098) ---
+
+test('canUbahAlatForStatus: dipesan selalu boleh, apa pun hari ini vs start_date', () => {
+  const r1 = canUbahAlatForStatus('dipesan', '2027-02-01', '2027-06-01');
+  const r2 = canUbahAlatForStatus('dipesan', '2027-02-01', '2026-01-01');
+  assert.equal(r1.ok, true);
+  assert.equal(r2.ok, true);
+});
+
+test('canUbahAlatForStatus: aktif boleh kalau hari ini < start_date', () => {
+  const r = canUbahAlatForStatus('aktif', '2027-06-01', '2027-05-01');
+  assert.equal(r.ok, true);
+});
+
+test('canUbahAlatForStatus: aktif boleh kalau hari ini TEPAT SAMA DENGAN start_date', () => {
+  const r = canUbahAlatForStatus('aktif', '2027-06-01', '2027-06-01');
+  assert.equal(r.ok, true);
+});
+
+test('canUbahAlatForStatus: aktif DITOLAK kalau hari ini > start_date', () => {
+  const r = canUbahAlatForStatus('aktif', '2027-06-01', '2027-06-02');
+  assert.equal(r.ok, false);
+  if (!r.ok) {
+    assert.match(r.error, /Sedang Disewa/);
+    assert.match(r.error, /Mulai Sewa/);
+  }
+});
+
+test('canUbahAlatForStatus: status lain (telat/selesai/dibatalkan) selalu ditolak', () => {
+  for (const status of ['telat', 'selesai', 'dibatalkan']) {
+    const r = canUbahAlatForStatus(status, '2027-06-01', '2027-01-01');
+    assert.equal(r.ok, false, `status ${status} harus ditolak`);
+  }
 });
