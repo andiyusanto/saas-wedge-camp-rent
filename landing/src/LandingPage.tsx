@@ -30,7 +30,7 @@ const MSG_MULAI = 'Halo, saya mau coba Sewalog untuk usaha rental saya.';
 
 // Teks di bawah ini HARUS sama persis dengan FAQPage schema di index.html
 // (di dalam <head>). Kalau ubah jawaban di sini, update yang di sana juga.
-const FAQ_ITEMS: { question: string; answer: string }[] = [
+const FAQ_ITEMS: { question: string; answer: string; steps?: string[] }[] = [
   {
     question: 'Apa itu Sewalog?',
     answer:
@@ -53,8 +53,13 @@ const FAQ_ITEMS: { question: string; answer: string }[] = [
   },
   {
     question: 'Apakah harus download aplikasi?',
-    answer:
-      'Tidak. Sewalog dibuka langsung dari Chrome atau Safari di HP lewat link, dan bisa ditambahkan ke layar utama supaya dibuka seperti aplikasi.',
+    answer: 'Tidak perlu. Sewalog dibuka lewat Chrome atau Safari di HP. Caranya:',
+    steps: [
+      'Buka sewalog.com, lalu tekan Daftar Gratis.',
+      'Isi data usaha, lalu masuk ke akunmu.',
+      'Pasang di layar utama — Android: tekan tombol Pasang Aplikasi (ikon unduh di navbar, dekat tombol Keluar). iPhone: di Safari, tekan Bagikan, lalu Tambah ke Layar Utama.',
+      'Ikon Sewalog muncul di layar utama HP. Tinggal ketuk untuk membuka, seperti aplikasi biasa.',
+    ],
   },
   {
     question: 'Ribet nggak masukin data alat satu-satu?',
@@ -1148,6 +1153,13 @@ export function LandingPage() {
                   <div className="flex-1">
                     <h3 className="text-base font-bold text-[#26302B] mb-1.5">{item.question}</h3>
                     <p className="text-sm text-[#6E6853]">{item.answer}</p>
+                    {item.steps && (
+                      <ol className="mt-2 space-y-1 text-sm text-[#6E6853] list-decimal list-inside">
+                        {item.steps.map((step, i) => (
+                          <li key={i}>{step}</li>
+                        ))}
+                      </ol>
+                    )}
                   </div>
                   {clip && clip.src && (
                     <div className="mt-4 sm:mt-0 flex justify-center">
