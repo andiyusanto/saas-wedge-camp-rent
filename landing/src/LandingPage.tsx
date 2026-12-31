@@ -57,7 +57,7 @@ const FAQ_ITEMS: { question: string; answer: string; steps?: string[] }[] = [
     steps: [
       'Buka sewalog.com, lalu tekan Daftar Gratis.',
       'Isi data usaha, lalu masuk ke akunmu.',
-      'Pasang di layar utama — Android: tekan tombol Pasang Aplikasi (ikon unduh di navbar, dekat tombol Keluar). iPhone: di Safari, tekan Bagikan, lalu Tambah ke Layar Utama.',
+      'Pasang di layar utama — Android: tekan tombol Pasang Aplikasi (ikon unduh di bagian atas layar, dekat tombol Keluar). iPhone: di Safari, tekan Bagikan, lalu Tambah ke Layar Utama.',
       'Ikon Sewalog muncul di layar utama HP. Tinggal ketuk untuk membuka, seperti aplikasi biasa.',
     ],
   },
