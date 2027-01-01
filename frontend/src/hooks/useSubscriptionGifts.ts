@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { mapClaimGiftError } from '../utils/giftErrors';
 
 export type SubscriptionGift = {
   id: string;
@@ -14,9 +15,9 @@ export type SubscriptionGift = {
 // karena di sini tidak ada data lintas-business yang perlu dibatasi
 // kolomnya — owner cuma bisa melihat hadiah MILIK business-nya sendiri.
 //
-// Hanya mengambil hadiah yang BELUM diklaim — kartu "Hadiah" di
-// LanggananScreen.tsx cuma perlu tahu ada/tidaknya hadiah aktif, bukan
-// riwayat lengkap.
+// Fetch AWAL hanya mengambil hadiah yang BELUM diklaim — kartu "Hadiah"
+// di LanggananScreen.tsx cuma perlu tahu ada/tidaknya hadiah aktif,
+// bukan riwayat lengkap.
 export function useSubscriptionGifts(businessId: string | undefined) {
   const [gifts, setGifts] = useState<SubscriptionGift[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,15 +50,30 @@ export function useSubscriptionGifts(businessId: string | undefined) {
   }, [refresh]);
 
   // claim_subscription_gift (migration 099) — idempoten di server (klaim
-  // dua kali = no-op sukses, bukan error), lock FOR UPDATE di dalam RPC.
+  // dua kali = no-op sukses, bukan error), lock FOR UPDATE di dalam RPC,
+  // mengembalikan `date` (active_until BARU, baik saat klaim pertama
+  // maupun klaim kedua yang idempoten) -- TIDAK PERNAH dihitung ulang di
+  // sini, UI wajib memakai nilai balikan RPC apa adanya (review
+  // koordinator: tanggal browser lokal vs WIB server bisa beda).
+  //
   // TIDAK digerbang business_is_writable() — rental hanya-baca/terkunci
   // tetap boleh klaim.
-  async function claimGift(giftId: string): Promise<{ error: string | null }> {
-    if (!supabase) return { error: 'Belum terhubung' };
-    const { error: err } = await supabase.rpc('claim_subscription_gift', { p_gift_id: giftId });
-    if (err) return { error: err.message };
-    await refresh();
-    return { error: null };
+  //
+  // BUG yang diperbaiki (review koordinator): versi sebelumnya memanggil
+  // refresh() penuh setelah klaim sukses -- refresh() cuma mengambil
+  // baris `claimed_at is null`, jadi hadiah yang baru diklaim langsung
+  // HILANG dari `gifts` sebelum sempat dirender dengan konfirmasi "Aktif
+  // sampai ...". Sekarang hanya MENGUBAH baris itu di state lokal
+  // (claimed_at diisi) TANPA memanggil refresh() -- baris tetap ada di
+  // `gifts` untuk sesi ini, kartu tidak hilang, LanggananScreen.tsx yang
+  // memutuskan cara menampilkannya (tombol Klaim -> teks "Aktif sampai").
+  async function claimGift(giftId: string): Promise<{ error: string | null; newActiveUntil: string | null }> {
+    if (!supabase) return { error: 'Belum terhubung', newActiveUntil: null };
+    const { data, error: err } = await supabase.rpc('claim_subscription_gift', { p_gift_id: giftId });
+    if (err) return { error: mapClaimGiftError(err.message), newActiveUntil: null };
+    const newActiveUntil = (data as string | null) ?? null;
+    setGifts((prev) => prev.map((g) => (g.id === giftId ? { ...g, claimed_at: new Date().toISOString() } : g)));
+    return { error: null, newActiveUntil };
   }
 
   return { gifts, loading, error, refresh, claimGift };

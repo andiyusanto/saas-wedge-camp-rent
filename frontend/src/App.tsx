@@ -898,6 +898,7 @@ function App() {
             referralCode={business.referral_code}
             subscription={subscription}
             isDemoAccount={isDemoAccount}
+            onSubscriptionChanged={() => refetchSubscription(true)}
           />
         )}
       </main>

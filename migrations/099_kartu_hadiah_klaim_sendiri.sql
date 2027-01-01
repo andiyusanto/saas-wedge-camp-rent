@@ -124,8 +124,24 @@ grant execute on function create_subscription_gift(uuid, int, text) to authentic
 -- apply_referral_signup_bonus, TIDAK PERNAH menyentuh founder_price_until/
 -- perkenalan_price_until/perkenalan_locked_forever -- murni menambah
 -- subscriptions.active_until. TIDAK digerbang business_is_writable().
+--
+-- Mengembalikan `date` (active_until BARU) -- review koordinator: jangan
+-- tebak tanggal di klien (browser lokal vs WIB server bisa beda), UI
+-- wajib menampilkan nilai balikan RPC ini apa adanya. Klaim kedua
+-- (idempoten, no-op) TETAP mengembalikan active_until SAAT INI (bukan
+-- null) -- dibaca ulang dari subscriptions, supaya UI bisa menampilkan
+-- tanggal yang benar di KEDUA kasus (baru diklaim / sudah pernah
+-- diklaim sebelumnya) tanpa cabang kosong.
+--
+-- `select ... for update` + `if not found` (bukan `gift_row is null`)
+-- dipakai di SINI (beda dari draf sebelumnya) -- saran koordinator
+-- (pelajaran migration 090 soal `record IS NOT NULL` yang bisa menipu
+-- pada kolom nullable): `if not found` mengecek keberhasilan statement
+-- SELECT itu sendiri, bukan isi kolom record, jadi tidak tersandung
+-- kolom nullable (`note`/`claimed_at`/`claimed_by` semuanya nullable di
+-- subscription_gifts).
 create or replace function claim_subscription_gift(p_gift_id uuid)
-returns void
+returns date
 language plpgsql
 security definer
 set search_path = public
@@ -138,7 +154,7 @@ declare
   new_active_until date;
 begin
   select * into gift_row from subscription_gifts where id = p_gift_id for update;
-  if gift_row is null then
+  if not found then
     raise exception 'claim_subscription_gift: tidak ditemukan';
   end if;
 
@@ -147,7 +163,10 @@ begin
   end if;
 
   if gift_row.claimed_at is not null then
-    return; -- idempoten, no-op
+    -- idempoten, no-op -- tetap kembalikan active_until SAAT INI supaya
+    -- UI bisa menampilkan tanggal yang benar walau klaim kedua.
+    select active_until into current_active from subscriptions where business_id = gift_row.business_id;
+    return current_active;
   end if;
 
   -- Review [jaga]: kalau business ini somehow tidak punya baris
@@ -179,6 +198,8 @@ begin
   update subscription_gifts
   set claimed_at = now(), claimed_by = auth.uid()
   where id = p_gift_id;
+
+  return new_active_until;
 end;
 $$;
 

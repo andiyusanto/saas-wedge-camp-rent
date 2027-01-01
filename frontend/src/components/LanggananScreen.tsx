@@ -72,6 +72,7 @@ export function LanggananScreen({
   referralCode,
   subscription,
   isDemoAccount = false,
+  onSubscriptionChanged,
 }: {
   session: Session;
   businessId: string;
@@ -83,6 +84,11 @@ export function LanggananScreen({
   // bisa tidak sengaja kirim WA konfirmasi-bayar ke nomor resmi Sewalog
   // dari akun ini. Deteksi dari email auth, lihat utils/demo.ts.
   isDemoAccount?: boolean;
+  // Dipanggil SETELAH klaim Hadiah sukses -- App.tsx mewujudkannya sebagai
+  // refetchSubscription(true) (lewati throttle 30 detik useSubscription.ts)
+  // supaya banner tenggang/hanya-baca tidak nyangkut sampai 30 detik
+  // setelah masa aktif sebenarnya sudah bertambah (review koordinator).
+  onSubscriptionChanged?: () => void;
 }) {
   const { payments, loading, error: paymentsError, refetch: refetchPayments } = useSubscriptionPayments(businessId);
 
@@ -110,14 +116,14 @@ export function LanggananScreen({
   const [copiedAccountInfo, setCopiedAccountInfo] = useState(false);
   const [claimingId, setClaimingId] = useState<string | null>(null);
   const [claimingGiftId, setClaimingGiftId] = useState<string | null>(null);
-  // Tampilan "Aktif sampai {tanggal baru}" SETELAH klaim -- dihitung
-  // lokal (BUKAN menunggu refetch `subscription` dari App.tsx, yang
-  // di-throttle 30 detik di useSubscription.ts dan bisa ketinggalan
-  // tepat setelah klaim) memakai rumus TAMPILAN yang SAMA dengan saran
-  // periodStart di AdminPaymentModal.tsx (keduanya preview client-side
-  // dari rumus server record_subscription_payment/claim_subscription_gift
-  // migration 094/099 -- bukan sumber kebenaran, cuma perkiraan tampilan).
+  // Tampilan "Aktif sampai {tanggal baru}" SETELAH klaim -- diisi LANGSUNG
+  // dari nilai yang dikembalikan RPC claim_subscription_gift (migration 099,
+  // `returns date`), BUKAN ditebak di klien -- review koordinator: WIB
+  // server vs waktu lokal browser bisa beda, dan tebakan lama sempat salah.
   const [claimedNewActiveUntil, setClaimedNewActiveUntil] = useState<Record<string, string>>({});
+  // Pesan error SETELAH klaim gagal (sudah diterjemahkan jadi kalimat
+  // ramah oleh mapClaimGiftError di hook) -- sebelumnya gagal diam-diam.
+  const [claimGiftError, setClaimGiftError] = useState<Record<string, string>>({});
   const [reviewText, setReviewText] = useState('');
   const [reviewRating, setReviewRating] = useState<number | null>(null);
   const [reviewConsent, setReviewConsent] = useState<ConsentType | null>(null);
@@ -326,27 +332,34 @@ export function LanggananScreen({
                       Aktif sampai <span className="font-bold">{formatDateIndo(newActiveUntil)}</span>
                     </p>
                   ) : (
-                    <button
-                      type="button"
-                      disabled={claimingGiftId === g.id}
-                      onClick={async () => {
-                        setClaimingGiftId(g.id);
-                        const beforeActiveUntil = subscription?.activeUntil ?? todayStr();
-                        const today = todayStr();
-                        const periodStart = beforeActiveUntil > today ? addDaysStr(beforeActiveUntil, 1) : today;
-                        const result = await claimGift(g.id);
-                        setClaimingGiftId(null);
-                        if (!result.error) {
-                          setClaimedNewActiveUntil((prev) => ({
-                            ...prev,
-                            [g.id]: addDaysStr(periodStart, g.days - 1),
-                          }));
-                        }
-                      }}
-                      className="px-4 py-2 rounded-lg bg-[#2B4739] hover:bg-[#1E3429] text-white font-semibold text-xs transition disabled:opacity-60"
-                    >
-                      {claimingGiftId === g.id ? 'Memproses...' : 'Klaim'}
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        disabled={claimingGiftId === g.id}
+                        onClick={async () => {
+                          setClaimingGiftId(g.id);
+                          setClaimGiftError((prev) => {
+                            const next = { ...prev };
+                            delete next[g.id];
+                            return next;
+                          });
+                          const result = await claimGift(g.id);
+                          setClaimingGiftId(null);
+                          if (result.error) {
+                            setClaimGiftError((prev) => ({ ...prev, [g.id]: result.error as string }));
+                          } else if (result.newActiveUntil) {
+                            setClaimedNewActiveUntil((prev) => ({ ...prev, [g.id]: result.newActiveUntil as string }));
+                            onSubscriptionChanged?.();
+                          }
+                        }}
+                        className="px-4 py-2 rounded-lg bg-[#2B4739] hover:bg-[#1E3429] text-white font-semibold text-xs transition disabled:opacity-60"
+                      >
+                        {claimingGiftId === g.id ? 'Memproses...' : 'Klaim'}
+                      </button>
+                      {claimGiftError[g.id] && (
+                        <p className="text-xs font-semibold text-[#A8412E]">{claimGiftError[g.id]}</p>
+                      )}
+                    </>
                   )}
                 </div>
               );

@@ -153,10 +153,16 @@ export function useSubscription(businessId: string | null) {
   // businessId. SILENT -- tidak pernah menyentuh `loading` (beda dari
   // fetch awal), supaya <main> tidak blank sesaat tiap refetch. Throttle
   // supaya pemicu berulang (alt-tab bolak-balik) tidak membanjiri request.
-  const refetch = useCallback(() => {
+  //
+  // `force` (review koordinator, kartu "Hadiah" migration 099) --
+  // melewati throttle SEKALI untuk pemicu yang kita TAHU benar2 mengubah
+  // active_until (klaim hadiah berhasil) -- tanpa ini, banner tenggang/
+  // hanya-baca bisa tetap tampil sampai 30 detik berikutnya padahal
+  // rental baru saja klaim dan seharusnya sudah aktif lagi.
+  const refetch = useCallback((force = false) => {
     if (!supabase || !businessId) return;
     const now = Date.now();
-    if (now - lastFetchedAtRef.current < REFETCH_THROTTLE_MS) return;
+    if (!force && now - lastFetchedAtRef.current < REFETCH_THROTTLE_MS) return;
     lastFetchedAtRef.current = now;
 
     fetchSubscription(businessId)
