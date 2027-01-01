@@ -44,6 +44,7 @@ import {
   computeManualDiscountAmount,
   buildTransactionSummaryLines,
   type TransactionSummaryLine,
+  formatItemAttributeLines,
 } from '../utils/formatters';
 import { useCustomerVouchers } from '../hooks/useCustomerVouchers';
 import { mapBookingSubmitError } from '../utils/bookingSubmitErrors';
@@ -2294,7 +2295,7 @@ export function NewBookingModal({
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') e.preventDefault();
                     }}
-                    placeholder="Cari alat (nama, varian, ukuran, warna)..."
+                    placeholder="Cari alat, varian, ukuran"
                     className="w-full pl-8 pr-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
                   />
                 </div>
@@ -2334,13 +2335,27 @@ export function NewBookingModal({
                               sepanjang itu berdua); Warna baris sendiri HANYA
                               kalau terisi -- kalau cuma Warna yang terisi,
                               tetap satu baris saja. */}
+                          {/* Mobile (brief 2 Jan 2027, susun varian/ukuran/
+                              warna): satu atribut satu baris, huruf biasa
+                              (bukan huruf besar semua), tanpa pemisah "•" --
+                              lebih mudah dibaca di layar sempit. Desktop
+                              (sm ke atas) TETAP format lama (gabungan satu
+                              baris, huruf besar semua) di bawah, tidak
+                              disentuh. */}
+                          <span className="sm:hidden">
+                            {formatItemAttributeLines(item.variant, item.size, item.color).map((line) => (
+                              <p key={line} className="text-[9px] text-[#6E6853] font-semibold truncate">
+                                {line}
+                              </p>
+                            ))}
+                          </span>
                           {(item.variant || item.size) && (
-                            <p className="text-[9px] text-[#6E6853] font-semibold uppercase tracking-wide truncate">
+                            <p className="hidden sm:block text-[9px] text-[#6E6853] font-semibold uppercase tracking-wide truncate">
                               {[item.variant && `Varian: ${item.variant}`, item.size && `Ukuran: ${item.size}`].filter(Boolean).join('   •   ')}
                             </p>
                           )}
                           {item.color && (
-                            <p className="text-[9px] text-[#6E6853] font-semibold uppercase tracking-wide truncate">
+                            <p className="hidden sm:block text-[9px] text-[#6E6853] font-semibold uppercase tracking-wide truncate">
                               Warna: {item.color}
                             </p>
                           )}

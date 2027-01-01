@@ -23,6 +23,26 @@ export function formatItemDetails(
   return [variant, size, color].filter((v) => (v ?? '').trim()).join(' · ');
 }
 
+// Brief 2 Jan 2027 (susun varian/ukuran/warna) -- versi baris-per-baris dari
+// formatItemDetails() di atas, KHUSUS untuk tampilan mobile daftar pilih
+// alat/komponen paket/barang jual di NewBookingModal.tsx/UbahAlatModal.tsx
+// (label biasa "Varian: X", bukan huruf besar semua, satu atribut satu
+// baris, atribut kosong DILEWATI total -- tidak ada baris kosong). Tidak
+// menggantikan formatItemDetails() (tetap dipakai apa adanya untuk struk/
+// tampilan desktop yang sudah ada) -- keduanya baca field yang sama, cuma
+// bentuk outputnya beda (satu baris gabungan vs array per baris).
+export function formatItemAttributeLines(
+  variant: string | null | undefined,
+  size: string | null | undefined,
+  color: string | null | undefined,
+): string[] {
+  return [
+    variant && variant.trim() ? `Varian: ${variant}` : null,
+    size && size.trim() ? `Ukuran: ${size}` : null,
+    color && color.trim() ? `Warna: ${color}` : null,
+  ].filter((v): v is string => v !== null);
+}
+
 // Nama hari singkat Indonesia, indeks SAMA PERSIS dengan Date.getDay()
 // (0 = Minggu). Dipakai formatDateIndo() di bawah.
 const DAY_NAMES_ID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];

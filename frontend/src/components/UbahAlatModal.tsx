@@ -9,7 +9,15 @@ import { useSaleItems } from '../hooks/useSaleItems';
 import type { SaleItem } from '../hooks/useSaleItems';
 import { buildReceiptData } from '../hooks/useTrackings';
 import type { TrackingBooking } from '../hooks/useTrackings';
-import { formatIDR, rentalDays, computeItemRentalPrice, generateWhatsAppReceipt, getWhatsAppShareUrl, formatItemDetails } from '../utils/formatters';
+import {
+  formatIDR,
+  rentalDays,
+  computeItemRentalPrice,
+  generateWhatsAppReceipt,
+  getWhatsAppShareUrl,
+  formatItemDetails,
+  formatItemAttributeLines,
+} from '../utils/formatters';
 import { filterKeepingSelected, matchesSearchQuery } from '../utils/search';
 import { MoneyInput } from './MoneyInput';
 import { numberToCanonicalDigits } from '../utils/money';
@@ -510,8 +518,21 @@ export function UbahAlatModal({
                                 <span className="ml-1.5 text-[9px] font-semibold text-[#A8412E] uppercase">Nonaktif</span>
                               )}
                             </p>
+                            {/* Mobile (brief 2 Jan 2027, susun varian/ukuran/
+                                warna): satu atribut satu baris, tanpa pemisah
+                                "·" -- reuse formatItemAttributeLines() yang
+                                sama dengan NewBookingModal.tsx. Desktop
+                                (sm ke atas) TETAP formatItemDetails() (satu
+                                baris gabungan) di bawah, tidak disentuh. */}
+                            <span className="sm:hidden">
+                              {formatItemAttributeLines(item.variant, item.size, item.color).map((line) => (
+                                <p key={line} className="text-[11px] text-[#6E6853] truncate">
+                                  {line}
+                                </p>
+                              ))}
+                            </span>
                             {formatItemDetails(item.variant, item.size, item.color) && (
-                              <p className="text-[11px] text-[#6E6853] truncate">
+                              <p className="hidden sm:block text-[11px] text-[#6E6853] truncate">
                                 {formatItemDetails(item.variant, item.size, item.color)}
                               </p>
                             )}
