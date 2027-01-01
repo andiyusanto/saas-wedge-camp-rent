@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabaseClient';
+import { apiFetch } from '../lib/api';
 import { isDocumentVisible } from '../utils/visibility';
 import { subscribeToIdleChange } from '../utils/idle';
 
@@ -154,45 +156,56 @@ const POLL_INTERVAL_MS = 180_000;
 // pemanggilan yang di-throttle.
 const EXPIRE_THROTTLE_MS = 5 * 60_000;
 
-export function useBookingRequests(businessId: string | null) {
+export function useBookingRequests(businessId: string | null, session: Session | null) {
   const [requests, setRequests] = useState<BookingRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastExpireAtRef = useRef(0);
 
+  // Optimasi log tahap 2b (1 Jan 2027) -- query ini SEBELUMNYA langsung
+  // ke supabase-js (rpc expire + SELECT booking_requests), sekarang lewat
+  // GET /api/booking-requests/pending (backend/src/routes/
+  // bookingRequestsPending.ts) supaya panggilan tidak lagi kena CORS
+  // preflight berulang (lihat komentar panjang di file backend itu untuk
+  // akar masalahnya). mapRow()/SELECT_FIELDS/tipe RawRow TIDAK berubah --
+  // field yang diproses identik, cuma transport datanya pindah.
+  //
+  // Penting untuk jeda deploy (frontend baru ter-push sebelum backend
+  // baru live): kalau fetch gagal (mis. 404 karena endpoint belum ada),
+  // JANGAN timpa `requests` jadi [] -- biarkan daftar/badge terakhir yang
+  // berhasil dimuat tetap tampil (pola sama useApiResource.ts), cukup set
+  // `error` saja. Urutan deploy AMAN: backend dulu, frontend menyusul.
   const refresh = useCallback(
     async (forceExpire = false) => {
-      if (!supabase || !businessId) {
+      if (!businessId || !session) {
         setRequests([]);
         setLoading(false);
         return;
       }
 
+      // Keputusan throttle SAMA PERSIS seperti sebelumnya (cuma transport-
+      // nya yang pindah ke query param `force` alih-alih memanggil RPC
+      // langsung dari sini) -- tiap refresh() BUKAN cuma yang forceExpire,
+      // tetap berpotensi memicu expire kalau sudah lewat 5 menit sejak
+      // panggilan terakhir.
       const now = Date.now();
-      if (forceExpire || now - lastExpireAtRef.current >= EXPIRE_THROTTLE_MS) {
-        lastExpireAtRef.current = now;
-        await supabase.rpc('expire_stale_booking_requests', { p_business_id: businessId });
-      }
+      const shouldExpire = forceExpire || now - lastExpireAtRef.current >= EXPIRE_THROTTLE_MS;
+      if (shouldExpire) lastExpireAtRef.current = now;
 
-      const { data, error: err } = await supabase
-        .from('booking_requests')
-        .select(SELECT_FIELDS)
-        .eq('business_id', businessId)
-        .eq('status', 'menunggu')
-        .gt('expires_at', new Date().toISOString())
-        .order('created_at', { ascending: true });
-
-      if (err) {
-        setError(err.message);
-        setLoading(false);
-        return;
+      try {
+        const body = await apiFetch<{ requests: RawRow[] }>(
+          session,
+          `/api/booking-requests/pending${shouldExpire ? '?force=1' : ''}`,
+        );
+        setRequests((body.requests ?? []).map(mapRow));
+        setError(null);
+      } catch (err) {
+        setError((err as Error).message);
       }
-      setRequests(((data ?? []) as unknown as RawRow[]).map(mapRow));
-      setError(null);
       setLoading(false);
     },
-    [businessId],
+    [businessId, session],
   );
 
   // Brief biaya 18 Des 2026: Log Ingestion Supabase membengkak karena

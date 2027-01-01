@@ -404,7 +404,7 @@ function App() {
   // untuk data yang sama persis). Hasil lengkapnya (bukan cuma
   // pendingCount) diteruskan ke TrackingScreen lewat prop `bookingRequests`
   // di bawah, supaya daftar "Pesanan masuk"-nya ikut instance yang sama.
-  const bookingRequests = useBookingRequests(business?.id ?? null);
+  const bookingRequests = useBookingRequests(business?.id ?? null, session);
   const pendingRequestCount = bookingRequests.pendingCount;
   const { subscription, loading: subscriptionLoading, refetch: refetchSubscription } = useSubscription(business?.id ?? null);
   const { isAdmin: isAppAdmin, loading: isAppAdminLoading } = useIsAppAdmin(session);
