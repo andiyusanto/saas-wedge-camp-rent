@@ -217,7 +217,7 @@ export function LanggananScreen({
             {/* Masa gratis (belum pernah bayar): 31 Des 2026 untuk pendaftar
                 2026, 14 hari sejak daftar untuk pendaftar mulai 2027
                 (default_trial_active_until, migration 044). */}
-            {subscription.status === 'aktif' && !isDemoAccount && !loading && !paymentsError && payments.length === 0 && (
+            {subscription.status === 'aktif' && !loading && !paymentsError && payments.length === 0 && (
               <p className="text-xs text-[#6E6853] leading-relaxed">
                 Kamu masih di masa coba gratis sampai {formatDateIndo(subscription.activeUntil)}. Setelah masa gratis
                 habis ada masa tenggang 7 hari. Kalau belum bayar juga, akun jadi hanya-baca: data tetap aman, cuma
