@@ -73,7 +73,11 @@ type RawRow = {
   booking_request_sale_items: { sale_item_id: string | null; name: string; price: number; quantity: number; subtotal: number }[];
 };
 
-const SELECT_FIELDS =
+// Exported supaya backend/src/lib/__tests__/bookingRequestsPendingParity.test.ts
+// bisa membandingkannya byte-demi-byte dengan SELECT_FIELDS endpoint
+// Express (routes/bookingRequestsPending.ts, optimasi log tahap 2b,
+// 1 Jan 2027) -- drift kolom ketahuan lewat test, bukan diam-diam mencong.
+export const SELECT_FIELDS =
   'id, status, customer_name, customer_phone, note, start_date, end_date, estimated_price, expires_at, created_at, confirmation_token, payment_method, booking_request_items(item_id, quantity, items(name, variant, size, color), bundle_id, bundle_instance_id, bundle_name, bundle_quantity), booking_request_sale_items(sale_item_id, name, price, quantity, subtotal)';
 
 function mapRow(row: RawRow): BookingRequest {
