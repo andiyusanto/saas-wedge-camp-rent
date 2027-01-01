@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { mapReviewCheckViolation } from '../utils/reviewErrors';
 
 export type ConsentType = 'named' | 'anonymized' | 'internal_only';
 
@@ -74,14 +75,22 @@ export function useBusinessReview(businessId: string | undefined) {
     const { data: userData } = await supabase.auth.getUser();
     const userId = userData.user?.id ?? null;
 
+    // review_text kosong/hanya-spasi disimpan sebagai null, BUKAN string
+    // kosong -- migration 102 (enforce_review_min_length) memperlakukan
+    // null sebagai "tanpa teks" (bintang saja, tidak kena batas 50
+    // karakter), string kosong BUKAN null di SQL jadi harus dikonversi
+    // di sini supaya menyimpan rating tanpa komentar tetap longgar.
+    const normalizedReviewText = reviewText.trim() === '' ? null : reviewText;
+
     const { error: reviewError } = await supabase
       .from('business_reviews')
-      .upsert({ business_id: businessId, review_text: reviewText, rating, updated_by: userId });
+      .upsert({ business_id: businessId, review_text: normalizedReviewText, rating, updated_by: userId });
 
     if (reviewError) {
       setSaving(false);
-      setError(reviewError.message);
-      return { error: reviewError.message };
+      const friendly = reviewError.code === '23514' ? mapReviewCheckViolation(reviewError.message) : reviewError.message;
+      setError(friendly);
+      return { error: friendly };
     }
 
     const { error: consentError } = await supabase.from('business_review_consents').insert({

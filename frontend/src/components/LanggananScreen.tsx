@@ -18,6 +18,7 @@ import {
   type BillingPeriod,
 } from '../lib/subscriptionConfig';
 import { getWhatsAppShareUrl, formatIDR, formatDateIndo, todayStr, addDaysStr, toDateStrInTz } from '../utils/formatters';
+import { normalizedReviewLength, MIN_REVIEW_LENGTH } from '../utils/reviewTextLength';
 import { REFERRAL_STATUS_LABEL } from '../lib/referralLabels';
 import { copyToClipboard } from '../utils/clipboard';
 
@@ -140,6 +141,15 @@ export function LanggananScreen({
     setReviewConsent(review.consentType);
     setReviewInitialized(true);
   }
+
+  // Batas 50 karakter (migration 102, trigger enforce_review_min_length)
+  // cuma berlaku kalau review_text BENAR-BENAR berubah dari yang
+  // tersimpan -- ganti bintang saja pada ulasan lama <50 karakter TETAP
+  // boleh disimpan. reviewTextLength dipakai untuk penghitung N/50 yang
+  // SELALU tampil, terlepas teks berubah atau tidak.
+  const reviewTextChanged = reviewText !== (review?.reviewText ?? '');
+  const reviewLength = normalizedReviewLength(reviewText);
+  const reviewTooShortToSave = reviewTextChanged && reviewText.trim() !== '' && reviewLength < MIN_REVIEW_LENGTH;
 
   // Gate pengumuman harga -- SEKARANG ditentukan BACKEND (GET /api/pricing,
   // waktu server WIB), bukan dihitung di klien -- `pricing` null berarti
@@ -600,6 +610,12 @@ export function LanggananScreen({
             ditarik kapan saja — kalau ditarik, ulasan tidak dipakai di konten baru dan dihapus dari website dalam
             ±7 hari.
           </p>
+          {/* Teks hadiah (keputusan 2026-12-26, research/keputusan/2026-12-26-bonus-10-hari-ulasan.md)
+              -- SENGAJA tanpa kata approval/setujui/disetujui/lolos, proses
+              tetap manual lewat kartu Hadiah (migration 099), bukan otomatis. */}
+          <p className="text-xs text-[#6E6853] leading-relaxed">
+            Terima kasih sudah berbagi pengalaman. Tim Sewalog akan mengirim hadiah 10 hari ke tab Langganan.
+          </p>
 
           <textarea
             value={reviewText}
@@ -609,7 +625,15 @@ export function LanggananScreen({
             placeholder="Ceritakan pengalaman kamu pakai Sewalog..."
             className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-sm focus:outline-none focus:ring-1 focus:ring-[#2B4739] resize-none"
           />
-          <p className="text-[11px] text-[#6E6853] text-right -mt-1">{reviewText.length}/1000</p>
+          <div className="flex items-center justify-between -mt-1">
+            {/* Penghitung N/50 (migration 102) -- SELALU tampil, terlepas
+                teks berubah atau tidak, beda dari reviewTooShortToSave
+                yang cuma menghalangi Simpan kalau teks BARU diubah. */}
+            <p className={`text-[11px] ${reviewLength < MIN_REVIEW_LENGTH ? 'text-[#A65C2A]' : 'text-[#6E6853]'}`}>
+              {reviewLength}/{MIN_REVIEW_LENGTH}
+            </p>
+            <p className="text-[11px] text-[#6E6853]">{reviewText.length}/1000</p>
+          </div>
 
           <div className="flex items-center gap-1">
             {[1, 2, 3, 4, 5].map((n) => (
@@ -659,9 +683,9 @@ export function LanggananScreen({
 
           <button
             type="button"
-            disabled={savingReview || !reviewConsent}
+            disabled={savingReview || !reviewConsent || reviewTooShortToSave}
             onClick={async () => {
-              if (!reviewConsent) return;
+              if (!reviewConsent || reviewTooShortToSave) return;
               setReviewSavedAt(null);
               const { error: err } = await saveReview(reviewText, reviewRating, reviewConsent);
               setReviewError(err);
@@ -672,6 +696,14 @@ export function LanggananScreen({
             {savingReview ? 'Menyimpan...' : 'Simpan Ulasan'}
           </button>
           {!reviewConsent && <p className="text-[11px] text-[#6E6853]">Pilih salah satu izin di atas sebelum menyimpan.</p>}
+          {/* Ganti bintang saja pada ulasan lama <50 karakter TETAP boleh
+              disimpan (reviewTextChanged=false) -- keterangan ini cuma
+              tampil kalau teks BARU-lah yang membuat tombol nonaktif. */}
+          {reviewConsent && reviewTooShortToSave && (
+            <p className="text-[11px] text-[#A65C2A]">
+              Tulis minimal {MIN_REVIEW_LENGTH} karakter (saat ini {reviewLength}) sebelum bisa disimpan.
+            </p>
+          )}
         </div>
       )}
 
