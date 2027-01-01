@@ -66,7 +66,7 @@ const FAQ_ITEMS: { question: string; answer: string; steps?: string[]; stepsFoot
     ],
   },
   {
-    question: 'Ribet nggak masukin data alat satu-satu?',
+    question: 'Repot tidak memasukkan data alat satu-satu?',
     answer:
       'Tidak harus satu-satu. Akun pemilik bisa unggah data alat sekaligus dari file Excel (.xlsx atau .csv, maksimal 500 baris) pakai contoh file yang disediakan, dengan pratinjau sebelum disimpan. Alat yang sudah ada otomatis diperbarui, bukan dobel, dan tidak ada data yang terhapus. Foto alat bisa ditautkan lewat link Google Drive.',
   },
@@ -150,7 +150,7 @@ const FAQ_ITEMS: { question: string; answer: string; steps?: string[]; stepsFoot
 // dengan salah satu `question` di FAQ_ITEMS di atas. Tersembunyi otomatis
 // (lewat VideoClip) selama src klip terkait di VIDEO_CLIPS masih kosong.
 const FAQ_CLIP_QUESTION: Partial<Record<string, 'imporExcel' | 'unduhExcel'>> = {
-  'Ribet nggak masukin data alat satu-satu?': 'imporExcel',
+  'Repot tidak memasukkan data alat satu-satu?': 'imporExcel',
   'Bisa lihat rekap pemasukan?': 'unduhExcel',
 };
 
@@ -180,13 +180,13 @@ const BLOG_PICKS: { href: string; title: string; summary: string }[] = [
     href: '/blog/cara-hitung-denda-telat-sewa-alat-camping-adil.html',
     title: 'Cara Hitung Denda Telat Balik Alat Sewa Camping yang Adil Buat Penyewa & Pemilik',
     summary:
-      'Denda telat sering jadi sumber debat: kapan mulai dihitung, dan berapa besarnya. Ini cara bikin aturan yang jelas dan konsisten.',
+      'Denda telat sering jadi sumber debat: kapan mulai dihitung, dan berapa besarnya. Ini cara membuat aturan yang jelas dan konsisten.',
   },
   {
     href: '/blog/cara-kelola-jaminan-denda-sewa-alat-camping.html',
-    title: 'Cara Kelola Jaminan & Denda Sewa Alat Camping Biar Gak Rugi',
+    title: 'Cara Kelola Jaminan & Denda Sewa Alat Camping Supaya Tidak Rugi',
     summary:
-      'KTP ketuker, denda telat lupa ditagih, denda kerusakan gak konsisten dicatat — ini akar masalahnya dan cara membenahinya.',
+      'KTP tertukar, denda telat lupa ditagih, denda kerusakan tidak konsisten dicatat — ini akar masalahnya dan cara membenahinya.',
   },
 ];
 
@@ -850,7 +850,7 @@ export function LandingPage() {
                 className="inline-flex items-center justify-center gap-2 bg-white hover:bg-[#F1EEE2] active:scale-95 transition text-[#2B4739] font-semibold px-6 py-3.5 rounded-xl border border-[#2B4739]/30 shadow-xs"
               >
                 <WaIcon className="w-5 h-5" />
-                Ngobrol Dulu Yuk
+                Mengobrol Dulu Yuk
               </a>
             </div>
             <p className="text-xs text-[#6E6853] mt-3">
@@ -873,7 +873,7 @@ export function LandingPage() {
         <DemoVideoSection />
 
         <section className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
-          <h2 className="reveal text-2xl font-bold text-[#26302B] mb-5">Masalah yang Sering Bikin Pusing</h2>
+          <h2 className="reveal text-2xl font-bold text-[#26302B] mb-5">Masalah yang Sering Membuat Pusing</h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <ProblemCard icon={CalendarX} title="Alat Kesewa Dobel">
               Stok cuma diingat-ingat atau dicek manual, jadi alat yang sama bisa kesewa ke dua pelanggan di hari
@@ -883,7 +883,7 @@ export function LandingPage() {
               Nota kertas atau chat WhatsApp gampang hilang, susah dicari lagi waktu mau direkap.
             </ProblemCard>
             <ProblemCard icon={ShieldAlert} title="Jaminan & Denda Susah Dilacak">
-              KTP, SIM, atau uang jaminan ketuker antar pelanggan, denda telat dan rusak juga gampang lupa dicatat.
+              KTP, SIM, atau uang jaminan tertukar antar pelanggan, denda telat dan rusak juga gampang lupa dicatat.
             </ProblemCard>
           </div>
         </section>
@@ -921,7 +921,7 @@ export function LandingPage() {
                 title="Jaminan & Denda"
                 preview={<TrackingMock />}
               >
-                Pantau siapa yang telat balikin alat — denda telat dan rusak/hilang dicatat terpisah, rapi.
+                Pantau siapa yang telat mengembalikan alat — denda telat dan rusak/hilang dicatat terpisah, rapi.
               </FeatureCard>
             </div>
           </div>
@@ -1030,7 +1030,7 @@ export function LandingPage() {
             {[
               {
                 title: 'Chat Kami Duluan',
-                desc: 'Ceritakan alat dan cara sewa di tempat kamu lewat WhatsApp, nggak perlu isi form apa-apa.',
+                desc: 'Ceritakan alat dan cara sewa di tempat kamu lewat WhatsApp, tidak perlu isi form apa-apa.',
               },
               {
                 title: 'Kami Bantu Isi Data',
@@ -1066,7 +1066,7 @@ export function LandingPage() {
           <div className="bg-[#F1EEE2] border border-dashed border-[#DBD5C1] rounded-2xl text-center px-6 py-8">
             <h2 className="text-lg font-bold text-[#26302B] mb-2">Mau Coba Sendiri Dulu?</h2>
             <p className="text-sm text-[#6E6853] max-w-md mx-auto mb-5">
-              Gak perlu ngobrol dulu kalau mau lihat-lihat sendiri — tekan tombol di bawah buat buka halaman masuk,
+              Tidak perlu mengobrol dulu kalau mau lihat-lihat sendiri — tekan tombol di bawah buat buka halaman masuk,
               lalu klik tombol <strong className="text-[#26302B]">&quot;Mulai demo akun, Reset data demo&quot;</strong>{' '}
               buat langsung masuk lihat contoh alat dan transaksi.
             </p>
@@ -1156,9 +1156,9 @@ export function LandingPage() {
 
         <section className="reveal max-w-4xl mx-auto px-4 sm:px-6 py-9">
           <div className="bg-[#FBFAF4] rounded-2xl border border-[#DBD5C1] shadow-xs text-center px-6 py-9 sm:py-11">
-            <h2 className="text-2xl font-bold text-[#26302B] mb-3">Masih Ragu? Ngobrol Dulu Aja</h2>
+            <h2 className="text-2xl font-bold text-[#26302B] mb-3">Masih Ragu? Mengobrol Dulu Saja</h2>
             <p className="text-[#6E6853] max-w-md mx-auto mb-6">
-              Nggak perlu buru-buru mutusin. Ceritakan cara sewa alat di tempat kamu, biar kami bantu lihat apakah
+              Tidak perlu buru-buru memutuskan. Ceritakan cara sewa alat di tempat kamu, biar kami bantu lihat apakah
               Sewalog cocok buat usaha kamu.
             </p>
             <a
