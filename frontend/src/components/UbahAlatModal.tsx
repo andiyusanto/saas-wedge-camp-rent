@@ -1,6 +1,8 @@
 import { useDeferredValue, useMemo, useState } from 'react';
 import { X, Wrench, Search, Send, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
+import { ImagePreviewModal } from './ImagePreviewModal';
+import { CatalogThumbnail } from './CatalogThumbnail';
 import { useItems } from '../hooks/useItems';
 import type { Item } from '../hooks/useItems';
 import { useSaleItems } from '../hooks/useSaleItems';
@@ -115,6 +117,9 @@ export function UbahAlatModal({
   // 256ms di kotak cari modal ini), pola sama NewBookingModal.tsx.
   const deferredItemSearchQuery = useDeferredValue(itemSearchQuery);
   const deferredSaleSearchQuery = useDeferredValue(saleSearchQuery);
+  // Foto kecil alat/barang jual (brief 1 Jan 2027, permintaan Varisha) --
+  // komponen & pola state sama persis NewBookingModal.tsx (CatalogThumbnail).
+  const [previewImage, setPreviewImage] = useState<{ url: string; alt: string } | null>(null);
   const [reason, setReason] = useState('');
   const [overrideTotal, setOverrideTotal] = useState(false);
   const [totalPrice, setTotalPrice] = useState('0');
@@ -339,6 +344,7 @@ export function UbahAlatModal({
   }
 
   return (
+    <>
     <ModalBackdrop>
       <ModalPanel className="bg-[#FBFAF4] w-full max-w-lg rounded-2xl border border-[#DBD5C1] shadow-xl overflow-hidden my-auto flex flex-col">
         <div className="bg-[#2B4739] px-5 py-4 text-white flex items-center justify-between rounded-t-2xl">
@@ -488,6 +494,11 @@ export function UbahAlatModal({
                             onChange={(e) => togglePlainItem(item.id, e.target.checked)}
                             className="w-4 h-4 accent-[#2B4739] shrink-0"
                           />
+                          <CatalogThumbnail
+                            imageUrl={item.image_url}
+                            alt={item.name}
+                            onOpenPreview={(url, alt) => setPreviewImage({ url, alt })}
+                          />
                           <span className="min-w-0">
                             <p className="font-bold text-[#26302B] truncate">
                               {item.name}
@@ -582,20 +593,27 @@ export function UbahAlatModal({
                     const maxQty = maxQtyForSaleItem(saleItem);
                     return (
                       <div key={saleItem.id} className="flex items-center justify-between p-2 rounded-lg bg-white border border-[#DBD5C1]">
-                        <div className="flex-1 min-w-0 pr-2">
-                          <p className="font-semibold text-[#26302B] text-xs truncate">
-                            {saleItem.name}
-                            {saleItem.is_service && (
-                              <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#2B4739]/10 text-[#2B4739]">Jasa</span>
-                            )}
-                            {saleItem.deactivated_at && (
-                              <span className="ml-1.5 text-[9px] font-semibold text-[#A8412E] uppercase">Nonaktif</span>
-                            )}
-                          </p>
-                          <p className="text-[11px] text-[#6E6853]">
-                            {formatIDR(saleItem.price)}
-                            {!saleItem.is_service && ` · Stok: ${saleItem.stock}`}
-                          </p>
+                        <div className="flex-1 min-w-0 pr-2 flex items-center gap-2">
+                          <CatalogThumbnail
+                            imageUrl={saleItem.image_url}
+                            alt={saleItem.name}
+                            onOpenPreview={(url, alt) => setPreviewImage({ url, alt })}
+                          />
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[#26302B] text-xs truncate">
+                              {saleItem.name}
+                              {saleItem.is_service && (
+                                <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#2B4739]/10 text-[#2B4739]">Jasa</span>
+                              )}
+                              {saleItem.deactivated_at && (
+                                <span className="ml-1.5 text-[9px] font-semibold text-[#A8412E] uppercase">Nonaktif</span>
+                              )}
+                            </p>
+                            <p className="text-[11px] text-[#6E6853]">
+                              {formatIDR(saleItem.price)}
+                              {!saleItem.is_service && ` · Stok: ${saleItem.stock}`}
+                            </p>
+                          </div>
                         </div>
                         <div className="flex items-center gap-1 bg-[#F1EEE2] rounded-lg p-1 border border-[#DBD5C1] shrink-0">
                           <button
@@ -676,5 +694,9 @@ export function UbahAlatModal({
         )}
       </ModalPanel>
     </ModalBackdrop>
+    {previewImage && (
+      <ImagePreviewModal url={previewImage.url} alt={previewImage.alt} onClose={() => setPreviewImage(null)} />
+    )}
+    </>
   );
 }

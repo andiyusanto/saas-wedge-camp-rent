@@ -3,6 +3,8 @@ import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { X, Calendar, Plus, CheckCircle2, User, ShieldCheck, History, Search, Camera, Image, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
+import { ImagePreviewModal } from './ImagePreviewModal';
+import { CatalogThumbnail } from './CatalogThumbnail';
 import { useItems } from '../hooks/useItems';
 import type { Item } from '../hooks/useItems';
 import { useBundles } from '../hooks/useBundles';
@@ -208,6 +210,17 @@ function tieredBreakdown(item: Item, days: number): string | null {
 
   const short = (n: number) => n.toLocaleString('id-ID');
   return groups.map((g) => (g.count === 1 ? short(g.rate) : `${short(g.rate)}×${g.count}`)).join(' + ');
+}
+
+// Foto paket di daftar pilih (brief 1 Jan 2027) -- foto paket sendiri
+// kalau diisi, fallback ke foto KOMPONEN PERTAMA (pola yang sudah ada
+// di Etalase publik, migration 065) -- bundle_items sudah terurut
+// item_id dari useBundles.ts, jadi bundle.bundle_items[0] deterministik.
+function resolveBundleImageUrl(bundle: Bundle, items: Item[]): string | null {
+  if (bundle.image_url) return bundle.image_url;
+  const firstComponentId = bundle.bundle_items[0]?.item_id;
+  if (!firstComponentId) return null;
+  return items.find((i) => i.id === firstComponentId)?.image_url ?? null;
 }
 
 // Catatan Transaksi (migration 095) -- sama dengan constraint DB
@@ -420,6 +433,10 @@ export function NewBookingModal({
   // punya field untuk ini sama sekali -- sengaja, lihat brief).
   const [bundleSearchQuery, setBundleSearchQuery] = useState('');
   const [saleSearchQuery, setSaleSearchQuery] = useState('');
+  // Foto kecil alat/paket/barang jual (brief 1 Jan 2027, permintaan
+  // Varisha) -- satu state pratinjau dipakai bersama ketiga daftar,
+  // sama pola previewImageUrl di ItemsScreen.tsx.
+  const [previewImage, setPreviewImage] = useState<{ url: string; alt: string } | null>(null);
   // Dipakai HANYA sebagai dependency filter list (bukan di <input value=...>,
   // yang tetap harus baca state asli supaya kotak cari tetap responsif
   // seketika) -- perbaikan INP 9 Des 2026 (Cloudflare Web Analytics, 664ms
@@ -1681,6 +1698,7 @@ export function NewBookingModal({
   }
 
   return (
+    <>
     <ModalBackdrop>
       <ModalPanel className="bg-[#FBFAF4] w-full max-w-2xl rounded-2xl border border-[#DBD5C1] shadow-xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
         <div className="bg-[#2B4739] px-5 py-4 text-white flex items-center justify-between shrink-0">
@@ -2155,6 +2173,11 @@ export function NewBookingModal({
                             onChange={(e) => setBundleQuantity(bundle.id, e.target.checked ? 1 : 0)}
                             className="w-4 h-4 accent-[#2B4739] shrink-0"
                           />
+                          <CatalogThumbnail
+                            imageUrl={resolveBundleImageUrl(bundle, items)}
+                            alt={bundle.name}
+                            onOpenPreview={(url, alt) => setPreviewImage({ url, alt })}
+                          />
                           <span className="min-w-0">
                             <p className="font-bold text-[#26302B] truncate">Paket {bundle.name}</p>
                             <p className="text-[9px] text-[#6E6853] font-semibold uppercase tracking-wide truncate">
@@ -2296,6 +2319,11 @@ export function NewBookingModal({
                           onChange={(e) => toggleItem(item.id, e.target.checked)}
                           className="w-4 h-4 accent-[#2B4739] shrink-0"
                         />
+                        <CatalogThumbnail
+                          imageUrl={item.image_url}
+                          alt={item.name}
+                          onOpenPreview={(url, alt) => setPreviewImage({ url, alt })}
+                        />
                         <span className="min-w-0">
                           <p className="font-bold text-[#26302B] truncate">{item.name}</p>
                           {/* Baris Warna dipisah sendiri (brief 24 Des 2026,
@@ -2408,17 +2436,24 @@ export function NewBookingModal({
                   const qty = saleQuantities[saleItem.id] ?? 0;
                   return (
                     <div key={saleItem.id} className="flex items-center justify-between p-2 rounded-lg bg-white border border-[#DBD5C1]">
-                      <div className="flex-1 min-w-0 pr-2">
-                        <p className="font-semibold text-[#26302B] text-xs truncate">
-                          {saleItem.name}
-                          {saleItem.is_service && (
-                            <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#2B4739]/10 text-[#2B4739]">Jasa</span>
-                          )}
-                        </p>
-                        <p className="text-[11px] text-[#6E6853]">
-                          {formatIDR(saleItem.price)}
-                          {!saleItem.is_service && ` · Stok: ${saleItem.stock}`}
-                        </p>
+                      <div className="flex-1 min-w-0 pr-2 flex items-center gap-2">
+                        <CatalogThumbnail
+                          imageUrl={saleItem.image_url}
+                          alt={saleItem.name}
+                          onOpenPreview={(url, alt) => setPreviewImage({ url, alt })}
+                        />
+                        <div className="min-w-0">
+                          <p className="font-semibold text-[#26302B] text-xs truncate">
+                            {saleItem.name}
+                            {saleItem.is_service && (
+                              <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#2B4739]/10 text-[#2B4739]">Jasa</span>
+                            )}
+                          </p>
+                          <p className="text-[11px] text-[#6E6853]">
+                            {formatIDR(saleItem.price)}
+                            {!saleItem.is_service && ` · Stok: ${saleItem.stock}`}
+                          </p>
+                        </div>
                       </div>
                       <div className="flex items-center gap-1 bg-[#F1EEE2] rounded-lg p-1 border border-[#DBD5C1] shrink-0">
                         <button
@@ -2851,5 +2886,9 @@ export function NewBookingModal({
         </form>
       </ModalPanel>
     </ModalBackdrop>
+    {previewImage && (
+      <ImagePreviewModal url={previewImage.url} alt={previewImage.alt} onClose={() => setPreviewImage(null)} />
+    )}
+    </>
   );
 }
