@@ -434,6 +434,18 @@ export function AdminScreen({ session }: { session: Session }) {
               {row.referred_by_name && (
                 <p className="text-[11px] text-[#6E6853]">Diajak oleh: {row.referred_by_name}</p>
               )}
+              {/* Barang Jual aktif / Jasa aktif / Pesanan Online (migration 100) --
+                  tanpa angka Rupiah sama sekali, konsisten dengan non-goal
+                  kolom ini. ordering_enabled null = belum pernah punya
+                  public_pages (Etalase belum disentuh), beda dari false. */}
+              <p className="text-xs text-[#6E6853]">
+                {row.sale_items_active_count} barang jual aktif · {row.service_items_active_count} jasa aktif
+              </p>
+              <p className="text-xs text-[#6E6853]">
+                Pesanan Online: {row.ordering_enabled === true ? 'Aktif' : row.ordering_enabled === false ? 'Tidak aktif' : 'Belum diatur'}
+                {' · '}
+                {row.booking_requests_count_month} masuk ({row.booking_requests_confirmed_month} dikonfirmasi) bulan ini
+              </p>
               {/* Harga Pendiri (migration 060) — badge eligibility + kontrol
                   override manual admin, dan tanggal masa berlaku kalau sudah
                   pernah bayar (null = belum, masih saran pembayaran pertama). */}

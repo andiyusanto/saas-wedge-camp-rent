@@ -23,6 +23,15 @@ export type AdminBusinessRow = {
   txn_value_month: number;
   last_active_date: string | null;
   referred_by_name: string | null;
+  // Barang Jual aktif / Jasa aktif / Pesanan Online (migration 100,
+  // lanjutan brief admin-metrik-rental). ordering_enabled null = belum
+  // pernah punya public_pages sama sekali (Etalase belum disentuh),
+  // beda dari false ("sengaja dimatikan").
+  sale_items_active_count: number;
+  service_items_active_count: number;
+  ordering_enabled: boolean | null;
+  booking_requests_count_month: number;
+  booking_requests_confirmed_month: number;
 };
 
 const PAGE_SIZE = 50;

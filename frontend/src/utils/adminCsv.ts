@@ -26,6 +26,12 @@ export function buildAdminBusinessesCsv(rows: AdminBusinessRow[], showTxnValue: 
     ...(showTxnValue ? ['Nilai transaksi (bulan)'] : []),
     'Terakhir aktif',
     'Diajak oleh',
+    // Migration 100 -- tanpa angka Rupiah, tidak digerbang showTxnValue.
+    'Barang jual aktif',
+    'Jasa aktif',
+    'Pesanan Online',
+    'Pesanan masuk (bulan)',
+    'Pesanan dikonfirmasi (bulan)',
   ];
 
   const lines = [headers.join(',')];
@@ -42,6 +48,11 @@ export function buildAdminBusinessesCsv(rows: AdminBusinessRow[], showTxnValue: 
       ...(showTxnValue ? [String(row.txn_value_month)] : []),
       row.last_active_date ?? '',
       row.referred_by_name ?? '',
+      String(row.sale_items_active_count),
+      String(row.service_items_active_count),
+      row.ordering_enabled === true ? 'Aktif' : row.ordering_enabled === false ? 'Tidak aktif' : 'Belum diatur',
+      String(row.booking_requests_count_month),
+      String(row.booking_requests_confirmed_month),
     ];
     lines.push(cells.map((c) => escapeCsvField(c)).join(','));
   }
