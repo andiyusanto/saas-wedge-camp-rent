@@ -12,6 +12,35 @@ Catatan internal, tidak ikut di-deploy (bukan di `landing/public/`). Dipakai seb
   - dijelaskan sekali di penyebutan pertama dalam artikel,
   - dan artinya dicek dulu sebelum dipakai — jangan asumsi. Contoh: tektok = naik-turun gunung di hari yang sama, tanpa menginap. Ini BEDA dari paket 2H1M/3H2M yang menginap.
 
+## Tingkat formalitas: semi-formal
+
+- Sesuai `knowladge/brand-brief.md`: kata baku yang tetap ringan. Pakai "untuk, mengatur, tidak, membuat, sedang" — BUKAN "buat, ngatur, nggak, bikin, lagi". Tetap sapaan "kamu", kalimat pendek, tanpa bahasa surat resmi.
+- Hindari kata percakapan berikut, ganti dengan padanan semi-formal (satu kata satu padanan, jangan menulis ulang kalimat):
+  - nggak / gak / enggak → tidak
+  - bikin → membuat
+  - ngatur → mengatur
+  - nganggur → menganggur
+  - aja → saja
+  - banget → sangat (perhatikan urutan kata: "sangat ramai", bukan "ramai sangat")
+  - kayak / kayaknya → seperti / sepertinya
+  - gimana → bagaimana
+  - nunggu / nungguin → menunggu
+  - ngobrol → mengobrol
+  - dong / sih → biasanya dihilangkan saja (kata penegas, tidak ada padanan formal langsung)
+  - udah → sudah
+  - gini / gitu → begini / begitu
+  - pengen → ingin
+  - masukin → memasukkan
+  - mutusin → memutuskan
+  - balikin → mengembalikan
+  - ketuker → tertukar
+  - numpuk → menumpuk
+  - nolak → menolak
+  - ribet → boleh diganti "repot" kalau lebih wajar di kalimat itu
+- Untuk judul artikel berpola "Biar Gak X", ganti jadi "Supaya Tidak X" — kata kunci utama tetap sama, slug/URL tidak berubah.
+- Kutipan langsung dari pelanggan/rental (kalau ada, dalam tanda petik dan jelas atribusinya) boleh tetap pakai bahasa sehari-hari apa adanya — jangan diformalkan.
+- Istilah rental/pendakian (DP, 2H1M, tektok, dsb) tidak termasuk kata yang diformalkan — tetap seperti aturan di atas.
+
 ## Peringatan / disclaimer
 
 - Maksimal satu kalimat peringatan per bagian (per `<h2>`), tidak lebih. Kalau ada dua paragraf dengan contoh angka di bagian yang sama, cukup satu yang menyebut "ini cuma contoh".
