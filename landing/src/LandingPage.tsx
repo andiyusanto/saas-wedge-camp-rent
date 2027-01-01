@@ -850,7 +850,7 @@ export function LandingPage() {
                 className="inline-flex items-center justify-center gap-2 bg-white hover:bg-[#F1EEE2] active:scale-95 transition text-[#2B4739] font-semibold px-6 py-3.5 rounded-xl border border-[#2B4739]/30 shadow-xs"
               >
                 <WaIcon className="w-5 h-5" />
-                Mengobrol Dulu Yuk
+                Ngobrol Dulu Yuk
               </a>
             </div>
             <p className="text-xs text-[#6E6853] mt-3">
@@ -1156,7 +1156,7 @@ export function LandingPage() {
 
         <section className="reveal max-w-4xl mx-auto px-4 sm:px-6 py-9">
           <div className="bg-[#FBFAF4] rounded-2xl border border-[#DBD5C1] shadow-xs text-center px-6 py-9 sm:py-11">
-            <h2 className="text-2xl font-bold text-[#26302B] mb-3">Masih Ragu? Mengobrol Dulu Saja</h2>
+            <h2 className="text-2xl font-bold text-[#26302B] mb-3">Masih Ragu? Ngobrol Dulu Saja</h2>
             <p className="text-[#6E6853] max-w-md mx-auto mb-6">
               Tidak perlu buru-buru memutuskan. Ceritakan cara sewa alat di tempat kamu, biar kami bantu lihat apakah
               Sewalog cocok buat usaha kamu.

@@ -40,6 +40,7 @@ Catatan internal, tidak ikut di-deploy (bukan di `landing/public/`). Dipakai seb
 - Untuk judul artikel berpola "Biar Gak X", ganti jadi "Supaya Tidak X" — kata kunci utama tetap sama, slug/URL tidak berubah.
 - Kutipan langsung dari pelanggan/rental (kalau ada, dalam tanda petik dan jelas atribusinya) boleh tetap pakai bahasa sehari-hari apa adanya — jangan diformalkan.
 - Istilah rental/pendakian (DP, 2H1M, tektok, dsb) tidak termasuk kata yang diformalkan — tetap seperti aturan di atas.
+- **Pengecualian khusus** (keputusan Andi 1 Jan 2027, lihat `research/keputusan/2027-01-01-pengecualian-ngobrol-ajakan-kontak.md`): judul ajakan penutup landing "Masih Ragu? Ngobrol Dulu Saja" dan tombol "Ngobrol Dulu Yuk" (LandingPage.tsx + semua artikel blog) sengaja TIDAK memakai padanan "mengobrol" di atas. Ini pengecualian untuk dua teks ini saja — jangan dipakai sebagai alasan mengganti kata lain jadi tidak baku, dan jangan dikembalikan ke "Mengobrol".
 
 ## Peringatan / disclaimer
 
