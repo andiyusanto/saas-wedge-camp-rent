@@ -5,6 +5,7 @@ import { X, Calendar, Plus, CheckCircle2, User, ShieldCheck, History, Search, Ca
 import { ModalBackdrop, ModalPanel } from './ModalShell';
 import { ImagePreviewModal } from './ImagePreviewModal';
 import { CatalogThumbnail } from './CatalogThumbnail';
+import { resolveBundleImageUrl } from '../utils/bundleImage';
 import { useItems } from '../hooks/useItems';
 import type { Item } from '../hooks/useItems';
 import { useBundles } from '../hooks/useBundles';
@@ -211,17 +212,6 @@ function tieredBreakdown(item: Item, days: number): string | null {
 
   const short = (n: number) => n.toLocaleString('id-ID');
   return groups.map((g) => (g.count === 1 ? short(g.rate) : `${short(g.rate)}×${g.count}`)).join(' + ');
-}
-
-// Foto paket di daftar pilih (brief 1 Jan 2027) -- foto paket sendiri
-// kalau diisi, fallback ke foto KOMPONEN PERTAMA (pola yang sudah ada
-// di Etalase publik, migration 065) -- bundle_items sudah terurut
-// item_id dari useBundles.ts, jadi bundle.bundle_items[0] deterministik.
-function resolveBundleImageUrl(bundle: Bundle, items: Item[]): string | null {
-  if (bundle.image_url) return bundle.image_url;
-  const firstComponentId = bundle.bundle_items[0]?.item_id;
-  if (!firstComponentId) return null;
-  return items.find((i) => i.id === firstComponentId)?.image_url ?? null;
 }
 
 // Catatan Transaksi (migration 095) -- sama dengan constraint DB

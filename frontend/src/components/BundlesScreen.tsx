@@ -2,10 +2,12 @@ import { useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { Package, Plus, X, Power, Upload, Search } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
+import { ImagePreviewModal } from './ImagePreviewModal';
 import { useItems } from '../hooks/useItems';
 import { useBundles } from '../hooks/useBundles';
 import type { Bundle, BundleComponentInput, BundleInput } from '../hooks/useBundles';
 import { formatIDR, resolveBundleOwnTiers, tierColumnStatusText } from '../utils/formatters';
+import { resolveBundleImageUrl } from '../utils/bundleImage';
 import type { TierColumnKey } from '../utils/formatters';
 import { resizeImageToDataUrl } from '../utils/imageResize';
 import { apiFetch } from '../lib/api';
@@ -425,6 +427,9 @@ export function BundlesScreen({
   // otomatis ikut tersaring pencariannya juga, konsisten dengan
   // "bagiannya sedang tampil" (koreksi koordinator).
   const [catalogSearch, setCatalogSearch] = useState('');
+  // Foto paket di Katalog (brief 2 Jan 2027, lanjutan commit e811fb9) --
+  // pola PERSIS ItemsScreen.tsx (64px, ketuk = ImagePreviewModal).
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
   function componentSummary(bundle: Bundle): string {
     return bundle.bundle_items.map((bi) => `${items.find((i) => i.id === bi.item_id)?.name ?? '(alat dihapus)'} ×${bi.quantity}`).join(', ');
@@ -500,47 +505,63 @@ export function BundlesScreen({
         {filteredCatalogBundles.map((bundle) => {
           const deactivated = !!bundle.deactivated_at;
           const warn = hasDeactivatedComponent(bundle);
+          const imageUrl = resolveBundleImageUrl(bundle, items);
           return (
             <div key={bundle.id} className={`p-3 rounded-xl border border-[#DBD5C1] bg-white space-y-1.5 ${deactivated ? 'opacity-60' : ''}`}>
-              <div className="flex items-center justify-between">
-                <p className="font-bold text-[#26302B] flex items-center gap-1.5">
-                  <Package className="w-4 h-4 text-[#2B4739]" /> {bundle.name}
-                </p>
-                <div className="flex items-center gap-2">
-                  <button onClick={() => setModalBundle(bundle)} disabled={!writable} className="text-[11px] font-bold text-[#2B4739] disabled:opacity-50">
-                    Ubah
+              <div className="flex items-start space-x-3">
+                {imageUrl ? (
+                  <button type="button" onClick={() => setPreviewImageUrl(imageUrl)} className="shrink-0">
+                    <img src={imageUrl} alt={bundle.name} className="w-16 h-16 rounded-xl object-cover border border-[#DBD5C1] bg-[#F1EEE2]" />
                   </button>
-                  <button
-                    onClick={() => setBundleActive(bundle.id, deactivated)}
-                    disabled={!writable}
-                    title={deactivated ? 'Aktifkan' : 'Nonaktifkan'}
-                    className="disabled:opacity-50"
-                  >
-                    <Power className={`w-4 h-4 ${deactivated ? 'text-[#6E6853]' : 'text-[#A8412E]'}`} />
-                  </button>
+                ) : (
+                  <div className="w-16 h-16 rounded-xl border border-[#DBD5C1] shrink-0 bg-[#F1EEE2] flex items-center justify-center text-[#6E6853]">
+                    <Package className="w-6 h-6" />
+                  </div>
+                )}
+                <div className="flex-1 min-w-0 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <p className="font-bold text-[#26302B] truncate">{bundle.name}</p>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button onClick={() => setModalBundle(bundle)} disabled={!writable} className="text-[11px] font-bold text-[#2B4739] disabled:opacity-50">
+                        Ubah
+                      </button>
+                      <button
+                        onClick={() => setBundleActive(bundle.id, deactivated)}
+                        disabled={!writable}
+                        title={deactivated ? 'Aktifkan' : 'Nonaktifkan'}
+                        className="disabled:opacity-50"
+                      >
+                        <Power className={`w-4 h-4 ${deactivated ? 'text-[#6E6853]' : 'text-[#A8412E]'}`} />
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-[#6E6853]">{componentSummary(bundle)}</p>
+                  <p className="text-[11px] text-[#26302B]">
+                    {bundle.pricing_mode === 'sendiri' ? (
+                      <>Harga sendiri: <strong>{formatIDR(bundle.price_per_day ?? 0)}</strong>/hari</>
+                    ) : (
+                      <>
+                        Ikuti harga alat
+                        {bundle.discount_type && bundle.discount_value
+                          ? ` − potongan ${bundle.discount_type === 'percent' ? `${bundle.discount_value}%` : formatIDR(bundle.discount_value) + '/hari'}`
+                          : ''}
+                      </>
+                    )}
+                  </p>
+                  {deactivated && <p className="text-[11px] text-[#6E6853] font-semibold italic">Nonaktif</p>}
+                  {!deactivated && warn && (
+                    <p className="text-[11px] text-[#A65C2A] font-semibold">Salah satu alat di paket ini sudah nonaktif — paket tidak bisa dipilih di Catat Transaksi.</p>
+                  )}
                 </div>
               </div>
-              <p className="text-[11px] text-[#6E6853]">{componentSummary(bundle)}</p>
-              <p className="text-[11px] text-[#26302B]">
-                {bundle.pricing_mode === 'sendiri' ? (
-                  <>Harga sendiri: <strong>{formatIDR(bundle.price_per_day ?? 0)}</strong>/hari</>
-                ) : (
-                  <>
-                    Ikuti harga alat
-                    {bundle.discount_type && bundle.discount_value
-                      ? ` − potongan ${bundle.discount_type === 'percent' ? `${bundle.discount_value}%` : formatIDR(bundle.discount_value) + '/hari'}`
-                      : ''}
-                  </>
-                )}
-              </p>
-              {deactivated && <p className="text-[11px] text-[#6E6853] font-semibold italic">Nonaktif</p>}
-              {!deactivated && warn && (
-                <p className="text-[11px] text-[#A65C2A] font-semibold">Salah satu alat di paket ini sudah nonaktif — paket tidak bisa dipilih di Catat Transaksi.</p>
-              )}
             </div>
           );
         })}
       </div>
+
+      {previewImageUrl && (
+        <ImagePreviewModal url={previewImageUrl} alt="Pratinjau foto paket" onClose={() => setPreviewImageUrl(null)} />
+      )}
 
       {modalBundle && (
         <BundleFormModal

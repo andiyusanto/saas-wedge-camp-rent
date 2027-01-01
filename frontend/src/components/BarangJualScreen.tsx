@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { ShoppingBag, Plus, X, Power, Upload, Search } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
+import { ImagePreviewModal } from './ImagePreviewModal';
 import { useSaleItems } from '../hooks/useSaleItems';
 import type { SaleItem, SaleItemInput } from '../hooks/useSaleItems';
 import { formatIDR } from '../utils/formatters';
@@ -319,6 +320,9 @@ export function BarangJualScreen({
   // sekaligus, termasuk baris nonaktif -- layar ini sudah menggabungkan
   // aktif+nonaktif dalam satu daftar yang sama).
   const [typeFilter, setTypeFilter] = useState<'semua' | 'barang' | 'jasa'>('semua');
+  // Foto barang/jasa di Katalog (brief 2 Jan 2027, lanjutan commit
+  // e811fb9) -- pola PERSIS ItemsScreen.tsx (64px, ketuk = ImagePreviewModal).
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
   if (loading) return <p className="text-center text-[#6E6853] py-6">Memuat...</p>;
 
@@ -421,53 +425,68 @@ export function BarangJualScreen({
           const badge = stockBadge(item);
           return (
             <div key={item.id} className={`p-3 rounded-xl border border-[#DBD5C1] bg-white space-y-1.5 ${deactivated ? 'opacity-60' : ''}`}>
-              <div className="flex items-center justify-between">
-                <p className="font-bold text-[#26302B] flex items-center gap-1.5">
-                  <ShoppingBag className="w-4 h-4 text-[#2B4739]" /> {item.name}
-                </p>
-                <div className="flex items-center gap-2">
-                  <button onClick={() => setModalItem(item)} disabled={!writable} className="text-[11px] font-bold text-[#2B4739] disabled:opacity-50">
-                    Ubah
+              <div className="flex items-start space-x-3">
+                {item.image_url ? (
+                  <button type="button" onClick={() => setPreviewImageUrl(item.image_url!)} className="shrink-0">
+                    <img src={item.image_url} alt={item.name} className="w-16 h-16 rounded-xl object-cover border border-[#DBD5C1] bg-[#F1EEE2]" />
                   </button>
-                  <button
-                    onClick={() => setSaleItemActive(item.id, deactivated)}
-                    disabled={!writable}
-                    title={deactivated ? 'Aktifkan' : 'Nonaktifkan'}
-                    className="disabled:opacity-50"
-                  >
-                    <Power className={`w-4 h-4 ${deactivated ? 'text-[#6E6853]' : 'text-[#A8412E]'}`} />
-                  </button>
+                ) : (
+                  <div className="w-16 h-16 rounded-xl border border-[#DBD5C1] shrink-0 bg-[#F1EEE2] flex items-center justify-center text-[#6E6853]">
+                    <ShoppingBag className="w-6 h-6" />
+                  </div>
+                )}
+                <div className="flex-1 min-w-0 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <p className="font-bold text-[#26302B] truncate">{item.name}</p>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button onClick={() => setModalItem(item)} disabled={!writable} className="text-[11px] font-bold text-[#2B4739] disabled:opacity-50">
+                        Ubah
+                      </button>
+                      <button
+                        onClick={() => setSaleItemActive(item.id, deactivated)}
+                        disabled={!writable}
+                        title={deactivated ? 'Aktifkan' : 'Nonaktifkan'}
+                        className="disabled:opacity-50"
+                      >
+                        <Power className={`w-4 h-4 ${deactivated ? 'text-[#6E6853]' : 'text-[#A8412E]'}`} />
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-[#26302B]">
+                    {formatIDR(item.price)}
+                    {item.is_service ? (
+                      <span className="ml-1.5 inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#2B4739]/10 text-[#2B4739]">
+                        Jasa
+                      </span>
+                    ) : (
+                      <>
+                        {' '}
+                        · Stok: <strong>{item.stock}</strong>
+                      </>
+                    )}
+                  </p>
+                  {!item.is_service && badge && (
+                    <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${badge.className}`}>{badge.text}</span>
+                  )}
+                  {deactivated && <p className="text-[11px] text-[#6E6853] font-semibold italic">Nonaktif</p>}
+                  {!deactivated && !item.is_service && writable && (
+                    <button
+                      onClick={() => setAddStockTarget(item)}
+                      className="text-[11px] font-bold text-[#2B4739] underline underline-offset-2"
+                    >
+                      + Tambah stok
+                    </button>
+                  )}
                 </div>
               </div>
-              <p className="text-[11px] text-[#26302B]">
-                {formatIDR(item.price)}
-                {item.is_service ? (
-                  <span className="ml-1.5 inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#2B4739]/10 text-[#2B4739]">
-                    Jasa
-                  </span>
-                ) : (
-                  <>
-                    {' '}
-                    · Stok: <strong>{item.stock}</strong>
-                  </>
-                )}
-              </p>
-              {!item.is_service && badge && (
-                <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${badge.className}`}>{badge.text}</span>
-              )}
-              {deactivated && <p className="text-[11px] text-[#6E6853] font-semibold italic">Nonaktif</p>}
-              {!deactivated && !item.is_service && writable && (
-                <button
-                  onClick={() => setAddStockTarget(item)}
-                  className="text-[11px] font-bold text-[#2B4739] underline underline-offset-2"
-                >
-                  + Tambah stok
-                </button>
-              )}
             </div>
           );
         })}
       </div>
+
+      {previewImageUrl && (
+        <ImagePreviewModal url={previewImageUrl} alt="Pratinjau foto barang jual" onClose={() => setPreviewImageUrl(null)} />
+      )}
 
       {modalItem && (
         <SaleItemFormModal

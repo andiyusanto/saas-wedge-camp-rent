@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { X, Minus, Plus, Search, ShoppingBag } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
+import { ImagePreviewModal } from './ImagePreviewModal';
+import { CatalogThumbnail } from './CatalogThumbnail';
 import { useSaleItems } from '../hooks/useSaleItems';
 import type { SaleItem } from '../hooks/useSaleItems';
 import { useCustomerSearch } from '../hooks/useCustomerSearch';
@@ -56,6 +58,11 @@ export function QuickSaleModal({
   const [cart, setCart] = useState<Record<string, number>>({});
   const [itemSearch, setItemSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'semua' | 'barang' | 'jasa'>('semua');
+  // Foto barang/jasa di daftar pilih Jual Barang (brief 2 Jan 2027,
+  // klarifikasi Andi: tampil di SEMUA tab Semua/Barang/Jasa, termasuk saat
+  // "Barang pelanggan dititipkan" aktif -- reuse CatalogThumbnail yang
+  // sama dengan Catat Transaksi/commit e811fb9, TIDAK mengubah jumlah/pilihan).
+  const [previewImage, setPreviewImage] = useState<{ url: string; alt: string } | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'tunai' | 'transfer' | 'qris'>('tunai');
   const [customerQuery, setCustomerQuery] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerMatch | null>(null);
@@ -215,6 +222,7 @@ export function QuickSaleModal({
   }
 
   return (
+    <>
     <ModalBackdrop>
       <ModalPanel className="bg-[#FBFAF4] w-full max-w-lg rounded-2xl border border-[#DBD5C1] shadow-xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
         <div className="bg-[#2B4739] px-5 py-4 text-white flex items-center justify-between shrink-0">
@@ -282,17 +290,24 @@ export function QuickSaleModal({
                   const canAdd = item.is_service || item.stock > 0;
                   return (
                     <div key={item.id} className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-[#DBD5C1] bg-white">
-                      <div className="min-w-0">
-                        <p className="font-bold text-[#26302B] truncate">
-                          {item.name}
-                          {item.is_service && (
-                            <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#2B4739]/10 text-[#2B4739]">Jasa</span>
-                          )}
-                        </p>
-                        <p className="text-[11px] text-[#6E6853]">
-                          {formatIDR(item.price)}
-                          {!item.is_service && ` · Stok: ${item.stock}`}
-                        </p>
+                      <div className="min-w-0 flex items-center gap-2">
+                        <CatalogThumbnail
+                          imageUrl={item.image_url}
+                          alt={item.name}
+                          onOpenPreview={(url, alt) => setPreviewImage({ url, alt })}
+                        />
+                        <span className="min-w-0">
+                          <p className="font-bold text-[#26302B] truncate">
+                            {item.name}
+                            {item.is_service && (
+                              <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#2B4739]/10 text-[#2B4739]">Jasa</span>
+                            )}
+                          </p>
+                          <p className="text-[11px] text-[#6E6853]">
+                            {formatIDR(item.price)}
+                            {!item.is_service && ` · Stok: ${item.stock}`}
+                          </p>
+                        </span>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <button
@@ -546,5 +561,9 @@ export function QuickSaleModal({
         </div>
       </ModalPanel>
     </ModalBackdrop>
+    {previewImage && (
+      <ImagePreviewModal url={previewImage.url} alt={previewImage.alt} onClose={() => setPreviewImage(null)} />
+    )}
+    </>
   );
 }
