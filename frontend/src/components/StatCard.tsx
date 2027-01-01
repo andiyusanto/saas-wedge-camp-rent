@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 
 // Dipakai bersama di Transaksi Aktif dan Riwayat — dulu didefinisikan
 // lokal di TrackingScreen.tsx, diekstrak supaya tidak diduplikasi.
@@ -14,7 +14,11 @@ export function StatCard({
   value: number | string;
   color: 'danger' | 'warning' | 'primary' | 'neutral';
   icon: ComponentType<{ className?: string }>;
-  sub: string;
+  // Biasanya satu baris teks pendek -- tipe dilebarkan ke ReactNode (brief
+  // kartu "Transaksi Aktif" 1 Jan 2027) supaya bisa menampung dua baris
+  // kecil ("N disewa"/"N siap diambil") di satu kartu, TANPA mengubah
+  // pemanggil lain yang masih mengirim string polos (superset, aman).
+  sub: ReactNode;
   isText?: boolean;
 }) {
   const palette = {

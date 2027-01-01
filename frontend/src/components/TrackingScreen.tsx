@@ -310,6 +310,16 @@ export function TrackingScreen({
   // pernah menampilkan booking dipesan/aktif/telat.
   const totalRetainedMoney = sumHeldMoneyDeposits(bookings, (b) => !b.is_pending_pickup);
   const totalActive = bookings.filter((b) => !b.is_pending_pickup).length;
+  // Kartu "Transaksi Aktif" (brief 1 Jan 2027, keputusan Andi opsi A --
+  // research/keputusan/2027-01-01-kartu-transaksi-aktif-gabung.md) --
+  // sebelumnya kartu "Sedang Disewa" cuma menghitung totalActive (tanpa
+  // Siap Diambil), bikin staf bingung karena angkanya beda dari filter
+  // "Semua" (bookings.length, SUDAH termasuk Siap Diambil). Angka besar
+  // SEKARANG = bookings.length (sama persis filter Semua), dua baris
+  // kecil di bawahnya merinci totalActive ("disewa", termasuk terlambat)
+  // + totalPendingPickup ("siap diambil") -- keduanya DIDERIVASI dari
+  // array bookings yang SUDAH di-fetch, bukan query baru.
+  const totalPendingPickup = bookings.filter((b) => b.is_pending_pickup).length;
   const totalUnpaidFines = bookings.reduce((sum, b) => sum + b.penalties.reduce((s, p) => s + p.amount, 0), 0);
 
   async function runAction(fn: () => Promise<{ error: string | null }>) {
@@ -743,7 +753,19 @@ export function TrackingScreen({
           icon={ShieldAlert}
           sub={totalRetainedMoney > 0 ? `KTP / SIM / STNK / Uang · Uang dipegang: ${formatIDR(totalRetainedMoney)}` : 'KTP / SIM / STNK / Uang'}
         />
-        <StatCard label="Sedang Disewa" value={totalActive} color="primary" icon={Clock} sub="Peralatan di lapangan" />
+        <StatCard
+          label="Transaksi Aktif"
+          value={bookings.length}
+          color="primary"
+          icon={Clock}
+          sub={
+            <>
+              {totalActive} disewa
+              <br />
+              {totalPendingPickup} siap diambil
+            </>
+          }
+        />
         <StatCard label="Tunggakan Denda" value={formatIDR(totalUnpaidFines)} color="neutral" icon={DollarSign} sub="Total tercatat" isText />
       </div>
 
