@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import type { ChangeEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { Search, ShieldCheck, Wallet, Star, Download, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Search, ShieldCheck, Wallet, Star, Download, ChevronLeft, ChevronRight, Gift } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { useAdminBusinesses } from '../hooks/useAdminBusinesses';
 import type { AdminBusinessRow } from '../hooks/useAdminBusinesses';
 import { useAdminConfig } from '../hooks/useAdminConfig';
 import { AdminPaymentModal } from './AdminPaymentModal';
+import { AdminGiftModal } from './AdminGiftModal';
 import { formatDateIndo, formatIDR, toDateStrInTz } from '../utils/formatters';
 import { FOUNDER_CUTOFF_ISO, isFounderEligible } from '../lib/subscriptionConfig';
 import { buildAdminBusinessesCsv, downloadCsv } from '../utils/adminCsv';
@@ -226,6 +227,7 @@ export function AdminScreen({ session }: { session: Session }) {
   const [signupMonth, setSignupMonth] = useState('');
   const [metricsMonth, setMetricsMonth] = useState(currentMonthValue());
   const [paymentTarget, setPaymentTarget] = useState<AdminBusinessRow | null>(null);
+  const [giftTarget, setGiftTarget] = useState<AdminBusinessRow | null>(null);
   const [planSavingId, setPlanSavingId] = useState<string | null>(null);
   const [founderSavingId, setFounderSavingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -552,6 +554,13 @@ export function AdminScreen({ session }: { session: Session }) {
                 <Wallet className="w-3.5 h-3.5" />
                 Catat Pembayaran
               </button>
+              <button
+                onClick={() => setGiftTarget(row)}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#2B4739] hover:bg-[#1E3429] text-white font-semibold text-xs shadow-sm transition"
+              >
+                <Gift className="w-3.5 h-3.5" />
+                Beri Hadiah
+              </button>
             </div>
           </div>
         ))}
@@ -588,6 +597,14 @@ export function AdminScreen({ session }: { session: Session }) {
             setPaymentTarget(null);
             search(query);
           }}
+        />
+      )}
+
+      {giftTarget && (
+        <AdminGiftModal
+          business={giftTarget}
+          onClose={() => setGiftTarget(null)}
+          onSaved={() => search(query)}
         />
       )}
     </div>

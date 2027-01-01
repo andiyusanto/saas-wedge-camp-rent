@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { CreditCard, MessageCircle, Receipt, QrCode, Info, Users, Copy, Check, Star, MessageSquareQuote } from 'lucide-react';
+import { CreditCard, MessageCircle, Receipt, QrCode, Info, Users, Copy, Check, Star, MessageSquareQuote, Gift } from 'lucide-react';
 import type { Subscription, SubscriptionStatus } from '../hooks/useSubscription';
 import { useSubscriptionPayments } from '../hooks/useSubscriptionPayments';
 import type { SubscriptionPayment } from '../hooks/useSubscriptionPayments';
 import { usePricing } from '../hooks/usePricing';
 import { useReferrals } from '../hooks/useReferrals';
+import { useSubscriptionGifts } from '../hooks/useSubscriptionGifts';
 import { useBusinessReview, type ConsentType } from '../hooks/useBusinessReview';
 import { SubscriptionReceiptModal } from './SubscriptionReceiptModal';
 import {
@@ -99,6 +100,7 @@ export function LanggananScreen({
     return () => document.removeEventListener('visibilitychange', onVisibilityChange);
   }, [refetchPayments]);
   const { referrals, claimBonus } = useReferrals(businessId);
+  const { gifts, claimGift } = useSubscriptionGifts(businessId);
   const { review, saving: savingReview, save: saveReview } = useBusinessReview(businessId);
   const [receiptTarget, setReceiptTarget] = useState<SubscriptionPayment | null>(null);
   const [period, setPeriod] = useState<BillingPeriod>('monthly');
@@ -107,6 +109,15 @@ export function LanggananScreen({
   const [copiedAccount, setCopiedAccount] = useState(false);
   const [copiedAccountInfo, setCopiedAccountInfo] = useState(false);
   const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [claimingGiftId, setClaimingGiftId] = useState<string | null>(null);
+  // Tampilan "Aktif sampai {tanggal baru}" SETELAH klaim -- dihitung
+  // lokal (BUKAN menunggu refetch `subscription` dari App.tsx, yang
+  // di-throttle 30 detik di useSubscription.ts dan bisa ketinggalan
+  // tepat setelah klaim) memakai rumus TAMPILAN yang SAMA dengan saran
+  // periodStart di AdminPaymentModal.tsx (keduanya preview client-side
+  // dari rumus server record_subscription_payment/claim_subscription_gift
+  // migration 094/099 -- bukan sumber kebenaran, cuma perkiraan tampilan).
+  const [claimedNewActiveUntil, setClaimedNewActiveUntil] = useState<Record<string, string>>({});
   const [reviewText, setReviewText] = useState('');
   const [reviewRating, setReviewRating] = useState<number | null>(null);
   const [reviewConsent, setReviewConsent] = useState<ConsentType | null>(null);
@@ -287,6 +298,62 @@ export function LanggananScreen({
           </a>
         )}
       </div>
+
+      {/* Kartu "Hadiah" (brief 1 Jan 2027, pengecualian scope freeze) --
+          HANYA tampil kalau ada hadiah belum diklaim (subscription_gifts,
+          migration 099). Rental tanpa hadiah: layar ini PERSIS seperti
+          sebelum fitur ini ada (regresi aman). TANPA angka Rupiah sama
+          sekali (embargo harga tetap berlaku) -- cuma hari/tanggal, dan
+          TANPA mengaitkan hadiah ke kewajiban/balasan apa pun (bukan
+          "terima kasih sudah membayar", bukan syarat apa pun). */}
+      {!isDemoAccount && gifts.length > 0 && (
+        <div className="bg-[#FBFAF4] p-4 sm:p-5 rounded-2xl border border-[#DBD5C1] shadow-xs space-y-3">
+          <h3 className="text-sm font-bold text-[#26302B] flex items-center gap-2">
+            <Gift className="w-4 h-4 text-[#2B4739]" />
+            <span>Hadiah</span>
+          </h3>
+          <div className="space-y-2">
+            {gifts.map((g) => {
+              const newActiveUntil = claimedNewActiveUntil[g.id];
+              return (
+                <div key={g.id} className="p-3 rounded-xl bg-[#F1EEE2] border border-[#DBD5C1] space-y-2">
+                  <p className="text-xs text-[#26302B] leading-relaxed">
+                    {g.note || 'Hadiah dari Sewalog untukmu.'}
+                  </p>
+                  <p className="text-sm font-bold text-[#2B4739]">+{g.days} hari masa aktif</p>
+                  {newActiveUntil ? (
+                    <p className="text-xs font-semibold text-[#2B4739]">
+                      Aktif sampai <span className="font-bold">{formatDateIndo(newActiveUntil)}</span>
+                    </p>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={claimingGiftId === g.id}
+                      onClick={async () => {
+                        setClaimingGiftId(g.id);
+                        const beforeActiveUntil = subscription?.activeUntil ?? todayStr();
+                        const today = todayStr();
+                        const periodStart = beforeActiveUntil > today ? addDaysStr(beforeActiveUntil, 1) : today;
+                        const result = await claimGift(g.id);
+                        setClaimingGiftId(null);
+                        if (!result.error) {
+                          setClaimedNewActiveUntil((prev) => ({
+                            ...prev,
+                            [g.id]: addDaysStr(periodStart, g.days - 1),
+                          }));
+                        }
+                      }}
+                      className="px-4 py-2 rounded-lg bg-[#2B4739] hover:bg-[#1E3429] text-white font-semibold text-xs transition disabled:opacity-60"
+                    >
+                      {claimingGiftId === g.id ? 'Memproses...' : 'Klaim'}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Kartu "Bayar Langganan" -- EMBARGO: tidak dirender sama sekali
           sebelum PRICING_ANNOUNCE_AT_ISO (`announced`/`tier`/`pricing`/
