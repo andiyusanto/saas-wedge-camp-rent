@@ -1090,31 +1090,6 @@ export function LandingPage() {
           </div>
         </section>
 
-        <section className="reveal max-w-4xl mx-auto px-4 sm:px-6 py-9">
-          <div className="bg-[#FBFAF4] rounded-2xl border border-[#DBD5C1] shadow-xs text-center px-6 py-9 sm:py-11">
-            <h2 className="text-2xl font-bold text-[#26302B] mb-3">Masih Ragu? Ngobrol Dulu Aja</h2>
-            <p className="text-[#6E6853] max-w-md mx-auto mb-6">
-              Nggak perlu buru-buru mutusin. Ceritakan cara sewa alat di tempat kamu, biar kami bantu lihat apakah
-              Sewalog cocok buat usaha kamu.
-            </p>
-            <a
-              href={waLink(MSG_MULAI)}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 bg-[#A65C2A] hover:bg-[#9E5524] active:scale-95 transition text-white font-semibold px-6 py-3.5 rounded-xl shadow-md"
-            >
-              <WaIcon className="w-5 h-5" />
-              Hubungi Kami Sekarang
-            </a>
-            <p className="text-sm text-[#6E6853] mt-4">
-              atau{' '}
-              <a href={daftarUrl('landing-penutup', referralCode)} className="font-semibold text-[#2B4739] hover:underline">
-                langsung daftar di sini
-              </a>
-            </p>
-          </div>
-        </section>
-
         <PricingSection referralCode={referralCode} />
 
         <section className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
@@ -1176,6 +1151,31 @@ export function LandingPage() {
                 </div>
               );
             })}
+          </div>
+        </section>
+
+        <section className="reveal max-w-4xl mx-auto px-4 sm:px-6 py-9">
+          <div className="bg-[#FBFAF4] rounded-2xl border border-[#DBD5C1] shadow-xs text-center px-6 py-9 sm:py-11">
+            <h2 className="text-2xl font-bold text-[#26302B] mb-3">Masih Ragu? Ngobrol Dulu Aja</h2>
+            <p className="text-[#6E6853] max-w-md mx-auto mb-6">
+              Nggak perlu buru-buru mutusin. Ceritakan cara sewa alat di tempat kamu, biar kami bantu lihat apakah
+              Sewalog cocok buat usaha kamu.
+            </p>
+            <a
+              href={waLink(MSG_MULAI)}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 bg-[#A65C2A] hover:bg-[#9E5524] active:scale-95 transition text-white font-semibold px-6 py-3.5 rounded-xl shadow-md"
+            >
+              <WaIcon className="w-5 h-5" />
+              Hubungi Kami Sekarang
+            </a>
+            <p className="text-sm text-[#6E6853] mt-4">
+              atau{' '}
+              <a href={daftarUrl('landing-penutup', referralCode)} className="font-semibold text-[#2B4739] hover:underline">
+                langsung daftar di sini
+              </a>
+            </p>
           </div>
         </section>
       </main>
