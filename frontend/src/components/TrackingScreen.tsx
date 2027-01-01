@@ -741,18 +741,12 @@ export function TrackingScreen({
           masuk akal berubah per baris) -- keputusan koordinator 15 Nov
           2026. Badge per kartu tetap ikut snapshot transaksi itu sendiri. */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {lateFeeMode === 'tanpa_denda' ? (
-          <StatCard label="Belum Kembali" value={totalOverdue} color="warning" icon={AlertOctagon} sub="Lewat batas kembali" />
-        ) : (
-          <StatCard label="Sewa Terlambat" value={totalOverdue} color="danger" icon={AlertOctagon} sub="Perlu tindakan denda" />
-        )}
-        <StatCard
-          label="Jaminan Ditahan"
-          value={totalRetained}
-          color="warning"
-          icon={ShieldAlert}
-          sub={totalRetainedMoney > 0 ? `KTP / SIM / STNK / Uang · Uang dipegang: ${formatIDR(totalRetainedMoney)}` : 'KTP / SIM / STNK / Uang'}
-        />
+        {/* Urutan kartu (brief 1 Jan 2027, keputusan Andi): Transaksi Aktif
+            jadi pembuka, lalu Terlambat + Tunggakan Denda berdampingan
+            (uang/aksi), Jaminan Ditahan jadi info paling akhir (dilihat
+            saat kembali) -- di HP (grid 2x2) baris atas otomatis jadi
+            Transaksi Aktif + Sewa Terlambat/Belum Kembali. Isi/warna/label
+            tiap kartu TIDAK berubah, cuma posisi render. */}
         <StatCard
           label="Transaksi Aktif"
           value={bookings.length}
@@ -766,7 +760,19 @@ export function TrackingScreen({
             </>
           }
         />
+        {lateFeeMode === 'tanpa_denda' ? (
+          <StatCard label="Belum Kembali" value={totalOverdue} color="warning" icon={AlertOctagon} sub="Lewat batas kembali" />
+        ) : (
+          <StatCard label="Sewa Terlambat" value={totalOverdue} color="danger" icon={AlertOctagon} sub="Perlu tindakan denda" />
+        )}
         <StatCard label="Tunggakan Denda" value={formatIDR(totalUnpaidFines)} color="neutral" icon={DollarSign} sub="Total tercatat" isText />
+        <StatCard
+          label="Jaminan Ditahan"
+          value={totalRetained}
+          color="warning"
+          icon={ShieldAlert}
+          sub={totalRetainedMoney > 0 ? `KTP / SIM / STNK / Uang · Uang dipegang: ${formatIDR(totalRetainedMoney)}` : 'KTP / SIM / STNK / Uang'}
+        />
       </div>
 
       <div className="bg-[#FBFAF4] p-4 rounded-2xl border border-[#DBD5C1] shadow-xs space-y-3">
