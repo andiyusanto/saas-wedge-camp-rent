@@ -1057,6 +1057,14 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           Membatalkan transaksi yang memakai voucher mengembalikan vouchernya supaya bisa dipakai lagi di transaksi
           lain.
         </Note>
+        <Note>
+          Mengubah setelan Voucher Setia (bentuk/nilai/batas maksimal) TIDAK otomatis mengubah voucher yang sudah
+          terbit — voucher yang belum dipakai tetap memakai nilai lama, kecuali owner mencentang "Perbarui juga N
+          voucher yang belum dipakai ke setelan baru" saat menyimpan (muncul hanya kalau ada yang berubah dan ada
+          voucher yang belum dipakai). Voucher yang SUDAH dipakai atau dicabut tidak pernah ikut disentuh, dan
+          centang ini perlu diulang tiap kali setelan diubah lagi. Nilai voucher pelanggan bisa turun kalau setelan
+          barunya lebih kecil — pikirkan dulu sebelum mencentang.
+        </Note>
       </Section>
 
       <Section id="g-katalog" num="5" title="Katalog & Stok Alat" kicker="Kelola daftar alat yang bisa disewakan, termasuk harga dan foto.">
