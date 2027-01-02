@@ -5,6 +5,7 @@ import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { API_BASE_URL } from '../lib/api';
 import { getWhatsAppShareUrl } from '../utils/formatters';
 import { isDemoAccountEmail } from '../utils/demo';
+import { suggestEmailDomain } from '../utils/emailTypo';
 import { PasswordInput } from './PasswordInput';
 import { useResendCooldown } from '../hooks/useResendCooldown';
 import {
@@ -185,6 +186,10 @@ function AuthForm({
   // bukan yang sedang diketik.
   const [resetSent, setResetSent] = useState(false);
   const [resetSentEmail, setResetSentEmail] = useState('');
+  // Saran domain (brief ANTRE 2 Jan 2027, poin 1b) -- dihitung ulang tiap
+  // `email` berubah, fungsi murni & cepat (Levenshtein atas <=6 domain
+  // pendek), tidak perlu di-debounce.
+  const emailDomainSuggestion = suggestEmailDomain(email);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -339,7 +344,12 @@ function AuthForm({
     setSignedUpEmail('');
     signupResend.reset();
     setResendStatus(null);
-    setEmail('');
+    // Audit brief ANTRE 2 Jan 2027: sebelumnya email ikut dikosongkan di
+    // sini, padahal tombolnya "Salah alamat email? Daftar ulang" -- orang
+    // yang menekannya justru mau MEMPERBAIKI ketikan yang salah, bukan
+    // mengetik ulang dari nol. `email` (state form, BUKAN `signedUpEmail`
+    // yang baru dikosongkan di atas) sengaja DIBIARKAN terisi nilai yang
+    // tadi dipakai saat daftar.
     setPassword('');
     setError(null);
     setMessage(null);
@@ -517,6 +527,25 @@ function AuthForm({
               className="px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base focus:outline-none focus:ring-1 focus:ring-[#2B4739]"
             />
           </label>
+
+          {/* Peringatan salah ketik domain (brief ANTRE 2 Jan 2027, poin 1b,
+              keputusan Andi 21 Des 2026) -- NON-BLOCKING, cuma saran. Cuma
+              di mode daftar (typo di mode masuk tidak relevan, akunnya
+              sudah ada dengan domain apa pun yang diketik). */}
+          {mode === 'daftar' && emailDomainSuggestion && (
+            <p className="-mt-2 text-xs text-[#6E6853]">
+              Maksudmu{' '}
+              <button
+                type="button"
+                onClick={() => setEmail(emailDomainSuggestion)}
+                className="font-bold text-[#2B4739] underline hover:text-[#1E3429] transition"
+              >
+                {emailDomainSuggestion}
+              </button>
+              ?
+            </p>
+          )}
+
           <label className="flex flex-col gap-1.5 text-sm text-[#6E6853]">
             Password
             <PasswordInput
