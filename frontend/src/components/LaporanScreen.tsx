@@ -627,10 +627,10 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
     <div className="space-y-4">
       {heldMoneyDeposits > 0 && (
         <div className="bg-[#F9EFE7] p-3 rounded-xl border border-[#A65C2A]/30">
-          <p className="text-[10px] text-[#A65C2A] font-semibold uppercase">Uang Jaminan Masih Ditahan — Posisi Saat Ini</p>
+          <p className="text-[10px] text-[#A65C2A] font-semibold">Uang jaminan yang masih ditahan saat ini</p>
           <p className="text-sm font-bold text-[#A65C2A]">{formatIDR(heldMoneyDeposits)}</p>
           <p className="text-[10px] text-[#6E6853] italic mt-0.5">
-            Bukan pemasukan, akan dikembalikan ke penyewa — bukan angka tahun/bulan {year} di bawah, posisi hari ini.
+            Bukan pemasukan. Uang ini akan dikembalikan ke penyewa dan tidak ikut hitungan bulan atau tahun yang dipilih.
           </p>
         </div>
       )}
@@ -643,7 +643,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
               reportTab === tab ? 'bg-[#2B4739] text-[#FBFAF4] shadow-xs' : 'bg-[#F1EEE2] text-[#26302B] border border-[#DBD5C1] hover:bg-[#E6E1D2]'
             }`}
           >
-            {tab === 'bulanan' ? 'Pemasukan per Bulan' : 'Laporan per Alat'}
+            {tab === 'bulanan' ? 'Pemasukan' : 'Per Alat'}
           </button>
         ))}
       </div>
@@ -661,7 +661,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                   tampilan === t ? 'bg-[#2B4739] text-[#FBFAF4] shadow-xs' : 'bg-[#F1EEE2] text-[#26302B] border border-[#DBD5C1] hover:bg-[#E6E1D2]'
                 }`}
               >
-                {t === 'bulan' ? 'Per Bulan' : 'Per Hari'}
+                {t === 'bulan' ? 'Bulanan' : 'Harian'}
               </button>
             ))}
           </div>
@@ -969,7 +969,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                     Hari tanpa transaksi maupun uang masuk disembunyikan, terbaru di atas. Nilai sewa/denda/biaya
                     lain/diskon/voucher mengikuti Mulai Sewa, Penjualan Barang/Jasa mengikuti tanggal dicatat, "Uang
                     Diterima" (termasuk rincian cara bayar di bawah, untuk mencocokkan laci/QRIS) mengikuti tanggal
-                    pembayaran BENAR-BENAR dicatat — dua basis ini tidak harus sama, sama seperti catatan Per Bulan
+                    pembayaran benar-benar dicatat — dua basis ini tidak harus sama, sama seperti catatan Bulanan
                     di atas.
                   </p>
 
@@ -1331,10 +1331,10 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
           </div>
 
           <p className="text-[10px] text-[#6E6853] italic">
-            Keterpakaian dihitung dari hari kalender ambil s/d kembali yang jatuh DI DALAM periode ini (bukan seluruh
-            durasi sewa kalau sewanya melintasi batas periode), dibagi stok alat SAAT INI × jumlah hari periode —
+            Keterpakaian dihitung dari hari kalender ambil s/d kembali yang jatuh di dalam periode ini (bukan seluruh
+            durasi sewa kalau sewanya melintasi batas periode), dibagi stok alat saat ini × jumlah hari periode —
             perubahan stok di tengah periode tidak dihitung ulang. Pendapatan per alat dihitung dari rincian alat;
-            bisa sedikit berbeda dari total transaksi di tab Pemasukan per Bulan bila totalnya diubah manual oleh
+            bisa sedikit berbeda dari total transaksi di tab Pemasukan bila totalnya diubah manual oleh
             vendor.
           </p>
 
