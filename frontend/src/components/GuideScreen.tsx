@@ -409,7 +409,7 @@ export function GuideScreen({ businessName }: { businessName: string }) {
         <Note>
           Alat yang sedang disewa (status <Ui>Sedang Disewa</Ui>) memblokir stok sampai tanggal kembali yang
           dijadwalkan — tanggal SETELAH itu tetap tersedia untuk booking baru. Tapi kalau sudah lewat tanggal kembali
-          dan belum ditandai <Ui>Kembalikan</Ui>, alat itu terkunci untuk booking baru TANPA BATAS WAKTU sampai kamu
+          dan belum ditandai <Ui>Kembalikan</Ui>, alat itu terkunci untuk booking baru tanpa batas waktu sampai kamu
           memproses pengembaliannya lewat <Ui>Proses Pengembalian</Ui> (<SectionLink id="g-transaksi-aktif">bagian 3</SectionLink>) — jadi kalau Kalender menunjukkan alat
           "Habis" padahal menurutmu sudah waktunya kembali, cek dulu Transaksi Aktif, mungkin ada transaksi yang
           belum ditutup. Alat yang sedang dalam kondisi ini ditandai label <Ui>Telat, N unit terkunci sampai
@@ -774,7 +774,7 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           </a>
         </p>
         <Note>
-          Pengaturan printer disimpan PER PERANGKAT (di HP/laptop itu sendiri), bukan ke akun — kalau usahamu dipakai
+          Pengaturan printer disimpan di tiap perangkat (HP/laptop itu sendiri), bukan ke akun — kalau usahamu dipakai
           di beberapa HP, tiap HP perlu disiapkan sendiri-sendiri sekali. Teks kecil <Ui>Printer: ... · Ubah</Ui> di
           bawah tombol <Ui>Cetak Struk</Ui> membuka ulang wizard ini kapan saja.
         </Note>
@@ -1206,9 +1206,9 @@ export function GuideScreen({ businessName }: { businessName: string }) {
 
         <h4 className="text-sm font-bold text-[#26302B] pt-2">Jual Barang Tanpa Sewa (Jual Cepat)</h4>
         <p>
-          Untuk penjualan yang SAMA SEKALI tidak melibatkan sewa alat (mis. pelanggan cuma mau beli refill gas atau
+          Untuk penjualan yang tidak melibatkan sewa alat sama sekali (mis. pelanggan cuma mau beli refill gas atau
           hand warmer, tanpa menyewa apa pun) — pakai tombol <Ui>Jual Barang</Ui> di Navbar (muncul kalau sudah ada
-          minimal satu Barang Jual aktif), BUKAN <Ui>Catat Transaksi</Ui> yang mewajibkan minimal satu alat sewa.
+          minimal satu Barang Jual aktif), bukan <Ui>Catat Transaksi</Ui> yang mewajibkan minimal satu alat sewa.
           Boleh dipakai owner maupun karyawan.
         </p>
         <Steps
@@ -1222,16 +1222,16 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           ]}
         />
         <Note>
-          Penjualan ini dicatat TERPISAH dari transaksi sewa (nomor sendiri, format <Ui>JL-YYYYMMDD-NN</Ui>) —
+          Penjualan ini dicatat terpisah dari transaksi sewa (nomor sendiri, format <Ui>JL-YYYYMMDD-NN</Ui>) —
           lihat di <Ui>Riwayat Transaksi</Ui> lewat filter <Ui>Jenis: Penjualan</Ui>. Angkanya ikut masuk ke
           Laporan (Jumlah Penjualan, Penjualan Barang, Total Pemasukan, Uang Diterima) dan ke total belanja
           pelanggan kalau penjualannya ditautkan ke pelanggan tertentu.
         </Note>
         <Note>
-          Ada kolom <Ui>Potongan Harga Manual (opsional)</Ui> — isi nominalnya, lalu alasan jadi WAJIB (ketik bebas,
-          atau pakai tombol cepat <Ui>Langganan</Ui>/<Ui>Negosiasi</Ui>/<Ui>Promo</Ui>). Potongan tidak boleh
+          Ada kolom <Ui>Potongan Harga Manual (opsional)</Ui> — isi nominalnya, lalu alasan jadi wajib diisi (ketik
+          bebas, atau pakai tombol cepat <Ui>Langganan</Ui>/<Ui>Negosiasi</Ui>/<Ui>Promo</Ui>). Potongan tidak boleh
           melebihi total belanja, dan ikut tampil di struk, di Riwayat, serta di Laporan sebagai{' '}
-          <Ui>Potongan Penjualan</Ui>. Potongan ini TIDAK tersedia kalau transaksinya dijadikan Order Jasa (lihat di
+          <Ui>Potongan Penjualan</Ui>. Potongan ini tidak tersedia kalau transaksinya dijadikan Order Jasa (lihat di
           bawah).
         </Note>
 
@@ -1247,10 +1247,10 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           items={[
             <>Order masuk ke bagian <Ui>Order Jasa</Ui> di <Ui>Transaksi Aktif</Ui> (status <Ui>Sedang
               dikerjakan</Ui>, urut janji selesai terdekat — yang sudah lewat tanggal ditandai merah). Harga
-              barisan jasa (bukan barang biasa) bisa diubah di sini SELAMA order belum ditandai Selesai — misalnya
-              setelah dicek ternyata reparasinya lebih rumah dari perkiraan awal.</>,
+              barisan jasa (bukan barang biasa) bisa diubah di sini selama order belum ditandai Selesai — misalnya
+              setelah dicek ternyata reparasinya lebih rumit dari perkiraan awal.</>,
             <>Tekan <Ui>Kabari via WA</Ui> kapan saja untuk mengirim perkiraan biaya atau kabar sudah selesai —
-              Sewalog TIDAK PERNAH mengirim WA sendiri, tombol ini cuma membuka WhatsApp dengan pesan siap kirim.</>,
+              Sewalog tidak pernah mengirim WA sendiri, tombol ini cuma membuka WhatsApp dengan pesan siap kirim.</>,
             <>Tekan <Ui>Tandai Selesai</Ui> saat jasanya rampung (pindah ke <Ui>Siap diambil</Ui>, harga tidak
               bisa diubah lagi), lalu <Ui>Sudah Diambil</Ui> saat pelanggan mengambil barangnya. Kalau order
               "Bayar saat ambil" atau harganya naik setelah lunas, <Ui>Sudah Diambil</Ui> akan meminta cara bayar
@@ -1291,7 +1291,7 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           Beberapa aturan penting: alat dicocokkan lewat Kode (kalau Kode kosong, lewat kombinasi nama + varian +
           ukuran + warna) — isi Kode supaya pencocokan lebih aman. Sel yang dikosongkan di file TIDAK menghapus data
           lama. Alat yang tidak ada di file tetap aman, tidak dihapus. Alat yang sudah dinonaktifkan tidak otomatis
-          aktif lagi hanya karena muncul di file. Harga hari ke-2 dst adalah tarif HARI ITU SENDIRI (bukan total),
+          aktif lagi hanya karena muncul di file. Harga hari ke-2 dst adalah tarif hari itu sendiri (bukan total),
           kosongkan kalau sama dengan hari sebelumnya. Foto boleh diisi lewat link Google Drive yang dibagikan "siapa
           saja yang memiliki link" — link Instagram/Facebook tidak bisa dipakai. Kalau jumlah unit diturunkan sampai
           di bawah unit yang sedang disewa/dipesan, akan muncul peringatan dan kamu perlu centang "Saya paham" dulu
@@ -1301,7 +1301,7 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           Alat harga paket (sewa flat N hari, lihat <SectionLink id="g-katalog">bagian 5</SectionLink>) — isi hari 1 = harga
           paket, hari 2 sampai hari ke-N = 0, lalu isi hari setelahnya (termasuk "Harga hari 6 dst") kalau ada tarif
           lewat paket. Contoh baris di template: Paket Camping 4H (hari 1 = 100000, hari 2–4 = 0, hari 5 dst =
-          20000). JANGAN biarkan sel di antara hari 2..6 kosong kalau ada tarif lewat paket — sel kosong ikut
+          20000). Jangan biarkan sel di antara hari 2 sampai 6 kosong kalau ada tarif lewat paket — sel kosong ikut
           mewarisi tarif hari sebelumnya, jadi kalau hari sebelumnya 0, sel kosong itu ikut jadi Rp0 juga (bukan
           tarif lewat paket yang kamu maksud). Pratinjau impor akan menandai baris seperti ini dengan peringatan,
           tapi impornya tetap bisa dilanjutkan — isi dulu sel yang kelewat sebelum tekan Simpan.
@@ -1317,8 +1317,8 @@ export function GuideScreen({ businessName }: { businessName: string }) {
         <p>
           Dua dropdown filter baru: <Ui>Jenis</Ui> (Semua/Sewa/Penjualan — Penjualan mencakup Jual Cepat dan Order
           Jasa) dan <Ui>Berdasarkan</Ui> (Mulai Sewa/Tanggal dicatat). Default-nya <Ui>Mulai Sewa</Ui> — rentang
-          tanggal menyaring transaksi berdasarkan kapan sewanya MULAI. Ganti ke <Ui>Tanggal dicatat</Ui> kalau mau
-          lihat transaksi berdasarkan kapan STAFF MENCATATNYA ke sistem — berguna misalnya untuk mencocokkan ke kas
+          tanggal menyaring transaksi berdasarkan kapan sewanya mulai. Ganti ke <Ui>Tanggal dicatat</Ui> kalau mau
+          lihat transaksi berdasarkan kapan staf mencatatnya ke sistem — berguna misalnya untuk mencocokkan ke kas
           hari ini (semua yang dicatat hari ini, apa pun tanggal mulai sewanya).
         </p>
         <Note>
@@ -1355,18 +1355,18 @@ export function GuideScreen({ businessName }: { businessName: string }) {
         </Note>
         <Note>
           Transaksi <Ui>Dibatalkan</Ui> sengaja tidak ikut dihitung di keempat angka ringkasan di atas — batal
-          artinya transaksinya tidak pernah benar-benar terjadi. Daftar tabel di bawah SEKARANG default
-          menyembunyikan baris Dibatalkan juga (centang <Ui>Tampilkan dibatalkan</Ui> untuk melihatnya lagi) —
+          artinya transaksinya tidak pernah benar-benar terjadi. Daftar tabel di bawah sekarang juga default
+          menyembunyikan baris Dibatalkan (centang <Ui>Tampilkan dibatalkan</Ui> untuk melihatnya lagi) —
           dropdown Status tetap bisa memilih "Dibatalkan" secara eksplisit kapan saja.
         </Note>
         <Note>
-          Membatalkan transaksi yang SUDAH ADA pembayaran menawarkan 3 pilihan: <Ui>Kembalikan semua</Ui>,{' '}
+          Membatalkan transaksi yang sudah ada pembayarannya menawarkan 3 pilihan: <Ui>Kembalikan semua</Ui>,{' '}
           <Ui>Kembalikan sebagian</Ui> (sisanya otomatis dianggap hangus), atau <Ui>DP hangus</Ui> (tidak
           dikembalikan sama sekali, alasan wajib diisi). Belum siap memutuskan? Tutup dialognya saja — baris itu
           tetap tampil "Belum diselesaikan: Rp X" di tabel Riwayat, dengan tombol <Ui>Selesaikan</Ui> untuk
           memutuskan belakangan, kapan saja. Setelah diputuskan (atau "DP hangus" dipilih), baris itu menampilkan
           "DP hangus: Rp X — alasan — oleh — tanggal". Uang yang hangus dicatat terpisah sebagai pemasukan di
-          Laporan ("Pendapatan dari Pembatalan"), BUKAN sebagai nilai transaksi — booking yang dibatalkan tetap
+          Laporan ("Pendapatan dari Pembatalan"), bukan sebagai nilai transaksi — booking yang dibatalkan tetap
           tidak dihitung sebagai transaksi sungguhan.
         </Note>
         <Note>
@@ -1431,7 +1431,7 @@ export function GuideScreen({ businessName }: { businessName: string }) {
               <Ui>Pemasukan per Bulan</Ui>: pilih tahun, lihat grafik batang 12 bulan — tekan salah satu batang untuk
               lihat rincian bulan itu: pendapatan sewa, denda telat, denda rusak/hilang, belum lunas, jumlah
               transaksi, rata-rata per transaksi, dan naik/turun (%) dibanding bulan sebelumnya. Angka{' '}
-              <Ui>Uang Diterima</Ui> di sini dihitung dari BULAN UANGNYA DICATAT masuk — bukan bulan Mulai Sewa
+              <Ui>Uang Diterima</Ui> di sini dihitung dari bulan uangnya dicatat masuk — bukan bulan Mulai Sewa
               seperti angka lainnya di laporan ini. Jadi uang muka yang dibayar bulan lalu untuk sewa yang baru mulai
               bulan ini akan muncul di bulan lalu, bukan bulan ini. Kalau ada pembatalan yang uangnya dikembalikan
               lewat <Ui>Catat Pengembalian</Ui> (<SectionLink id="g-transaksi-aktif">bagian 3</SectionLink>), angka
@@ -1451,15 +1451,15 @@ export function GuideScreen({ businessName }: { businessName: string }) {
         <Note>
           Di <Ui>Pemasukan per Bulan</Ui> ada pilihan tampilan <Ui>Per Bulan</Ui>/<Ui>Per Hari</Ui> — <Ui>Per Hari</Ui>{' '}
           memecah bulan yang dipilih jadi satu baris per hari (hari tanpa transaksi maupun uang masuk disembunyikan,
-          terbaru di atas), kolom dan aturannya SAMA PERSIS dengan <Ui>Per Bulan</Ui>: nilai sewa/denda/biaya
+          terbaru di atas), kolom dan aturannya sama persis dengan <Ui>Per Bulan</Ui>: nilai sewa/denda/biaya
           lain/diskon/voucher ikut tanggal <Ui>Mulai Sewa</Ui>, Penjualan Barang/Jasa ikut tanggal dicatat, sedangkan{' '}
-          <Ui>Uang Diterima</Ui> ikut tanggal pembayaran BENAR-BENAR dicatat — dua basis berbeda ini tidak harus sama,
+          <Ui>Uang Diterima</Ui> ikut tanggal pembayaran benar-benar dicatat — dua angka ini bisa beda per hari,
           persis seperti catatan di <Ui>Per Bulan</Ui>. Tambahan khusus <Ui>Per Hari</Ui>: <Ui>Uang Diterima</Ui>{' '}
           dirinci per cara bayar (Tunai/Transfer/QRIS/Tidak tercatat) supaya gampang dicocokkan dengan uang di laci
-          kasir atau mutasi QRIS harian — rincian ini TIDAK ada di tampilan <Ui>Per Bulan</Ui>. Di HP, tiap hari
+          kasir atau mutasi QRIS harian — rincian ini tidak ada di tampilan <Ui>Per Bulan</Ui>. Di HP, tiap hari
           tampil sebagai kartu yang bisa diketuk untuk dibuka/ditutup; di layar lebar, tampil sebagai tabel penuh.
           Ekspor <Ui>Unduh Excel</Ui> menambahkan sheet <Ui>Per Hari</Ui> kalau kamu sempat membuka tampilan ini.
-          Urutan kartu ringkasan di <Ui>Per Hari</Ui> SAMA seperti <Ui>Per Bulan</Ui> (grafik dulu, baru kartu) — ketuk
+          Urutan kartu ringkasan di <Ui>Per Hari</Ui> sama seperti <Ui>Per Bulan</Ui> (grafik dulu, baru kartu) — ketuk
           salah satu batang hari untuk lihat rincian hari itu di kartu, ketuk lagi (atau tidak ada yang dipilih) untuk
           kembali ke total sebulan. Di <Ui>Per Bulan</Ui>, saat satu bulan terpilih ada tombol{' '}
           <Ui>Lihat per hari {'{Bulan}'} →</Ui> yang langsung pindah ke tampilan <Ui>Per Hari</Ui> dengan bulan itu.
@@ -1548,7 +1548,7 @@ export function GuideScreen({ businessName }: { businessName: string }) {
       <Section id="g-kelola-usaha" num="7" title="Kelola Usaha" kicker="Info usaha dan kelola staf, digabung jadi satu tab karena sama-sama urusan admin sesekali, bukan dipakai harian.">
         <p className="font-bold text-xs">Skema Sewa Kamu</p>
         <p>
-          Kartu PALING ATAS di tab ini (owner-only) — pilih salah satu dari 3 cara simpel: <Ui>Per hari</Ui>, <Ui>Per
+          Kartu paling atas di tab ini (owner-only) — pilih salah satu dari 3 cara simpel: <Ui>Per hari</Ui>, <Ui>Per
           malam</Ui>, atau <Ui>Paket N hari</Ui> (N 2-5, dengan pilihan "Maksimal tanpa batas" atau "Hanya paket, N
           hari"). Pilihan ini cuma meringkas kombinasi pengaturan <Ui>Cara Hitung Durasi Sewa</Ui>, <Ui>Label Lama
           Sewa</Ui>, dan <Ui>Paket Minimal/Maksimal Hari Sewa</Ui> di bawah (lihat masing-masing di bagian ini) —
@@ -1608,7 +1608,7 @@ export function GuideScreen({ businessName }: { businessName: string }) {
         <p className="font-bold text-xs mt-2">Zona Waktu</p>
         <p>
           Pilih <Ui>WIB</Ui>, <Ui>WITA</Ui>, atau <Ui>WIT</Ui> sesuai lokasi usahamu — ada saran otomatis berdasarkan
-          provinsi yang dipilih di Kota, tapi TIDAK PERNAH diganti otomatis, kamu yang memutuskan. Dipakai untuk
+          provinsi yang dipilih di Kota, tapi tidak pernah diganti otomatis, kamu yang memutuskan. Dipakai untuk
           status transaksi (aktif/dipesan), ketersediaan kalender, batas jam denda telat, dan batas waktu Pesanan
           Online (<SectionLink id="g-pesanan">bagian 8b</SectionLink>).
         </p>
@@ -1646,16 +1646,16 @@ export function GuideScreen({ businessName }: { businessName: string }) {
         <p>
           Di bawah Toleransi telat — pilih <Ui>Ikuti jam ambil</Ui> (default, sama seperti sekarang) atau{' '}
           <Ui>Jam tetap</Ui> (mis. maks 22.00, atau 00.00 + <Ui>Hari berikutnya</Ui> untuk "besoknya maks jam
-          segini"). Begitu diisi, batas telat transaksi jadi JAM ITU di hari kembali — bukan lagi jam ambil barang
-          seperti biasanya — tapi Toleransi telat (jam) tetap berlaku DI ATAS batas ini seperti biasa. Cuma berlaku
-          untuk transaksi BARU yang dicatat setelah disimpan, transaksi yang sudah ada tidak ikut berubah. Kalau
+          segini"). Begitu diisi, batas telat transaksi jadi jam itu di hari kembali — bukan lagi jam ambil barang
+          seperti biasanya — tapi Toleransi telat (jam) tetap berlaku di atas batas ini seperti biasa. Cuma berlaku
+          untuk transaksi baru yang dicatat setelah disimpan, transaksi yang sudah ada tidak ikut berubah. Kalau
           diisi, baris "Kembali paling lambat" ikut muncul di struk WhatsApp, Nota Sewa, dan halaman Etalase
           publik/status pesanan.
         </p>
         <Note>
           Begitu <Ui>Jam tetap</Ui> diisi, muncul satu kalimat contoh persis di bawah field-nya (mis. "Contoh: ambil
           Jumat 15.00, kembali Minggu. Batasnya Minggu 12.00; dengan toleransi 11 jam, kena denda kalau lewat Senin
-          23.00.") — dihitung dari pengaturan Toleransi telat &amp; Jam tetap yang baru diketik, SEBELUM ditekan
+          23.00.") — dihitung dari pengaturan Toleransi telat &amp; Jam tetap yang baru diketik, sebelum ditekan
           Simpan, supaya kelihatan dulu akibatnya sebelum benar-benar disimpan. Kalau Cara Hitung Denda Telat (di
           bawahnya) diatur <Ui>Tanpa denda otomatis</Ui>, kalimatnya berubah jadi "dianggap lewat batas" (bukan "kena
           denda") — murni soal bahasa, batas jam-nya sendiri tidak berubah.
@@ -1664,10 +1664,10 @@ export function GuideScreen({ businessName }: { businessName: string }) {
         <p>
           Di bawah Batas Jam Kembali — lima pilihan: <Ui>Bertahap per 12 jam</Ui> (default, sama seperti sekarang —
           50% tarif tiap blok 12 jam), <Ui>Per hari penuh (24 jam)</Ui> (lewat toleransi 1 menit pun langsung
-          dihitung 1 hari, tanpa setengah hari), <Ui>Per jam</Ui> (nominal Rp tetap PER TRANSAKSI, bukan per alat —
+          dihitung 1 hari, tanpa setengah hari), <Ui>Per jam</Ui> (nominal Rp tetap per transaksi, bukan per alat —
           wajib isi nominal lebih dari Rp0), <Ui>Atur sendiri</Ui> (persen bertingkat sendiri per jam telat, lihat di
           bawah), dan <Ui>Tanpa denda otomatis</Ui> (saran Rp0, rincian disembunyikan). Toleransi telat tetap jadi
-          titik mulai hitung di SEMUA pilihan, dan nominal di layar <Ui>Kembalikan</Ui> tetap bisa diisi manual apa
+          titik mulai hitung di semua pilihan, dan nominal di layar <Ui>Kembalikan</Ui> tetap bisa diisi manual apa
           pun modenya.
         </p>
         <Note>
@@ -1703,7 +1703,7 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           rows={[
             {
               label: 'Per malam',
-              desc: 'DEFAULT untuk semua usaha. Ambil Sabtu, kembali Minggu = 1 hari. Tanggal ambil dan kembali TIDAK BOLEH sama (minimal beda 1 hari) — berlaku di Catat Transaksi maupun formulir Pesanan Online di Etalase.',
+              desc: 'Default untuk semua usaha. Ambil Sabtu, kembali Minggu = 1 hari. Tanggal ambil dan kembali tidak boleh sama, minimal beda 1 hari — berlaku di Catat Transaksi maupun formulir Pesanan Online di Etalase.',
             },
             {
               label: 'Per hari kalender',
@@ -1966,7 +1966,7 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           rows={[
             {
               label: 'Konfirmasi',
-              desc: 'Membuka form Catat Transaksi yang SUDAH TERISI dari data pesanan (nama, nomor WA, tanggal, alat/paket) — tinggal dicek/dilengkapi (jaminan, dsb) lalu Simpan seperti transaksi biasa. Begitu disimpan, pesanan ini resmi jadi transaksi aktif dan hilang dari daftar "Pesanan masuk".',
+              desc: 'Membuka form Catat Transaksi yang sudah terisi dari data pesanan (nama, nomor WA, tanggal, alat/paket) — tinggal dicek/dilengkapi (jaminan, dsb) lalu Simpan seperti transaksi biasa. Begitu disimpan, pesanan ini resmi jadi transaksi aktif dan hilang dari daftar "Pesanan masuk".',
             },
             {
               label: 'Tolak',
@@ -1977,7 +1977,7 @@ export function GuideScreen({ businessName }: { businessName: string }) {
         <Note>
           Pelanggan juga bisa pesan <Ui>Paket</Ui> (<SectionLink id="g-etalase">bagian 8</SectionLink>), bukan cuma alat satuan — daftar "Pesanan masuk" dan
           form Konfirmasi menampilkannya sebagai "Paket X ×N" + rincian isinya, bukan alat lepas tak terhubung.
-          Kalau paketnya SUDAH DIUBAH atau dinonaktifkan sejak pesanan itu masuk (mis. kamu edit resepnya di
+          Kalau paketnya sudah diubah atau dinonaktifkan sejak pesanan itu masuk (mis. kamu edit resepnya di
           Katalog), form Konfirmasi tetap otomatis mengisi alat-alatnya satu per satu (dari data pesanan asli) +
           peringatan kecil supaya kamu cek ulang jumlah &amp; harganya — bukan dibiarkan kosong begitu saja.
         </Note>
@@ -2008,7 +2008,7 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           Halaman status itu juga menampilkan tombol kirim WA — satu tombol per nomor <Ui>Admin</Ui> yang kamu isi
           (lihat langkah di atas), lengkap dengan catatan "Cukup hubungi salah satu admin" kalau nomornya lebih dari
           satu, supaya pelanggan tidak kirim pesan yang sama ke semua admin sekaligus. Tiap halaman status juga punya{' '}
-          <strong>kode pesanan 6 karakter</strong> (mis. "607B5D") yang SAMA PERSIS dengan yang tampil di kartu
+          <strong>kode pesanan 6 karakter</strong> (mis. "607B5D") yang sama persis dengan yang tampil di kartu
           "Pesanan masuk"-mu di atas — kalau pelanggan kebetulan menghubungi admin yang berbeda dari yang pertama
           kali dia pakai, kode ini yang dipakai buat mencocokkan itu pesanan yang mana (pesan WA-nya sendiri juga
           sudah otomatis menyertakan kode + link status ini, jadi biasanya tidak perlu dicocokkan manual).
