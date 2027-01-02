@@ -69,6 +69,18 @@ export function VoucherSettingsCard({
     (minValue.trim() === '' ? null : Number(minValue)) !== business.voucher_min_rental_value ||
     combine !== business.voucher_combine_with_member_discount;
 
+  // Checkbox selalu tampil kalau voucher aktif -- dinonaktifkan dengan
+  // catatan kenapa kalau belum bisa dipakai (tidak disembunyikan seperti
+  // sebelumnya). Perilaku RPC tidak berubah: tetap butuh settingsChanged
+  // dan ada voucher tersedia, itu yang sebelumnya menentukan tampil/tidak.
+  const canUpdateOldVouchers = settingsChanged && !!availableCount;
+  const updateOldVouchersDisabledReason =
+    availableCount == null
+      ? 'Memuat jumlah voucher...'
+      : !settingsChanged
+        ? 'Ubah bentuk, persen, atau batas voucher dulu untuk memperbarui voucher lama.'
+        : 'Belum ada voucher yang belum dipakai.';
+
   async function handleSave() {
     setError(null);
     setUpdateResult(null);
@@ -130,7 +142,7 @@ export function VoucherSettingsCard({
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
 
-    if (updateOldVouchers && enabled && supabase) {
+    if (updateOldVouchers && enabled && canUpdateOldVouchers && supabase) {
       const { data, error: rpcErr } = await supabase.rpc('update_available_vouchers_to_current_settings', {
         p_business_id: business.id,
       });
@@ -151,8 +163,8 @@ export function VoucherSettingsCard({
         <span>Voucher Pelanggan Setia</span>
       </h2>
       <p className="text-xs text-[#6E6853]">
-        Pelanggan bernama dapat voucher otomatis setiap N kali sewa (berulang tiap kelipatan). Dihitung sejak fitur
-        ini diaktifkan -- riwayat sewa lama TIDAK dihitung.
+        Pelanggan bernama dapat voucher otomatis tiap kali mencapai kelipatan sewa tertentu. Dihitung sejak fitur ini
+        diaktifkan; sewa sebelum itu tidak ikut dihitung.
       </p>
 
       <label className="flex items-center gap-2 text-sm font-semibold text-[#26302B]">
@@ -171,7 +183,7 @@ export function VoucherSettingsCard({
               onChange={(e) => setEveryN(e.target.value)}
               className="w-20 px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-sm"
             />
-            <span className="text-xs text-[#6E6853]">kali sewa -&gt; 1 voucher</span>
+            <span className="text-xs text-[#6E6853]">kali sewa, pelanggan dapat 1 voucher.</span>
           </div>
 
           <div>
@@ -225,26 +237,30 @@ export function VoucherSettingsCard({
             Boleh digabung dengan diskon member (member dulu, voucher dari sisa harga)
           </label>
           <p className="text-[10px] text-[#6E6853]">
-            Tidak digabung (default): staf otomatis diberi potongan yang lebih besar antara diskon member atau
-            voucher, bisa diganti manual saat Catat Transaksi. Voucher dan diskon member cuma berlaku untuk total
-            sewa alat+paket, bukan denda/biaya lain (barang jual ikut saklar "Diskon juga untuk barang jual" di Jenis
-            Pelanggan).
+            Kalau tidak digabung, yang dipakai otomatis potongan yang lebih besar: diskon member atau voucher. Staf
+            bisa menggantinya saat Catat Transaksi. Voucher dan diskon member hanya memotong harga sewa alat dan
+            paket, bukan denda atau biaya lain — kecuali rental menyalakan "Diskon juga untuk barang jual" di Jenis
+            Pelanggan.
           </p>
         </div>
       )}
 
-      {enabled && settingsChanged && !!availableCount && (
+      {enabled && (
         <div className="pt-1 border-t border-[#DBD5C1] mt-1">
           <label className="flex items-start gap-2 text-xs text-[#26302B] pt-2">
             <input
               type="checkbox"
               checked={updateOldVouchers}
+              disabled={!canUpdateOldVouchers}
               onChange={(e) => setUpdateOldVouchers(e.target.checked)}
               className="mt-0.5"
             />
-            <span>Perbarui juga {availableCount} voucher yang belum dipakai ke setelan baru</span>
+            <span>Perbarui juga {availableCount ?? 0} voucher yang belum dipakai ke setelan baru</span>
           </label>
-          {updateOldVouchers && (
+          {!canUpdateOldVouchers && (
+            <p className="text-[10px] text-[#6E6853] pl-5 pt-1">{updateOldVouchersDisabledReason}</p>
+          )}
+          {canUpdateOldVouchers && updateOldVouchers && (
             <p className="text-[10px] text-[#A65C2A] pl-5 pt-1">
               Nilai voucher pelanggan bisa turun kalau setelan baru lebih kecil.
             </p>
