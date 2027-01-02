@@ -1065,12 +1065,13 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           lain.
         </Note>
         <Note>
-          Mengubah setelan Voucher Setia (bentuk/nilai/batas maksimal) TIDAK otomatis mengubah voucher yang sudah
+          Mengubah setelan Voucher Setia (bentuk/nilai/batas maksimal) tidak otomatis mengubah voucher yang sudah
           terbit — voucher yang belum dipakai tetap memakai nilai lama, kecuali owner mencentang "Perbarui juga N
-          voucher yang belum dipakai ke setelan baru" saat menyimpan (muncul hanya kalau ada yang berubah dan ada
-          voucher yang belum dipakai). Voucher yang SUDAH dipakai atau dicabut tidak pernah ikut disentuh, dan
-          centang ini perlu diulang tiap kali setelan diubah lagi. Nilai voucher pelanggan bisa turun kalau setelan
-          barunya lebih kecil — pikirkan dulu sebelum mencentang.
+          voucher yang belum dipakai ke setelan baru" saat menyimpan. Checkbox ini selalu tampil kalau voucher
+          aktif, tapi baru bisa dicentang setelah ada perubahan setelan dan memang ada voucher yang belum dipakai —
+          kalau belum, keterangan singkat di bawahnya menjelaskan kenapa. Voucher yang sudah dipakai atau dicabut
+          tidak pernah ikut disentuh, dan centang ini perlu diulang tiap kali setelan diubah lagi. Nilai voucher
+          pelanggan bisa turun kalau setelan barunya lebih kecil — pikirkan dulu sebelum mencentang.
         </Note>
       </Section>
 
