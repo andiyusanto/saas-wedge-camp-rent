@@ -918,7 +918,7 @@ export function LandingPage() {
               <FeatureCard
                 icon={ShieldAlert}
                 iconClass="bg-[#FAF0EE] border border-[#A8412E]/30 text-[#A8412E]"
-                title="Jaminan & Denda"
+                title="Transaksi Aktif (jaminan & denda)"
                 preview={<TrackingMock />}
               >
                 Pantau siapa yang telat mengembalikan alat — denda telat dan rusak/hilang dicatat terpisah, rapi.
