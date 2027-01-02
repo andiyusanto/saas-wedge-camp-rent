@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { getCatalogCache, setCatalogCache, subscribeCatalogCache, fetchCatalogDeduped } from '../lib/catalogCache';
 
 // Barang Jual (habis pakai), v1 (brief 16 Nov 2026, migration 066) --
 // CRUD katalog barang jual lewat Supabase langsung dari frontend (RLS
@@ -37,22 +38,31 @@ export type SaleItemInput = {
   is_service: boolean;
 };
 
-// Tiap layar memanggil useSaleItems sendiri-sendiri (App.tsx untuk tombol
-// Jual Barang di Navbar, Katalog -> Barang Jual, form edit). Tanpa sinyal
-// ini, barang yang baru ditambah di Katalog tidak membuat tombol Jual
-// Barang muncul sampai halaman dimuat ulang (laporan vendor 17 Des 2026).
-// Setiap perubahan menyiarkan event ini, semua instance lain ikut refresh.
-const SALE_ITEMS_CHANGED_EVENT = 'sewalog:sale-items-changed';
-
-function notifySaleItemsChanged() {
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event(SALE_ITEMS_CHANGED_EVENT));
-}
+// Tiap layar SEBELUMNYA memanggil useSaleItems sendiri-sendiri dan fetch
+// ulang dari nol (App.tsx untuk tombol Jual Barang di Navbar, Katalog ->
+// Barang Jual, form edit, NewBookingModal/QuickSaleModal) -- celah
+// "tombol Jual Barang tidak muncul sampai reload" (laporan vendor 17 Des
+// 2026) ditutup waktu itu lewat event window kustom. Brief INP/CLS 2 Jan
+// 2027 (opsi A) menggantikan event kustom itu dengan cache bersama yang
+// lebih umum (lib/catalogCache.ts) -- semua instance yang subscribe ke
+// key yang sama otomatis ikut ter-update begitu refresh() di mana pun
+// menulis cache, event window terpisah jadi tidak perlu lagi.
 
 const SELECT_FIELDS = 'id, name, image_url, price, stock, low_stock_threshold, is_service, deactivated_at, created_at';
 
+function cacheKeyFor(businessId: string): string {
+  return `sale_items:${businessId}`;
+}
+
 export function useSaleItems(businessId: string | undefined) {
-  const [allSaleItems, setAllSaleItems] = useState<SaleItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Stale-while-revalidate (brief INP/CLS 2 Jan 2027, opsi A) -- lihat
+  // catatan lengkap di useItems.ts/lib/catalogCache.ts.
+  const [allSaleItems, setAllSaleItems] = useState<SaleItem[]>(() =>
+    businessId ? getCatalogCache<SaleItem[]>(cacheKeyFor(businessId)) ?? [] : [],
+  );
+  const [loading, setLoading] = useState<boolean>(
+    () => !!businessId && getCatalogCache<SaleItem[]>(cacheKeyFor(businessId)) === null,
+  );
 
   const refresh = useCallback(async () => {
     if (!supabase || !businessId) {
@@ -61,31 +71,39 @@ export function useSaleItems(businessId: string | undefined) {
       return;
     }
 
-    setLoading(true);
-    const { data } = await supabase.from('sale_items').select(SELECT_FIELDS).order('name');
-
-    setAllSaleItems((data as unknown as SaleItem[]) ?? []);
+    const client = supabase;
+    const key = cacheKeyFor(businessId);
+    const data = await fetchCatalogDeduped(key, async () => {
+      const { data } = await client.from('sale_items').select(SELECT_FIELDS).order('name');
+      return (data as unknown as SaleItem[]) ?? [];
+    });
+    setCatalogCache(key, data);
     setLoading(false);
   }, [businessId]);
 
   useEffect(() => {
+    if (!businessId) {
+      setAllSaleItems([]);
+      setLoading(false);
+      return;
+    }
+    const key = cacheKeyFor(businessId);
+    const cachedNow = getCatalogCache<SaleItem[]>(key);
+    setAllSaleItems(cachedNow ?? []);
+    setLoading(cachedNow === null);
+    const unsubscribe = subscribeCatalogCache<SaleItem[]>(key, (data) => {
+      setAllSaleItems(data);
+      setLoading(false);
+    });
     refresh();
-  }, [refresh]);
-
-  useEffect(() => {
-    const onChanged = () => {
-      refresh();
-    };
-    window.addEventListener(SALE_ITEMS_CHANGED_EVENT, onChanged);
-    return () => window.removeEventListener(SALE_ITEMS_CHANGED_EVENT, onChanged);
-  }, [refresh]);
+    return unsubscribe;
+  }, [businessId, refresh]);
 
   async function addSaleItem(input: SaleItemInput) {
     if (!supabase || !businessId) return { error: 'Belum ada usaha' };
     const { error } = await supabase.from('sale_items').insert({ business_id: businessId, ...input });
     if (error) return { error: error.message };
     await refresh();
-    notifySaleItemsChanged();
     return { error: null };
   }
 
@@ -94,7 +112,6 @@ export function useSaleItems(businessId: string | undefined) {
     const { error } = await supabase.from('sale_items').update(input).eq('id', id);
     if (error) return { error: error.message };
     await refresh();
-    notifySaleItemsChanged();
     return { error: null };
   }
 
@@ -106,7 +123,6 @@ export function useSaleItems(businessId: string | undefined) {
       .eq('id', id);
     if (!error) {
       await refresh();
-      notifySaleItemsChanged();
     }
     return { error: error?.message ?? null };
   }
@@ -118,7 +134,6 @@ export function useSaleItems(businessId: string | undefined) {
     const { error } = await supabase.rpc('add_sale_item_stock', { p_sale_item_id: id, p_qty: qty });
     if (error) return { error: error.message };
     await refresh();
-    notifySaleItemsChanged();
     return { error: null };
   }
 

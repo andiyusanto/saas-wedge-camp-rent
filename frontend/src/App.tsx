@@ -30,6 +30,7 @@ import type { SaleReceiptData } from './utils/formatters';
 import { useSaleItems } from './hooks/useSaleItems';
 import { listBookingDrafts, clearAllBookingDraftsOnLogout } from './hooks/useBookingDrafts';
 import { clearCustomerPhotoCache } from './lib/customerPhotoCache';
+import { clearCatalogCache } from './lib/catalogCache';
 import { TrackingScreen } from './components/TrackingScreen';
 import type { StatusFilter } from './components/TrackingScreen';
 import { TeamScreen } from './components/TeamScreen';
@@ -184,6 +185,9 @@ function performLogout(isDemo: boolean) {
   // tidak nyangkut kalau tab yang sama dipakai login akun lain sesudahnya
   // (akun demo dibagi banyak pengunjung).
   clearCustomerPhotoCache();
+  // Cache katalog (items/bundles/sale_items, brief INP/CLS 2 Jan 2027) --
+  // pola yang sama, wajib dikosongkan di titik yang sama.
+  clearCatalogCache();
   // Tandai logout ini SENGAJA (brief "Sesi berakhir" 25 Nov 2026) --
   // dipasang SEBELUM signOut() supaya listener SIGNED_OUT (useAuth.ts,
   // termasuk di tab lain via BroadcastChannel) tahu ini bukan kematian
@@ -374,6 +378,8 @@ function App() {
     const currentId = business?.id ?? null;
     if (prevBusinessIdRef.current !== null && prevBusinessIdRef.current !== currentId) {
       clearCustomerPhotoCache();
+      // Cache katalog (brief INP/CLS 2 Jan 2027) -- pola sama persis.
+      clearCatalogCache();
     }
     prevBusinessIdRef.current = currentId;
   }, [business?.id]);

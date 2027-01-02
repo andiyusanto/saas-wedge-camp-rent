@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { getCatalogCache, setCatalogCache, subscribeCatalogCache, fetchCatalogDeduped } from '../lib/catalogCache';
 
 export type Item = {
   id: string;
@@ -51,9 +52,20 @@ export type ItemInput = {
 const SELECT_FIELDS =
   'id, code, name, category, variant, size, color, total_units, price_per_day, day2_rate, day3_rate, day4_rate, day5_rate, extra_day_rate, readiness_hours, image_url, description, condition_note, deactivated_at, created_at, created_by, updated_at, updated_by, deactivated_by';
 
+function cacheKeyFor(businessId: string): string {
+  return `items:${businessId}`;
+}
+
 export function useItems(businessId: string | undefined) {
-  const [allItems, setAllItems] = useState<Item[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Stale-while-revalidate (brief INP/CLS 2 Jan 2027, opsi A) -- mount
+  // baru langsung pakai data cache yang sudah ada (tanpa loading flash),
+  // sambil tetap refresh() di latar (lihat efek di bawah).
+  const [allItems, setAllItems] = useState<Item[]>(() =>
+    businessId ? getCatalogCache<Item[]>(cacheKeyFor(businessId)) ?? [] : [],
+  );
+  const [loading, setLoading] = useState<boolean>(
+    () => !!businessId && getCatalogCache<Item[]>(cacheKeyFor(businessId)) === null,
+  );
 
   const refresh = useCallback(async () => {
     if (!supabase || !businessId) {
@@ -62,16 +74,36 @@ export function useItems(businessId: string | undefined) {
       return;
     }
 
-    setLoading(true);
-    const { data } = await supabase.from('items').select(SELECT_FIELDS).order('name');
-
-    setAllItems(data ?? []);
+    const client = supabase;
+    const key = cacheKeyFor(businessId);
+    const data = await fetchCatalogDeduped(key, async () => {
+      const { data } = await client.from('items').select(SELECT_FIELDS).order('name');
+      return data ?? [];
+    });
+    setCatalogCache(key, data);
     setLoading(false);
   }, [businessId]);
 
   useEffect(() => {
+    if (!businessId) {
+      setAllItems([]);
+      setLoading(false);
+      return;
+    }
+    const key = cacheKeyFor(businessId);
+    const cachedNow = getCatalogCache<Item[]>(key);
+    setAllItems(cachedNow ?? []);
+    setLoading(cachedNow === null);
+    // Subscribe supaya perubahan dari instance LAIN (mis. ItemsScreen
+    // menyimpan alat, sementara NewBookingModal sudah terbuka) langsung
+    // terlihat di sini juga, tanpa perlu tutup-buka modal lagi.
+    const unsubscribe = subscribeCatalogCache<Item[]>(key, (data) => {
+      setAllItems(data);
+      setLoading(false);
+    });
     refresh();
-  }, [refresh]);
+    return unsubscribe;
+  }, [businessId, refresh]);
 
   async function addItem(input: ItemInput) {
     if (!supabase || !businessId) return { error: 'Belum ada usaha' };
