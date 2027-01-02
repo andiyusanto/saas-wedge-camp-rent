@@ -46,14 +46,14 @@ test('key tanpa prefix sama sekali -> ditolak', () => {
   assert.equal(sanitizeCustomerPhotoKey(businessId, 'items/some-other-path.jpg'), null);
 });
 
-test('canEditCustomerPhotoForStatus: dipesan/aktif/telat diizinkan', () => {
+test('canEditCustomerPhotoForStatus: dipesan/aktif diizinkan', () => {
   assert.equal(canEditCustomerPhotoForStatus('dipesan'), true);
   assert.equal(canEditCustomerPhotoForStatus('aktif'), true);
-  assert.equal(canEditCustomerPhotoForStatus('telat'), true);
 });
 
-test('canEditCustomerPhotoForStatus: selesai/dibatalkan ditolak', () => {
+test('canEditCustomerPhotoForStatus: selesai/telat/dibatalkan ditolak (transaksi sudah ditutup)', () => {
   assert.equal(canEditCustomerPhotoForStatus('selesai'), false);
+  assert.equal(canEditCustomerPhotoForStatus('telat'), false);
   assert.equal(canEditCustomerPhotoForStatus('dibatalkan'), false);
 });
 

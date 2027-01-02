@@ -18,6 +18,13 @@ export function sanitizeCustomerPhotoKey(businessId: string, key: unknown): stri
 // Transaksi/Tandai Barang Diambil. Whitelist eksplisit (bukan "selain
 // selesai/dibatalkan") supaya status baru yang mungkin ditambah nanti
 // tidak diam-diam ikut diizinkan tanpa ditinjau ulang.
+//
+// Koreksi koordinator 2 Jan 2027: 'telat' BUKAN "belum dikembalikan,
+// lewat batas" -- itu tetap 'aktif' (+ is_overdue dihitung on-the-fly
+// dari due date, lihat GET /trackings). 'telat' sebaliknya berarti
+// transaksi SUDAH DITUTUP (actual_return_at terisi, sudah pindah ke
+// Riwayat) -- disamakan dengan 'selesai', bukan status transaksi
+// berjalan. Makanya whitelist di sini cukup dipesan/aktif.
 export function canEditCustomerPhotoForStatus(status: string): boolean {
-  return status === 'dipesan' || status === 'aktif' || status === 'telat';
+  return status === 'dipesan' || status === 'aktif';
 }

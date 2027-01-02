@@ -168,7 +168,7 @@ export function CustomerPhotoEditModal({
           </div>
         )}
 
-        <p className="text-[10px] text-[#6E6853] mb-2">Foto penyewa saja (bukan foto KTP/dokumen).</p>
+        <p className="text-[10px] text-[#6E6853] mb-2">Foto penyewa saja, bukan foto KTP atau dokumen lain.</p>
 
         {error && <p className="text-xs text-[#A8412E] font-semibold mb-2">{error}</p>}
 

@@ -664,7 +664,14 @@ router.get('/bookings/:id/customer-photo', async (req, res) => {
 // defense-in-depth -- berlebihan di atas RLS yang sudah membatasi
 // booking.business_id ke business caller sendiri, tapi murah dan
 // konsisten dengan pola "jangan andalkan satu lapis saja" di komentar
-// GET /customer-photo.
+// GET /customer-photo. Status ('dipesan'/'aktif') DIULANG juga di
+// filter UPDATE yang sama (bukan cuma dicek di atas via
+// canEditCustomerPhotoForStatus()) -- cek-lalu-tulis dua langkah punya
+// celah race kecil (status berubah di antara SELECT dan UPDATE, mis.
+// Proses Pengembalian berjalan bersamaan); dengan filter ini, baris
+// yang statusnya sudah berubah tidak ikut ter-update (updated.length
+// jadi 0, ditangani di bawah sebagai 404), bukan diam-diam menulis ke
+// transaksi yang barusan ditutup.
 //
 // TIDAK ada cek business_is_writable (pola migration 044, sama seperti
 // /pickup di atas: melengkapi transaksi berjalan, bukan "kerja baru").
@@ -696,7 +703,7 @@ router.post('/bookings/:id/customer-photo', async (req, res) => {
   }
 
   if (!canEditCustomerPhotoForStatus(booking.status)) {
-    res.status(400).json({ error: 'Transaksi ini sudah selesai/dibatalkan — foto penyewa tidak bisa diubah lagi.' });
+    res.status(400).json({ error: 'Transaksi ini sudah selesai atau dibatalkan, jadi foto penyewa tidak bisa diubah lagi.' });
     return;
   }
 
@@ -711,6 +718,7 @@ router.post('/bookings/:id/customer-photo', async (req, res) => {
     .update({ customer_photo_key: safeKey })
     .eq('id', id)
     .eq('business_id', booking.business_id)
+    .in('status', ['dipesan', 'aktif'])
     .select('id');
 
   if (updateError) {
