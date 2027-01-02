@@ -6,6 +6,7 @@ import { API_BASE_URL } from '../lib/api';
 import { getWhatsAppShareUrl } from '../utils/formatters';
 import { isDemoAccountEmail } from '../utils/demo';
 import { PasswordInput } from './PasswordInput';
+import { useResendCooldown } from '../hooks/useResendCooldown';
 import {
   translateAuthError,
   isEmailNotConfirmedError,
@@ -156,8 +157,14 @@ function AuthForm({
   // perilaku LAMA dipertahankan apa adanya -- signupDone tetap false.
   const [signupDone, setSignupDone] = useState(false);
   const [signedUpEmail, setSignedUpEmail] = useState('');
-  const [resendCooldown, setResendCooldown] = useState(0);
+  // Countdown 60 detik (brief 2 Jan 2027, lihat useResendCooldown.ts) --
+  // storageKey beda untuk konfirmasi email (daftar) vs Lupa Password,
+  // supaya dua konteks resend itu tidak saling memengaruhi. Persist ke
+  // sessionStorage supaya refresh halaman tidak mereset hitungan mundur.
+  const signupResend = useResendCooldown('sewalog_resend_cooldown_signup');
+  const resendCooldown = signupResend.remaining;
   const [resendStatus, setResendStatus] = useState<string | null>(null);
+  const resetResend = useResendCooldown('sewalog_resend_cooldown_reset');
   // Error auth khusus yang butuh afordansi UI tambahan di bawah pesan
   // (brief 12 Des 2026, terjemahan error auth; diperluas 13 Des 2026 buat
   // rate limit) -- 'email_not_confirmed' menampilkan "Kirim ulang email",
@@ -179,12 +186,6 @@ function AuthForm({
   const [resetSent, setResetSent] = useState(false);
   const [resetSentEmail, setResetSentEmail] = useState('');
 
-  useEffect(() => {
-    if (resendCooldown <= 0) return;
-    const timer = setInterval(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000);
-    return () => clearInterval(timer);
-  }, [resendCooldown]);
-
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!supabase) return;
@@ -201,7 +202,7 @@ function AuthForm({
         if (isEmailNotConfirmedError(signInError)) {
           setAuthErrorKind('email_not_confirmed');
           setResendStatus(null);
-          setResendCooldown(0);
+          signupResend.reset();
         } else if (isInvalidCredentialsError(signInError)) {
           setAuthErrorKind('invalid_credentials');
         } else if (isProjectWideRateLimitError(signInError)) {
@@ -245,7 +246,7 @@ function AuthForm({
       } else {
         setSignedUpEmail(email);
         setSignupDone(true);
-        setResendCooldown(60);
+        signupResend.start();
         setResendStatus(null);
       }
     }
@@ -256,6 +257,11 @@ function AuthForm({
   async function handleForgotPassword(e: FormEvent) {
     e.preventDefault();
     if (!supabase) return;
+    // Jaring pengaman selain `disabled` tombol (pola sama handleResendConfirmation
+    // di bawah) -- countdown 60 detik berlaku sejak EMAIL PERTAMA dikirim,
+    // bertahan lewat sessionStorage (`resetResend`), JADI dicek terlepas
+    // dari `resetSent` (state tampilan yang hilang kalau halaman di-refresh).
+    if (resetResend.remaining > 0) return;
 
     setSubmitting(true);
     setError(null);
@@ -282,6 +288,7 @@ function AuthForm({
     }
     setResetSentEmail(email);
     setResetSent(true);
+    resetResend.start();
   }
 
   async function handleResetDemo() {
@@ -315,7 +322,7 @@ function AuthForm({
   async function handleResendConfirmation(targetEmail: string) {
     if (!supabase || resendCooldown > 0 || !targetEmail) return;
     setResendStatus(null);
-    setResendCooldown(60);
+    signupResend.start();
     const { error: resendError } = await supabase.auth.resend({ type: 'signup', email: targetEmail });
     if (resendError) {
       setResendStatus(`Gagal kirim ulang: ${translateAuthError(resendError)}`);
@@ -330,7 +337,7 @@ function AuthForm({
   function handleRestartSignup() {
     setSignupDone(false);
     setSignedUpEmail('');
-    setResendCooldown(0);
+    signupResend.reset();
     setResendStatus(null);
     setEmail('');
     setPassword('');
@@ -400,10 +407,16 @@ function AuthForm({
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || resetResend.remaining > 0}
               className="mt-1 px-4 py-2.5 rounded-xl bg-[#2B4739] hover:bg-[#1E3429] text-white font-bold text-sm shadow-sm transition active:scale-95 disabled:opacity-60"
             >
-              {submitting ? 'Mengirim...' : resetSent ? 'Kirim Ulang' : 'Kirim Link'}
+              {submitting
+                ? 'Mengirim...'
+                : resetResend.remaining > 0
+                  ? `Kirim Ulang (${resetResend.remaining}s)`
+                  : resetSent
+                    ? 'Kirim Ulang'
+                    : 'Kirim Link'}
             </button>
           </form>
 
