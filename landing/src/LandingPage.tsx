@@ -883,7 +883,8 @@ export function LandingPage() {
               Nota kertas atau chat WhatsApp gampang hilang, susah dicari lagi waktu mau direkap.
             </ProblemCard>
             <ProblemCard icon={ShieldAlert} title="Jaminan & Denda Susah Dilacak">
-              KTP, SIM, atau uang jaminan tertukar antar pelanggan, denda telat dan rusak juga gampang lupa dicatat.
+              Kartu identitas, SIM, atau uang jaminan tertukar antar pelanggan, denda telat dan rusak juga gampang
+              lupa dicatat.
             </ProblemCard>
           </div>
         </section>
@@ -911,9 +912,8 @@ export function LandingPage() {
                   ) : undefined
                 }
               >
-                Isi form singkat sambil pelanggan menunggu — alat, tanggal, sampai total harga otomatis kehitung,
-                termasuk DP dan cetak struk. Harga bertingkat juga didukung: hari pertama bisa beda tarif dari
-                hari berikutnya, tetap terhitung otomatis.
+                Isi form singkat sambil pelanggan menunggu. Alat, tanggal, total harga, DP, sampai struk langsung
+                jadi. Harga bertingkat juga bisa: hari pertama beda tarif dari hari berikutnya.
               </FeatureCard>
               <FeatureCard
                 icon={ShieldAlert}
@@ -955,20 +955,20 @@ export function LandingPage() {
                 otomatis ikut terpotong.
               </MiniFeatureItem>
               <MiniFeatureItem icon={ShoppingBag} title="Barang Jual" divider>
-                Baterai, gas, jas hujan — barang habis pakai yang ikut dijual saat transaksi, tercatat terpisah
-                dari sewa di nota dan laporan.
+                Baterai, gas, jas hujan, sampai jasa cuci. Bisa dijual bersama sewa atau sendiri lewat Jual Barang.
+                Tercatat terpisah dari sewa di nota dan laporan.
               </MiniFeatureItem>
               <MiniFeatureItem icon={Wallet} title="DP & Pelunasan" divider>
                 Catat DP saat transaksi, lunasi saat ambil atau kembali — sisa tagihan otomatis sudah termasuk
                 denda kalau ada.
               </MiniFeatureItem>
               <MiniFeatureItem icon={SlidersHorizontal} title="Cara Hitung Denda, Sesuai Aturanmu" divider>
-                Pilih cara hitung denda telat yang cocok: bertahap per 12 jam, per hari, per jam, atau tanpa denda.
-                Bisa juga atur jam batas kembali tetap, misalnya maks jam 22.00.
+                Pilih cara hitung denda telat yang cocok: bertahap per 12 jam, per hari, per jam, tanpa denda, atau
+                atur sendiri. Bisa juga atur jam batas kembali tetap, misalnya maks jam 22.00.
               </MiniFeatureItem>
               <MiniFeatureItem icon={Bell} title="Notifikasi Pesanan Masuk di HP" divider={false}>
-                Pesanan online dari Etalase langsung muncul di HP pemilik, walau Sewalog sedang tidak dibuka
-                (nyalakan sendiri di tiap HP).
+                Pesanan online dari Etalase langsung muncul di HP pemilik, walau Sewalog sedang tidak dibuka —
+                setelah notifikasi dinyalakan di HP.
               </MiniFeatureItem>
               <MiniFeatureItem icon={Users} title="Pakai Bareng Karyawan" divider>
                 Undang staf untuk bantu catat transaksi sehari-hari. Riwayat, Laporan, dan pengaturan tetap
