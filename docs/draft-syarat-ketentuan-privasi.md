@@ -7,12 +7,15 @@
 > berhenti/tidak diperpanjang dilakukan manual lewat Supabase, karena
 > riwayat status transaksi sengaja append-only di aplikasi.
 > Dasar fakta teknis: kode & skema Sewalog per 25 Oktober 2026.
+> Disinkronkan penuh dengan halaman live (landing/public/syarat,
+> landing/public/privasi) pada 2 Januari 2027 — lihat
+> research/keputusan/2026-12-21-sinkron-arsip-syarat-privasi-januari.md.
 
 ---
 
 # Syarat & Ketentuan Penggunaan Sewalog
 
-*Berlaku sejak: 25 Oktober 2026*
+*Berlaku sejak: 25 Oktober 2026 — terakhir diperbarui: 13 Desember 2026*
 
 Sewalog adalah aplikasi web untuk membantu usaha rental alat kamping dan
 outdoor mengelola stok, mencatat transaksi sewa, serta memantau jaminan dan
@@ -107,13 +110,37 @@ yang kamu daftarkan.
 ## 10. Hukum yang berlaku dan kontak
 
 Ketentuan ini tunduk pada hukum Republik Indonesia. Pertanyaan atau
-keluhan dapat disampaikan ke WhatsApp 0896-4945-4000 atau sewalogdotcomcorp@gmail.com.
+keluhan dapat disampaikan ke WhatsApp 0896-4945-4000 atau support@sewalog.com.
+
+## 11. Program Ajak Rental Lain
+
+1. **Kode ajakan.** Setiap usaha yang terdaftar mendapat kode ajakan di
+   menu Langganan. Kode hanya berlaku saat usaha baru mendaftar dan tidak
+   bisa ditambahkan setelah akun dibuat.
+2. **Hadiah untuk rental yang diajak.** Usaha yang mendaftar memakai kode
+   ajakan mendapat tambahan 30 hari masa langganan, ditambahkan otomatis
+   saat pembayaran langganan pertamanya.
+3. **Hadiah untuk rental yang mengajak.** Setiap usaha yang kamu ajak dan
+   sudah membayar langganan pertamanya memberimu bonus 30 hari yang bisa
+   diklaim di menu Langganan. Bonus tidak hangus dan bisa diklaim kapan
+   saja, termasuk saat langganan sedang tidak aktif. Dalam hal itu,
+   langganan aktif kembali selama 30 hari sejak diklaim.
+4. **Bentuk hadiah.** Hadiah hanya berupa tambahan masa langganan Sewalog.
+   Hadiah tidak bisa ditukar dengan uang dan tidak bisa dialihkan ke usaha
+   lain.
+5. **Ajakan yang tidak sah.** Mengajak usaha sendiri (misalnya dengan
+   email atau nomor yang sama, atau membuat akun tambahan untuk diri
+   sendiri) tidak mendapat hadiah. Kalau kami menemukan penyalahgunaan,
+   hadiah yang berkaitan dapat kami batalkan.
+6. **Perubahan program.** Program ini dapat diubah atau dihentikan dengan
+   pemberitahuan sebelumnya. Bonus yang sudah siap diklaim sebelum
+   perubahan tetap bisa diklaim.
 
 ---
 
 # Kebijakan Privasi Sewalog
 
-*Berlaku sejak: 25 Oktober 2026 — terakhir diperbarui: 31 Oktober 2026*
+*Berlaku sejak: 25 Oktober 2026 — terakhir diperbarui: 7 Desember 2026*
 
 ## 1. Siapa kami
 
@@ -131,7 +158,20 @@ Sewalog dikelola oleh PT MARKABAM NOTODESUN DIGITAL.
 - katalog alat: nama, foto, harga, jumlah unit,
 - data penyewa: nama, nomor telepon, alamat, dan bila diisi oleh rental,
   nomor dokumen identitas serta foto penyewa saat pengambilan,
+- kalau rental mengelompokkan pelanggannya, jenis pelanggan (misalnya
+  member atau mitra) beserta potongan harga yang berlaku, dan catatan
+  internal rental tentang pelanggan tersebut, termasuk penanda "Waspada"
+  bila diberikan — catatan ini hanya terlihat oleh tim rental yang
+  membuatnya, tidak tampil ke pelanggan maupun ke rental lain, dan tidak
+  kami bagikan lintas rental,
 - transaksi sewa, jenis jaminan yang ditahan, dan denda,
+- riwayat sewa yang dipakai rental untuk menghitung program voucher
+  pelanggan setia miliknya, termasuk jumlah sewa yang tercatat serta
+  voucher yang diperoleh atau sudah dipakai,
+- riwayat pembayaran transaksi (uang muka, pelunasan, pengembalian dana,
+  atau uang muka yang dinyatakan hangus) dan catatan bahwa tombol
+  pengingat WhatsApp pernah dibuka oleh rental — Sewalog sendiri tidak
+  pernah mengirim pesan WhatsApp apa pun,
 - nama, nomor WhatsApp, dan catatan yang dikirim pelanggan sendiri lewat
   formulir pesanan online di halaman Etalase (kalau rental mengaktifkan
   fitur ini),
@@ -140,7 +180,11 @@ Sewalog dikelola oleh PT MARKABAM NOTODESUN DIGITAL.
   setelah pesanannya dikonfirmasi,
 - kalau rental mengaktifkan Syarat & Ketentuan sewa miliknya sendiri,
   versi syarat yang disetujui pelanggan saat memesan ikut disimpan
-  bersama pesanan tersebut sebagai bukti persetujuan.
+  bersama pesanan tersebut sebagai bukti persetujuan,
+- ulasan tentang Sewalog yang kamu tulis, beserta pilihan izin
+  publikasinya,
+- data program Ajak Rental Lain: kode ajakan usahamu dan rental yang
+  mendaftar memakai kode itu.
 
 ## 3. Untuk apa data dipakai
 
@@ -149,20 +193,40 @@ ketersediaan alat, mencatat dan memproses transaksi, menghitung denda,
 membuat nota dan struk, serta menampilkan Etalase Online yang diterbitkan
 rental. Kami tidak menjual data dan tidak memakainya untuk iklan.
 
+Kami juga melihat ringkasan penggunaan aplikasi, misalnya seberapa aktif
+Sewalog dipakai dan gambaran umum transaksi yang tercatat. Tujuannya
+supaya kami bisa membantu lebih cepat kalau ada kendala dan terus
+memperbaiki Sewalog sesuai kebutuhan rental. Ringkasan ini tidak
+dipublikasikan atas nama usahamu dan tidak dibagikan ke pihak lain.
+
 ## 4. Siapa yang dapat melihat data
 
 - Data tiap usaha hanya dapat dilihat oleh pemilik dan karyawan usaha itu.
 - Halaman Etalase Online hanya menampilkan informasi yang dipilih rental
   untuk diterbitkan (lihat Syarat & Ketentuan Bagian 5).
-- Tim Sewalog dapat mengakses data hanya bila diperlukan untuk
-  pemeliharaan sistem atau atas permintaan rental, misalnya saat membantu
-  memasukkan data alat.
+- Tim Sewalog dapat melihat ringkasan penggunaan seperti pada Bagian 3.
+  Data penyewa dan rincian transaksi hanya kami buka bila diperlukan
+  untuk pemeliharaan sistem atau atas permintaanmu.
+- Rental yang mengajakmu dapat melihat nama usahamu dan apakah kamu sudah
+  mulai berlangganan.
+- Catatan internal dan penanda "Waspada" yang dibuat rental tentang
+  pelanggannya hanya untuk tim rental itu sendiri — tidak terlihat oleh
+  rental lain maupun pelanggan yang bersangkutan.
+- Ulasanmu hanya ditampilkan sesuai izin yang kamu pilih, dan izin itu
+  bisa kamu ubah kapan saja.
 
 ## 5. Di mana data disimpan
 
 Data disimpan dan aplikasi dijalankan menggunakan layanan cloud pihak
 ketiga, untuk basis data, autentikasi akun, penyimpanan berkas gambar, dan
-hosting aplikasi.
+hosting aplikasi, di pusat data di luar Indonesia (kawasan Asia
+Tenggara). Data dienkripsi saat dikirim (HTTPS) dan saat tersimpan, dan
+akses dibatasi per usaha.
+
+Kalau kamu mengaktifkan notifikasi pesanan, ringkasan pesanan (nama
+pelanggan, jumlah alat, dan tanggal sewa; tanpa nomor telepon, alamat,
+atau harga) dikirim melalui layanan notifikasi milik penyedia browser
+atau perangkatmu.
 
 ## 6. Berapa lama data disimpan
 
@@ -185,4 +249,4 @@ Perubahan penting pada kebijakan ini akan diberitahukan sebelum berlaku.
 
 ## 9. Kontak
 
-WhatsApp 0896-4945-4000 atau sewalogdotcomcorp@gmail.com.
+WhatsApp 0896-4945-4000 atau support@sewalog.com.
