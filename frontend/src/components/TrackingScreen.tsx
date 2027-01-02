@@ -252,7 +252,20 @@ export function TrackingScreen({
   // supaya tidak ada lonjakan CLS besar saat data selesai dimuat --
   // ditemukan lewat Cloudflare Web Analytics (CLS 0.906 pada <main>,
   // 0.349 pada grid kartu statistik ini) 8 Des 2026.
-  if (loading) {
+  //
+  // Diperluas 2 Jan 2027 (brief INP/CLS, analisis Cloudflare lanjutan):
+  // skeleton SEBELUMNYA cuma menunggu `loading` (bookings utama) --
+  // banner "Pesanan masuk" dan seksi "Order Jasa" dimuat lewat hook
+  // TERPISAH (`pendingLoading`/`serviceOrdersLoading`) yang SELALU
+  // selesai sedikit BELAKANGAN, jadi begitu skeleton lama hilang,
+  // kedua seksi itu masih bisa muncul belakangan (isinya 0 baris ->
+  // N baris) dan mendorong turun seluruh daftar transaksi di
+  // bawahnya -- persis pola CLS `div.space-y-6>div.space-y-3`
+  // (0.265, 64x) yang dilaporkan Cloudflare. Menunggu ketiganya
+  // SEKALIGUS tidak mengubah perilaku/isi apa pun, cuma menunda
+  // sedikit kapan layar penuh pertama kali ditampilkan (biasanya
+  // <100ms karena ketiga fetch jalan paralel sejak awal).
+  if (loading || pendingLoading || serviceOrdersLoading) {
     return (
       <div className="space-y-4 animate-pulse" aria-busy="true" aria-label="Memuat Transaksi Aktif">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
