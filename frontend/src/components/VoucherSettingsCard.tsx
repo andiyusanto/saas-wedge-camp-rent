@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Gift } from 'lucide-react';
 import type { Business, BusinessUpdateInput } from '../hooks/useBusiness';
 import { MoneyInput } from './MoneyInput';
 import { numberToCanonicalDigits } from '../utils/money';
+import { supabase } from '../lib/supabaseClient';
 
 // Voucher Pelanggan Setia (brief voucher-setia-batas-diskon 3 Des 2026,
 // migration 090) -- kartu terpisah di Kelola Usaha, OWNER-ONLY (seluruh
@@ -28,8 +29,49 @@ export function VoucherSettingsCard({
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // D#26 (2 Jan 2027, migration 105) -- "Perbarui voucher lama" TIDAK
+  // otomatis, harus centang eksplisit (opsi a, keputusan Andi 20 Des
+  // 2026: research/keputusan/2026-12-20-voucher-setia-perbarui-voucher-
+  // lama-januari.md). Jumlah voucher 'tersedia' dipakai buat teks
+  // checkbox -- dihitung ulang tiap business.id berubah (bukan tiap
+  // ketikan, supaya tidak query berlebihan saat owner masih mengetik).
+  const [availableCount, setAvailableCount] = useState<number | null>(null);
+  const [updateOldVouchers, setUpdateOldVouchers] = useState(false);
+  const [updateResult, setUpdateResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadCount() {
+      if (!supabase) return;
+      const { count } = await supabase
+        .from('customer_vouchers')
+        .select('id', { count: 'exact', head: true })
+        .eq('business_id', business.id)
+        .eq('status', 'tersedia');
+      if (!cancelled) setAvailableCount(count ?? 0);
+    }
+    loadCount();
+    return () => {
+      cancelled = true;
+    };
+  }, [business.id]);
+
+  // Setelan yang BERUBAH dibanding tersimpan (brief: checkbox cuma
+  // relevan kalau ada yang diubah) -- bandingkan ke 5 field yang
+  // kartu ini atur, bukan cuma 3 yang sungguhan di-snapshot per voucher
+  // (voucher_min_rental_value/combine dibaca LIVE jadi tidak perlu
+  // "dikejar" RPC, tapi tetap bagian dari "setelan berubah" secara
+  // keseluruhan, sesuai kalimat brief).
+  const settingsChanged =
+    type !== (business.voucher_type ?? 'nominal') ||
+    Number(value || 0) !== (business.voucher_value ?? 0) ||
+    (percentCap.trim() === '' ? null : Number(percentCap)) !== business.voucher_percent_cap ||
+    (minValue.trim() === '' ? null : Number(minValue)) !== business.voucher_min_rental_value ||
+    combine !== business.voucher_combine_with_member_discount;
+
   async function handleSave() {
     setError(null);
+    setUpdateResult(null);
     const everyNNum = Number(everyN);
     if (enabled) {
       if (!Number.isInteger(everyNNum) || everyNNum < 1) {
@@ -87,6 +129,19 @@ export function VoucherSettingsCard({
     }
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
+
+    if (updateOldVouchers && enabled && supabase) {
+      const { data, error: rpcErr } = await supabase.rpc('update_available_vouchers_to_current_settings', {
+        p_business_id: business.id,
+      });
+      if (rpcErr) {
+        setUpdateResult({ ok: false, message: `Voucher lama tidak ikut diperbarui: ${rpcErr.message}` });
+      } else {
+        const n = typeof data === 'number' ? data : 0;
+        setUpdateResult({ ok: true, message: `${n} voucher lama ikut diperbarui ke setelan baru.` });
+      }
+      setUpdateOldVouchers(false);
+    }
   }
 
   return (
@@ -176,6 +231,31 @@ export function VoucherSettingsCard({
             Pelanggan).
           </p>
         </div>
+      )}
+
+      {enabled && settingsChanged && !!availableCount && (
+        <div className="pt-1 border-t border-[#DBD5C1] mt-1">
+          <label className="flex items-start gap-2 text-xs text-[#26302B] pt-2">
+            <input
+              type="checkbox"
+              checked={updateOldVouchers}
+              onChange={(e) => setUpdateOldVouchers(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span>Perbarui juga {availableCount} voucher yang belum dipakai ke setelan baru</span>
+          </label>
+          {updateOldVouchers && (
+            <p className="text-[10px] text-[#A65C2A] pl-5 pt-1">
+              Nilai voucher pelanggan bisa turun kalau setelan baru lebih kecil.
+            </p>
+          )}
+        </div>
+      )}
+
+      {updateResult && (
+        <p className={`text-xs font-semibold ${updateResult.ok ? 'text-[#2B4739]' : 'text-[#A8412E]'}`}>
+          {updateResult.message}
+        </p>
       )}
 
       {error && <p className="text-xs font-semibold text-[#A8412E]">{error}</p>}
