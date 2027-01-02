@@ -333,7 +333,15 @@ const STATUS_LABEL_FOR_FILTER: Record<string, string> = {
 // Excel di tab Laporan terpisah dari tombol Riwayat yang sudah ada).
 // Nama sheet persis permintaan brief: "Laporan Bulanan" & "Laporan per
 // Alat".
-import type { MonthlyReportRow, PerAlatReportResult, BarangJualReportRow, DailyReportRow } from './reportAggregation';
+import type {
+  MonthlyReportRow,
+  PerAlatReportResult,
+  BarangJualReportRow,
+  DailyReportRow,
+  KeringananByCustomerTypeRow,
+  KeringananByStaffRow,
+  WaivedFeeByStaffRow,
+} from './reportAggregation';
 import { buildBarangJualTotals } from './reportAggregation';
 
 export async function downloadLaporanExcel(args: {
@@ -354,6 +362,14 @@ export async function downloadLaporanExcel(args: {
   // itu"), pola sama Penjualan Barang di atas.
   dailyRows?: DailyReportRow[];
   dailyMonthLabel?: string; // "Januari 2027", dipakai nama sheet/judul
+  // Rincian Keringanan (brief Laporan diskon & potongan, 2 Jan 2027) --
+  // opsional, sheet "Keringanan" di bawah cuma dibuat kalau SALAH SATU
+  // dari ketiga array ini terisi (pola sama Penjualan Barang/Per Hari di
+  // atas). Label periode dipakai judul catatan di sheet.
+  keringananByCustomerType?: KeringananByCustomerTypeRow[];
+  keringananByStaff?: KeringananByStaffRow[];
+  waivedFeeByStaff?: WaivedFeeByStaffRow[];
+  keringananPeriodLabel?: string; // "Tahun 2027" atau "Januari 2027"
 }): Promise<void> {
   const ExcelJS = (await import('exceljs')).default;
   const workbook = new ExcelJS.Workbook();
@@ -558,6 +574,63 @@ export async function downloadLaporanExcel(args: {
     ]);
     noteHari.getCell(1).font = { italic: true, color: { argb: 'FFA65C2A' } };
     hariSheet.mergeCells(noteHari.number, 1, noteHari.number, 10);
+  }
+
+  // Rincian Keringanan (brief Laporan diskon & potongan, 2 Jan 2027) --
+  // sheet TERPISAH, cuma dibuat kalau SALAH SATU dari ketiga rincian ada
+  // datanya (pola sama Penjualan Barang/Per Hari di atas -- rental tanpa
+  // diskon/voucher/potongan/pembebasan sama sekali: tidak ada sheet
+  // tambahan, regresi aman).
+  const hasKeringananData =
+    (args.keringananByCustomerType && args.keringananByCustomerType.length > 0) ||
+    (args.keringananByStaff && args.keringananByStaff.length > 0) ||
+    (args.waivedFeeByStaff && args.waivedFeeByStaff.length > 0);
+  if (hasKeringananData) {
+    const keringananSheet = workbook.addWorksheet('Keringanan');
+
+    if (args.keringananByCustomerType && args.keringananByCustomerType.length > 0) {
+      const headerRow = keringananSheet.addRow(['Rincian per Jenis Pelanggan']);
+      headerRow.getCell(1).font = { bold: true };
+      const subHeader = keringananSheet.addRow(['Jenis Pelanggan', 'Diskon (Rp)', 'Voucher (Rp)', 'Potongan (Rp)', 'Potongan Penjualan (Rp)', 'Total (Rp)']);
+      subHeader.font = { bold: true };
+      for (const row of args.keringananByCustomerType) {
+        const r = keringananSheet.addRow([row.label, row.diskon, row.voucher, row.potongan, row.potonganPenjualan, row.total]);
+        for (let c = 2; c <= 6; c++) r.getCell(c).numFmt = '#,##0';
+      }
+      keringananSheet.addRow([]);
+    }
+
+    if (args.keringananByStaff && args.keringananByStaff.length > 0) {
+      const headerRow = keringananSheet.addRow(['Rincian Potongan Manual per Staf']);
+      headerRow.getCell(1).font = { bold: true };
+      const subHeader = keringananSheet.addRow(['Staf', 'Potongan (Rp)', 'Potongan Penjualan (Rp)', 'Total (Rp)']);
+      subHeader.font = { bold: true };
+      for (const row of args.keringananByStaff) {
+        const r = keringananSheet.addRow([row.staffName, row.potongan, row.potonganPenjualan, row.total]);
+        for (let c = 2; c <= 4; c++) r.getCell(c).numFmt = '#,##0';
+      }
+      keringananSheet.addRow([]);
+    }
+
+    if (args.waivedFeeByStaff && args.waivedFeeByStaff.length > 0) {
+      const headerRow = keringananSheet.addRow(['Denda Telat Dibebaskan per Staf']);
+      headerRow.getCell(1).font = { bold: true };
+      const subHeader = keringananSheet.addRow(['Staf', 'Jumlah Kali', 'Nilai (Rp)']);
+      subHeader.font = { bold: true };
+      for (const row of args.waivedFeeByStaff) {
+        const r = keringananSheet.addRow([row.staffName, row.jumlah, row.nilai]);
+        r.getCell(3).numFmt = '#,##0';
+      }
+      keringananSheet.addRow([]);
+    }
+
+    keringananSheet.getColumn(1).width = 28;
+    for (let c = 2; c <= 6; c++) keringananSheet.getColumn(c).width = 20;
+    const noteKeringanan = keringananSheet.addRow([
+      `Sheet ini untuk periode ${args.keringananPeriodLabel ?? ''}. Semua nilai di sini MURNI INFORMASI (sudah net di Total Pemasukan/harga transaksi masing-masing, tidak dijumlahkan lagi). Denda Dibebaskan TIDAK ikut "Total Keringanan" di Laporan Bulanan/Per Hari, ditampilkan terpisah di sini.`,
+    ]);
+    noteKeringanan.getCell(1).font = { italic: true, color: { argb: 'FFA65C2A' } };
+    keringananSheet.mergeCells(noteKeringanan.number, 1, noteKeringanan.number, 6);
   }
 
   const buffer = await workbook.xlsx.writeBuffer();

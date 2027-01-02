@@ -24,6 +24,9 @@ import {
   buildBarangJualReport,
   buildBarangJualTotals,
   formatKeterpakaianPersen,
+  buildKeringananByCustomerType,
+  buildKeringananByStaff,
+  buildWaivedFeeByStaff,
 } from '../utils/reportAggregation';
 import type { MonthlyReportRow, DailyReportRow, PerAlatReportResult } from '../utils/reportAggregation';
 import { downloadLaporanExcel } from '../utils/historyExport';
@@ -180,6 +183,28 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
   // Bebaskan denda telat (brief rencana-bayar-bebaskan-denda 24 Nov 2026)
   // -- kolom HANYA tampil kalau pernah ada pembebasan di tahun ini.
   const hasWaivedFeeDataMonthly = monthlyRows.some((r) => r.dendaDibebaskanJumlah > 0);
+  // Total Keringanan (brief Laporan diskon & potongan, 2 Jan 2027) --
+  // kolom HANYA tampil kalau ada salah satu komponennya di tahun ini
+  // (sama gerbang seperti 4 kolom sumbernya digabung).
+  const hasKeringananDataMonthly =
+    hasDiscountDataMonthly || hasVoucherDataMonthly || hasManualDiscountDataMonthly || hasManualDiscountPenjualanMonthly;
+
+  // Rincian Keringanan (brief Laporan diskon & potongan, 2 Jan 2027) --
+  // "periode terpilih" = TAHUN yang dipilih di atas (dataset yang SAMA
+  // sudah dimuat untuk monthlyRows, tidak ada fetch baru). Dihitung dari
+  // bookings/sales yang SUDAH dikecualikan 'dibatalkan', pola sama
+  // monthlyRows di atas.
+  const monthlyBookingsExcludingCancelled = useMemo(() => monthlyBookings.filter((b) => b.status !== 'dibatalkan'), [monthlyBookings]);
+  const keringananByCustomerTypeYear = useMemo(
+    () => buildKeringananByCustomerType(monthlyBookingsExcludingCancelled, salesInYearSelesai),
+    [monthlyBookingsExcludingCancelled, salesInYearSelesai],
+  );
+  const keringananByStaffYear = useMemo(
+    () => buildKeringananByStaff(monthlyBookingsExcludingCancelled, salesInYearSelesai),
+    [monthlyBookingsExcludingCancelled, salesInYearSelesai],
+  );
+  const waivedFeeByStaffYear = useMemo(() => buildWaivedFeeByStaff(monthlyBookingsExcludingCancelled), [monthlyBookingsExcludingCancelled]);
+
   const maxTotalPemasukan = Math.max(1, ...monthlyRows.map((r) => r.totalPemasukan));
   const defaultHighlightMonth = year === currentYear ? new Date().getMonth() + 1 : 12;
   const [highlightMonth, setHighlightMonth] = useState(defaultHighlightMonth);
@@ -326,6 +351,22 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
   const hasManualDiscountDataHarian = dailyRows.some((r) => r.potongan > 0);
   const hasManualDiscountPenjualanHarian = dailyRows.some((r) => r.potonganPenjualan > 0);
   const hasWaivedFeeDataHarian = dailyRows.some((r) => r.dendaDibebaskanJumlah > 0);
+  const hasKeringananDataHarian =
+    hasDiscountDataHarian || hasVoucherDataHarian || hasManualDiscountDataHarian || hasManualDiscountPenjualanHarian;
+
+  // Rincian Keringanan -- "periode terpilih" untuk tampilan Per Hari =
+  // BULAN yang dipilih (dataset yang sama sudah dimuat untuk dailyRows).
+  const hariBookingsExcludingCancelled = useMemo(() => hariBookings.filter((b) => b.status !== 'dibatalkan'), [hariBookings]);
+  const keringananByCustomerTypeMonth = useMemo(
+    () => buildKeringananByCustomerType(hariBookingsExcludingCancelled, hariSalesSelesai),
+    [hariBookingsExcludingCancelled, hariSalesSelesai],
+  );
+  const keringananByStaffMonth = useMemo(
+    () => buildKeringananByStaff(hariBookingsExcludingCancelled, hariSalesSelesai),
+    [hariBookingsExcludingCancelled, hariSalesSelesai],
+  );
+  const waivedFeeByStaffMonth = useMemo(() => buildWaivedFeeByStaff(hariBookingsExcludingCancelled), [hariBookingsExcludingCancelled]);
+
   const hasPembatalanHangusDataHarian = dailyRows.some((r) => r.pembatalanHangus > 0);
   const hasPenjualanDataHarian = dailyRows.some((r) => r.jumlahPenjualan > 0);
   const hariTotalPemasukan = dailyRows.reduce((sum, r) => sum + r.totalPemasukan, 0);
@@ -444,6 +485,25 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
   async function handleExport() {
     setExporting(true);
     try {
+      // Rincian Keringanan (brief 2 Jan 2027) -- mengikuti tampilan yang
+      // SEDANG AKTIF saat tombol ditekan (pola sama dailyRowsForExport:
+      // sheet Per Hari cuma dibuat setelah owner membuka tampilan itu).
+      // tampilan==='bulan' -> periode TAHUN, tampilan==='hari' -> periode
+      // BULAN yang dipilih.
+      const keringanan =
+        tampilan === 'hari'
+          ? {
+              keringananByCustomerType: keringananByCustomerTypeMonth,
+              keringananByStaff: keringananByStaffMonth,
+              waivedFeeByStaff: waivedFeeByStaffMonth,
+              keringananPeriodLabel: `${MONTH_NAMES_FULL[hariMonth - 1]} ${hariYear}`,
+            }
+          : {
+              keringananByCustomerType: keringananByCustomerTypeYear,
+              keringananByStaff: keringananByStaffYear,
+              waivedFeeByStaff: waivedFeeByStaffYear,
+              keringananPeriodLabel: `Tahun ${year}`,
+            };
       await downloadLaporanExcel({
         year,
         monthlyRows,
@@ -453,10 +513,64 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
         barangJualRows,
         dailyRows: dailyRowsForExport,
         dailyMonthLabel: dailyMonthLabelForExport,
+        ...keringanan,
       });
     } finally {
       setExporting(false);
     }
+  }
+
+  // Rincian Keringanan (brief Laporan diskon & potongan, 2 Jan 2027) --
+  // kartu ringkas (bukan tabel lebar, poin 5 brief), dipakai DUA kali
+  // (tampilan 'bulan' dengan data per tahun, tampilan 'hari' dengan data
+  // per bulan) lewat fungsi yang sama supaya markup tidak dobel. Tiap
+  // rincian MURNI tampil kalau arraynya terisi (pola sama kolom opsional
+  // lain di layar ini).
+  function renderKeringananBreakdown(
+    byCustomerType: ReturnType<typeof buildKeringananByCustomerType>,
+    byStaff: ReturnType<typeof buildKeringananByStaff>,
+    byWaivedStaff: ReturnType<typeof buildWaivedFeeByStaff>,
+    periodLabel: string,
+  ) {
+    if (byCustomerType.length === 0 && byStaff.length === 0 && byWaivedStaff.length === 0) return null;
+    return (
+      <div className="bg-[#FBFAF4] p-4 rounded-2xl border border-[#DBD5C1] space-y-4">
+        <h3 className="text-sm font-bold text-[#26302B]">Rincian Keringanan — {periodLabel}</h3>
+        {byCustomerType.length > 0 && (
+          <div className="space-y-1.5">
+            <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Per Jenis Pelanggan</p>
+            {byCustomerType.map((r) => (
+              <div key={r.label} className="flex items-center justify-between text-xs bg-white p-2 rounded-lg border border-[#E6E1D2]">
+                <span className="font-semibold text-[#26302B]">{r.label}</span>
+                <span className="font-bold text-[#A65C2A]">{formatIDR(r.total)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        {byStaff.length > 0 && (
+          <div className="space-y-1.5">
+            <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Potongan Manual per Staf</p>
+            {byStaff.map((r) => (
+              <div key={r.staffName} className="flex items-center justify-between text-xs bg-white p-2 rounded-lg border border-[#E6E1D2]">
+                <span className="font-semibold text-[#26302B]">{r.staffName}</span>
+                <span className="font-bold text-[#A65C2A]">{formatIDR(r.total)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        {byWaivedStaff.length > 0 && (
+          <div className="space-y-1.5">
+            <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Denda Telat Dibebaskan per Staf</p>
+            {byWaivedStaff.map((r) => (
+              <div key={r.staffName} className="flex items-center justify-between text-xs bg-white p-2 rounded-lg border border-[#E6E1D2]">
+                <span className="font-semibold text-[#26302B]">{r.staffName}</span>
+                <span className="text-[#6E6853]">{r.jumlah}x — <strong className="text-[#A65C2A]">{formatIDR(r.nilai)}</strong></span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
   }
 
   return (
@@ -603,6 +717,12 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                     <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Uang Diterima (kas)</p>
                     <p className="text-sm font-bold text-[#26302B]">{formatIDR(highlightRow.uangDiterima)}</p>
                   </div>
+                  {hasKeringananDataMonthly && (
+                    <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                      <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Total Keringanan</p>
+                      <p className="text-sm font-bold text-[#A65C2A]">{formatIDR(highlightRow.totalKeringanan)}</p>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -616,6 +736,14 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                 pengembalian dananya (koreksi/refund) lewat dialog Batalkan. "Pendapatan dari Pembatalan" (DP hangus)
                 dikelompokkan per bulan KEPUTUSAN hangus diambil, bukan bulan transaksi yang dibatalkan.
               </p>
+              {hasKeringananDataMonthly && (
+                <p className="text-[10px] text-[#6E6853] italic">
+                  "Total Keringanan" = Diskon Member + Voucher + Potongan Sewa + Potongan Penjualan dijumlahkan —
+                  murni informasi, Total Pemasukan TIDAK berkurang karenanya (sudah bersih di masing-masing
+                  transaksi). "Denda Dibebaskan" TIDAK ikut dihitung di sini, selalu tampil terpisah. Rincian per
+                  jenis pelanggan dan per staf ada di bawah tabel.
+                </p>
+              )}
 
               <div className="bg-[#FBFAF4] rounded-2xl border border-[#DBD5C1] overflow-x-auto">
                 <table className="w-full text-xs min-w-[800px]">
@@ -629,6 +757,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                       {hasVoucherDataMonthly && <th className="p-2.5 font-semibold text-right">Voucher</th>}
                       {hasManualDiscountDataMonthly && <th className="p-2.5 font-semibold text-right">Potongan</th>}
                       {hasManualDiscountPenjualanMonthly && <th className="p-2.5 font-semibold text-right">Potongan Penjualan</th>}
+                      {hasKeringananDataMonthly && <th className="p-2.5 font-semibold text-right">Total Keringanan</th>}
                       <th className="p-2.5 font-semibold text-right">Denda Telat</th>
                       <th className="p-2.5 font-semibold text-right">Denda Rusak/Hilang</th>
                       {hasBiayaLainDataMonthly && <th className="p-2.5 font-semibold text-right">Biaya Lain</th>}
@@ -654,6 +783,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                         {hasVoucherDataMonthly && <td className="p-2.5 text-right text-[#A65C2A]">{formatIDR(row.voucher)}</td>}
                         {hasManualDiscountDataMonthly && <td className="p-2.5 text-right text-[#A65C2A]">{formatIDR(row.potongan)}</td>}
                         {hasManualDiscountPenjualanMonthly && <td className="p-2.5 text-right text-[#A65C2A]">{formatIDR(row.potonganPenjualan)}</td>}
+                        {hasKeringananDataMonthly && <td className="p-2.5 text-right font-bold text-[#A65C2A]">{formatIDR(row.totalKeringanan)}</td>}
                         <td className="p-2.5 text-right">{formatIDR(row.dendaTelat)}</td>
                         <td className="p-2.5 text-right">{formatIDR(row.dendaKerusakan)}</td>
                         {hasBiayaLainDataMonthly && <td className="p-2.5 text-right">{formatIDR(row.biayaLain)}</td>}
@@ -677,6 +807,8 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                   </tbody>
                 </table>
               </div>
+
+              {renderKeringananBreakdown(keringananByCustomerTypeYear, keringananByStaffYear, waivedFeeByStaffYear, `Tahun ${year}`)}
             </>
           ))}
 
@@ -788,6 +920,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                                   {hasVoucherDataHarian && <div className="flex justify-between"><span className="text-[#6E6853]">Voucher</span><span className="text-[#A65C2A]">{formatIDR(row.voucher)}</span></div>}
                                   {hasManualDiscountDataHarian && <div className="flex justify-between"><span className="text-[#6E6853]">Potongan</span><span className="text-[#A65C2A]">{formatIDR(row.potongan)}</span></div>}
                                   {hasManualDiscountPenjualanHarian && <div className="flex justify-between"><span className="text-[#6E6853]">Potongan Penjualan</span><span className="text-[#A65C2A]">{formatIDR(row.potonganPenjualan)}</span></div>}
+                                  {hasKeringananDataHarian && <div className="flex justify-between font-bold"><span className="text-[#26302B]">Total Keringanan</span><span className="text-[#A65C2A]">{formatIDR(row.totalKeringanan)}</span></div>}
                                   <div className="flex justify-between"><span className="text-[#6E6853]">Denda Telat</span><span>{formatIDR(row.dendaTelat)}</span></div>
                                   <div className="flex justify-between"><span className="text-[#6E6853]">Denda Rusak/Hilang</span><span>{formatIDR(row.dendaKerusakan)}</span></div>
                                   {hasBiayaLainDataHarian && <div className="flex justify-between"><span className="text-[#6E6853]">Biaya Lain</span><span>{formatIDR(row.biayaLain)}</span></div>}
@@ -823,6 +956,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                               {hasVoucherDataHarian && <th className="p-2.5 font-semibold text-right">Voucher</th>}
                               {hasManualDiscountDataHarian && <th className="p-2.5 font-semibold text-right">Potongan</th>}
                               {hasManualDiscountPenjualanHarian && <th className="p-2.5 font-semibold text-right">Potongan Penjualan</th>}
+                              {hasKeringananDataHarian && <th className="p-2.5 font-semibold text-right">Total Keringanan</th>}
                               <th className="p-2.5 font-semibold text-right">Denda Telat</th>
                               <th className="p-2.5 font-semibold text-right">Denda Rusak/Hilang</th>
                               {hasBiayaLainDataHarian && <th className="p-2.5 font-semibold text-right">Biaya Lain</th>}
@@ -852,6 +986,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                                 {hasVoucherDataHarian && <td className="p-2.5 text-right text-[#A65C2A]">{formatIDR(row.voucher)}</td>}
                                 {hasManualDiscountDataHarian && <td className="p-2.5 text-right text-[#A65C2A]">{formatIDR(row.potongan)}</td>}
                                 {hasManualDiscountPenjualanHarian && <td className="p-2.5 text-right text-[#A65C2A]">{formatIDR(row.potonganPenjualan)}</td>}
+                                {hasKeringananDataHarian && <td className="p-2.5 text-right font-bold text-[#A65C2A]">{formatIDR(row.totalKeringanan)}</td>}
                                 <td className="p-2.5 text-right">{formatIDR(row.dendaTelat)}</td>
                                 <td className="p-2.5 text-right">{formatIDR(row.dendaKerusakan)}</td>
                                 {hasBiayaLainDataHarian && <td className="p-2.5 text-right">{formatIDR(row.biayaLain)}</td>}
@@ -878,6 +1013,13 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                         </table>
                       </div>
                     </>
+                  )}
+
+                  {renderKeringananBreakdown(
+                    keringananByCustomerTypeMonth,
+                    keringananByStaffMonth,
+                    waivedFeeByStaffMonth,
+                    `${MONTH_NAMES_FULL[hariMonth - 1]} ${hariYear}`,
                   )}
                 </>
               )}
