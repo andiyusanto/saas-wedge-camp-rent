@@ -430,7 +430,7 @@ export async function downloadLaporanExcel(args: {
     }
   }
   const note1 = bulananSheet.addRow([
-    '"Sudah Diterima"/"Belum Lunas" mengikuti bulan transaksinya (tanggal ambil, termasuk denda) — Transaksi Dibatalkan tidak dihitung. "Uang Diterima" (brief Pelunasan 17 Nov 2026) mengikuti bulan pembayaran BENAR-BENAR dicatat (paid_at), dua basis ini tidak harus sama.',
+    '"Sudah Diterima" dan "Belum Lunas" dihitung dari bulan tanggal ambil barang, termasuk denda. Transaksi yang dibatalkan tidak dihitung. "Uang Diterima" dihitung dari bulan uangnya benar-benar dicatat, jadi dua angka ini bisa beda per bulan.',
   ]);
   note1.getCell(1).font = { italic: true, color: { argb: 'FFA65C2A' } };
   bulananSheet.mergeCells(note1.number, 1, note1.number, 12);

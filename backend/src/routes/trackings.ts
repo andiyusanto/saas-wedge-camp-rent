@@ -851,7 +851,7 @@ router.post('/bookings/:id/cancel', async (req, res) => {
       return;
     }
     if (!reason) {
-      res.status(400).json({ error: 'Alasan wajib diisi untuk membatalkan transaksi yang sudah selesai/terlambat' });
+      res.status(400).json({ error: 'Alasan wajib diisi untuk membatalkan transaksi yang sudah selesai atau terlambat' });
       return;
     }
   }

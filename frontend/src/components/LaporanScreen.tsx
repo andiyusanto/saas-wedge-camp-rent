@@ -794,21 +794,20 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
               )}
 
               <p className="text-[10px] text-[#6E6853] italic">
-                Dua basis berbeda: "Sudah Diterima"/"Belum Lunas" mengikuti bulan transaksinya (tanggal ambil, bisa
-                termasuk denda) — sedangkan "Uang Diterima" (brief Pelunasan 17 Nov 2026) mengikuti bulan
-                PEMBAYARAN BENAR-BENAR DICATAT (tanggal bayar sungguhan, lewat Catat Pembayaran/pelunasan), jadi
-                dua angka ini TIDAK HARUS SAMA per bulan — satu booking boleh membayar DP di bulan berbeda dari
-                bulan ia mulai disewa. Transaksi berstatus Dibatalkan tidak dihitung di "Sudah Diterima"/"Belum
-                Lunas"/nilai transaksi, tapi pembayarannya tetap muncul di "Uang Diterima" kecuali sudah dicatat
-                pengembalian dananya (koreksi/refund) lewat dialog Batalkan. "Pendapatan dari Pembatalan" (DP hangus)
-                dikelompokkan per bulan KEPUTUSAN hangus diambil, bukan bulan transaksi yang dibatalkan.
+                "Sudah Diterima" dan "Belum Lunas" dihitung dari bulan tanggal ambil barang, termasuk denda kalau
+                ada. "Uang Diterima" dihitung dari bulan uangnya benar-benar dicatat lewat Catat Pembayaran atau
+                pelunasan. Jadi dua angka ini bisa beda per bulan — misalnya DP dibayar bulan ini untuk sewa yang
+                baru mulai bulan depan. Transaksi yang dibatalkan tidak dihitung di "Sudah Diterima", "Belum
+                Lunas", atau nilai transaksi, tapi uangnya tetap masuk "Uang Diterima" kecuali sudah dicatat
+                dikembalikan lewat tombol Batalkan. "Pendapatan dari Pembatalan" dihitung di bulan saat
+                pembatalannya diselesaikan, bukan bulan transaksi yang dibatalkan.
               </p>
               {hasKeringananDataMonthly && (
                 <p className="text-[10px] text-[#6E6853] italic">
-                  "Total Diskon & Potongan" = Diskon Member + Voucher + Potongan Sewa + Potongan Penjualan dijumlahkan —
-                  murni informasi, Total Pemasukan TIDAK berkurang karenanya (sudah bersih di masing-masing
-                  transaksi). "Denda Dibebaskan" TIDAK ikut dihitung di sini, selalu tampil terpisah. Rincian per
-                  jenis pelanggan dan per staf ada di bawah tabel.
+                  "Total Diskon & Potongan" menjumlahkan Diskon Member, Voucher, Potongan Sewa, dan Potongan
+                  Penjualan. Angka ini cuma informasi, Total Pemasukan tidak berkurang karenanya karena sudah
+                  dihitung bersih di masing-masing transaksi. "Denda Dibebaskan" tidak ikut dihitung di sini,
+                  selalu tampil terpisah. Rincian per jenis pelanggan dan per staf ada di bawah tabel.
                 </p>
               )}
 
