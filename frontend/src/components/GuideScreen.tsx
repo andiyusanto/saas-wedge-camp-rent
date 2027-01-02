@@ -735,11 +735,27 @@ export function GuideScreen({ businessName }: { businessName: string }) {
               kertas kalau tidak yakin.
             </>,
             <>
+              Kalau usahamu sudah punya logo (diunggah di Kelola Usaha), centang <Ui>Cetak logo di struk</Ui> untuk
+              melihat pratinjau hitam-putihnya dulu sebelum dicetak — lihat catatan di bawah.
+            </>,
+            <>
               Tekan <Ui>Cetak Tes</Ui> — RawBT terbuka, pilih printer, lalu tekan Cetak (bisa tertulis "Mengafdruk").
               Kalau kertas keluar, tekan <Ui>Ya</Ui>, lalu <Ui>Simpan</Ui>.
             </>,
           ]}
         />
+        <Note>
+          <strong>Logo di struk (opsional, bawaan MATI).</strong> Centang <Ui>Cetak logo di struk</Ui> di langkah
+          pemilihan ukuran kertas untuk mencetak logo usahamu di bagian atas setiap struk thermal. Logo diubah
+          otomatis jadi hitam-putih (bintik-bintik/dithering) karena printer thermal cuma bisa mencetak hitam-putih —
+          pratinjau di wizard menunjukkan persis hasil cetaknya. <strong>Logo sederhana dengan warna kontras tinggi
+          paling bagus</strong>; logo berwarna/gradasi halus bisa jadi bercak kalau dicetak. Pengaturan ini PER
+          PERANGKAT (sama seperti ukuran kertas/jenis sambungan) — centang ulang di tiap HP/laptop yang dipakai
+          mencetak. Kalau logo gagal dimuat (internet lambat/terputus saat mencetak), struk tetap tercetak seperti
+          biasa TANPA logo, tidak ada pesan error yang mengganggu. Alamat dan nomor WhatsApp usaha (diisi di Kelola
+          Usaha) ikut tercetak di bawah nama usaha kalau keduanya diisi — kosongkan salah satu atau keduanya di Kelola
+          Usaha kalau tidak ingin muncul di struk.
+        </Note>
         <p className="text-xs">
           <a
             href={PRINTER_VIDEO_GUIDE_URL}
