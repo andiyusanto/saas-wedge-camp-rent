@@ -1452,6 +1452,20 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           karena tidak ada data bulan sebelumnya dalam tahun yang sama.
         </Note>
         <Note>
+          Kolom <Ui>Total Keringanan</Ui> (cuma muncul kalau pernah ada datanya) = Diskon Member + Voucher + Potongan
+          Sewa + Potongan Penjualan dijumlahkan jadi satu angka — murni informasi untuk melihat seberapa besar
+          keringanan harga yang sudah diberikan, <Ui>Total Pemasukan</Ui> TIDAK berkurang karenanya (masing-masing
+          komponennya sudah bersih di harga transaksi). <Ui>Denda Dibebaskan</Ui> TIDAK ikut dihitung di kolom ini,
+          tetap tampil terpisah seperti sebelumnya. Di bawah tabel <Ui>Pemasukan per Bulan</Ui>/<Ui>Per Hari</Ui> ada
+          kartu <Ui>Rincian Keringanan</Ui> (cuma muncul kalau ada datanya) untuk periode yang sedang dilihat —
+          per tahun di tampilan <Ui>Per Bulan</Ui>, per bulan di tampilan <Ui>Per Hari</Ui>: rincian per{' '}
+          <Ui>Jenis Pelanggan</Ui> (dari Jenis Pelanggan yang tersimpan saat transaksi dibuat, tanpa jenis masuk
+          "Umum"; potongan di Jual Cepat selalu masuk "Umum" karena penjualan tidak menyimpan jenis pelanggan), dan
+          dua rincian per staf: <Ui>Potongan Manual per Staf</Ui> dan <Ui>Denda Telat Dibebaskan per Staf</Ui>{' '}
+          (nama staf yang tercatat saat itu; kalau tidak tercatat, masuk "Tidak tercatat"). Ekspor <Ui>Unduh Excel</Ui>{' '}
+          menambahkan sheet <Ui>Keringanan</Ui> berisi ketiga rincian ini kalau ada datanya.
+        </Note>
+        <Note>
           Keterpakaian dihitung dari hari KALENDER ambil s/d kembali yang jatuh DI DALAM periode yang dipilih —
           kalau sewanya melintasi batas periode (mis. mulai akhir bulan lalu, kembali awal bulan ini), cuma hari
           yang masuk periode ini yang dihitung, supaya angkanya tidak pernah lebih dari 100%. Dibagi stok alat SAAT
