@@ -101,6 +101,15 @@ export type MonthlyReportRow = {
   // SUDAH net-potongan). Kolom cuma muncul di LaporanScreen.tsx kalau ada
   // penjualan berpotongan di periode itu.
   potonganPenjualan: number;
+  // Total Keringanan (brief Laporan diskon & potongan, 2 Jan 2027,
+  // research/keputusan/2026-12-21-laporan-diskon-potongan-januari.md) --
+  // MURNI INFORMASI, = diskon + voucher + potongan + potonganPenjualan
+  // (Denda Dibebaskan TIDAK ikut dijumlah di sini -- ditampilkan
+  // terpisah, pola yang sudah ada). Dihitung dari kolom-kolom yang SUDAH
+  // ADA di baris yang sama lewat computeTotalKeringanan() di bawah --
+  // BUKAN akumulator/rumus kedua yang bisa diam-diam beda. TIDAK ikut
+  // rumus totalPemasukan (sudah net di masing-masing komponennya).
+  totalKeringanan: number;
   // "Transaksi Sewa" / rata-rata per transaksi TIDAK berubah (tetap
   // jumlahTransaksi booking saja) -- jumlahPenjualan dihitung TERPISAH,
   // bukan ditambahkan ke jumlahTransaksi.
@@ -248,6 +257,16 @@ export function buildPaymentMethodByDay(
 function splitSaleNetByService(s: HistorySale): { netGoods: number; netServices: number } {
   const { goods, services } = splitSaleAmountByService(s, s.total_price);
   return { netGoods: goods, netServices: services };
+}
+
+// Total Keringanan (brief 2 Jan 2027) -- fungsi murni SATU-SATUNYA
+// tempat kolom-kolom keringanan dijumlahkan, dipakai identik di
+// buildMonthlyReport dan buildDailyReport di bawah (bukan rumus kedua).
+// Parameter diketik longgar (subset field) supaya bisa dipanggil
+// langsung dengan MonthlyReportRow/DailyReportRow yang sudah jadi, atau
+// dengan akumulator mentah.
+export function computeTotalKeringanan(row: { diskon: number; voucher: number; potongan: number; potonganPenjualan: number }): number {
+  return row.diskon + row.voucher + row.potongan + row.potonganPenjualan;
 }
 
 // Akumulator bersama (brief Laporan per hari, 2 Jan 2027) -- diekstrak
@@ -436,6 +455,7 @@ export function buildMonthlyReport(
       biayaLain: acc.biayaLain,
       pembatalanHangus,
       potonganPenjualan: saleAcc.potonganPenjualan,
+      totalKeringanan: computeTotalKeringanan({ diskon: acc.diskon, voucher: acc.voucher, potongan: acc.potongan, potonganPenjualan: saleAcc.potonganPenjualan }),
       jumlahPenjualan: saleAcc.jumlahPenjualan,
       jumlahTransaksi,
       rataRata,
@@ -553,6 +573,7 @@ export function buildDailyReport(
       biayaLain: acc.biayaLain,
       pembatalanHangus,
       potonganPenjualan: saleAcc.potonganPenjualan,
+      totalKeringanan: computeTotalKeringanan({ diskon: acc.diskon, voucher: acc.voucher, potongan: acc.potongan, potonganPenjualan: saleAcc.potonganPenjualan }),
       jumlahPenjualan: saleAcc.jumlahPenjualan,
       jumlahTransaksi,
       rataRata,
@@ -899,4 +920,115 @@ export function buildBarangJualTotals(rows: BarangJualReportRow[]): { totalBaran
     else totalBarang += r.pendapatan;
   }
   return { totalBarang, totalJasa };
+}
+
+// ----------------------------------------------------------------
+// Rincian Keringanan (brief Laporan diskon & potongan, 2 Jan 2027) --
+// TIGA rincian untuk periode terpilih: (a) per jenis pelanggan, (b) per
+// staf yang memberi potongan manual, (c) per staf yang membebaskan denda
+// telat. Semua MURNI INFORMASI (sama seperti kolom-kolom sumbernya di
+// MonthlyReportRow/DailyReportRow), dihitung dari dataset yang SAMA
+// (bookings+sales SUDAH dikecualikan 'dibatalkan' oleh caller) yang
+// dipakai buildMonthlyReport/buildDailyReport -- bukan query baru.
+// ----------------------------------------------------------------
+
+export type KeringananByCustomerTypeRow = {
+  // discount_type_name (snapshot booking) -- null/kosong -> "Umum".
+  // Potongan Jual Cepat (sales) TIDAK punya snapshot jenis pelanggan
+  // sama sekali (tabel `sales` tidak menyimpan discount_type_name) --
+  // SELALU masuk bucket "Umum" di sini, didokumentasikan apa adanya
+  // (bukan diam-diam hilang).
+  label: string;
+  diskon: number;
+  voucher: number;
+  potongan: number;
+  potonganPenjualan: number;
+  total: number;
+};
+
+const UMUM_LABEL = 'Umum';
+const TIDAK_TERCATAT_LABEL = 'Tidak tercatat';
+
+export function buildKeringananByCustomerType(
+  bookingsExcludingCancelled: HistoryBooking[],
+  salesExcludingCancelled: HistorySale[] = [],
+): KeringananByCustomerTypeRow[] {
+  const map = new Map<string, { diskon: number; voucher: number; potongan: number; potonganPenjualan: number }>();
+  for (const b of bookingsExcludingCancelled) {
+    const label = b.discount_type_name ?? UMUM_LABEL;
+    const acc = map.get(label) ?? { diskon: 0, voucher: 0, potongan: 0, potonganPenjualan: 0 };
+    acc.diskon += b.discount_amount ?? 0;
+    acc.voucher += b.voucher_discount_amount ?? 0;
+    acc.potongan += b.manual_discount_amount ?? 0;
+    map.set(label, acc);
+  }
+  for (const s of salesExcludingCancelled) {
+    const amount = s.manual_discount_amount ?? 0;
+    if (amount === 0) continue;
+    const acc = map.get(UMUM_LABEL) ?? { diskon: 0, voucher: 0, potongan: 0, potonganPenjualan: 0 };
+    acc.potonganPenjualan += amount;
+    map.set(UMUM_LABEL, acc);
+  }
+  return [...map.entries()]
+    .map(([label, v]) => ({ label, ...v, total: computeTotalKeringanan(v) }))
+    .filter((r) => r.total > 0)
+    .sort((a, b) => b.total - a.total);
+}
+
+export type KeringananByStaffRow = {
+  // manual_discount_by_name (booking dan/atau sale) -- null -> "Tidak
+  // tercatat" (pola sama Denda Dibebaskan).
+  staffName: string;
+  potongan: number;
+  potonganPenjualan: number;
+  total: number;
+};
+
+export function buildKeringananByStaff(
+  bookingsExcludingCancelled: HistoryBooking[],
+  salesExcludingCancelled: HistorySale[] = [],
+): KeringananByStaffRow[] {
+  const map = new Map<string, { potongan: number; potonganPenjualan: number }>();
+  for (const b of bookingsExcludingCancelled) {
+    const amount = b.manual_discount_amount ?? 0;
+    if (amount === 0) continue;
+    const name = b.manual_discount_by_name ?? TIDAK_TERCATAT_LABEL;
+    const acc = map.get(name) ?? { potongan: 0, potonganPenjualan: 0 };
+    acc.potongan += amount;
+    map.set(name, acc);
+  }
+  for (const s of salesExcludingCancelled) {
+    const amount = s.manual_discount_amount ?? 0;
+    if (amount === 0) continue;
+    const name = s.manual_discount_by_name ?? TIDAK_TERCATAT_LABEL;
+    const acc = map.get(name) ?? { potongan: 0, potonganPenjualan: 0 };
+    acc.potonganPenjualan += amount;
+    map.set(name, acc);
+  }
+  return [...map.entries()]
+    .map(([staffName, v]) => ({ staffName, ...v, total: v.potongan + v.potonganPenjualan }))
+    .sort((a, b) => b.total - a.total);
+}
+
+export type WaivedFeeByStaffRow = {
+  // late_fee_waived_by_name -- null -> "Tidak tercatat".
+  staffName: string;
+  jumlah: number;
+  nilai: number;
+};
+
+export function buildWaivedFeeByStaff(bookingsExcludingCancelled: HistoryBooking[]): WaivedFeeByStaffRow[] {
+  const map = new Map<string, { jumlah: number; nilai: number }>();
+  for (const b of bookingsExcludingCancelled) {
+    const amount = b.late_fee_waived_amount ?? 0;
+    if (amount <= 0) continue;
+    const name = b.late_fee_waived_by_name ?? TIDAK_TERCATAT_LABEL;
+    const acc = map.get(name) ?? { jumlah: 0, nilai: 0 };
+    acc.jumlah += 1;
+    acc.nilai += amount;
+    map.set(name, acc);
+  }
+  return [...map.entries()]
+    .map(([staffName, v]) => ({ staffName, ...v }))
+    .sort((a, b) => b.nilai - a.nilai);
 }

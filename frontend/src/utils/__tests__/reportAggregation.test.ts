@@ -16,6 +16,10 @@ import {
   buildBarangJualTotals,
   clipOccupiedDaysToPeriod,
   formatKeterpakaianPersen,
+  computeTotalKeringanan,
+  buildKeringananByCustomerType,
+  buildKeringananByStaff,
+  buildWaivedFeeByStaff,
 } from '../reportAggregation.js';
 import type { HistoryBooking, HistoryBookingItem, HistorySaleItem, HistorySale } from '../../hooks/useHistory.js';
 import { toDateStrInTz } from '../formatters.js';
@@ -936,6 +940,7 @@ test('buildDailyReport PARITY buildMonthlyReport: dataset campuran, jumlah semua
     'biayaLain',
     'pembatalanHangus',
     'potonganPenjualan',
+    'totalKeringanan',
     'jumlahPenjualan',
     'jumlahTransaksi',
   ];
@@ -950,4 +955,101 @@ test('buildDailyReport PARITY buildMonthlyReport: dataset campuran, jumlah semua
     0,
   );
   assert.equal(totalPerMethod, juli.uangDiterima);
+});
+
+// ----------------------------------------------------------------
+// Laporan diskon & potongan (brief 2 Jan 2027, keputusan research/
+// keputusan/2026-12-21-laporan-diskon-potongan-januari.md).
+// ----------------------------------------------------------------
+
+test('computeTotalKeringanan: jumlah persis 4 kolom (diskon+voucher+potongan+potonganPenjualan)', () => {
+  assert.equal(computeTotalKeringanan({ diskon: 5_000, voucher: 3_000, potongan: 2_000, potonganPenjualan: 1_000 }), 11_000);
+  assert.equal(computeTotalKeringanan({ diskon: 0, voucher: 0, potongan: 0, potonganPenjualan: 0 }), 0);
+});
+
+test('buildMonthlyReport: totalKeringanan = diskon+voucher+potongan+potonganPenjualan, Denda Dibebaskan TIDAK ikut', () => {
+  const bookings = [
+    booking({
+      start_date: '2026-09-01',
+      total_price: 100_000,
+      discount_amount: 5_000,
+      voucher_discount_amount: 3_000,
+      manual_discount_amount: 2_000,
+      late_fee_waived_amount: 50_000, // TIDAK boleh ikut totalKeringanan
+    }),
+  ];
+  const sales = [sale({ id: 's1', created_at: '2026-09-02T10:00:00+07:00', total_price: 20_000, manual_discount_amount: 1_000 })];
+  const row = buildMonthlyReport(bookings, new Map(), sales)[8]; // September
+  assert.equal(row.diskon, 5_000);
+  assert.equal(row.voucher, 3_000);
+  assert.equal(row.potongan, 2_000);
+  assert.equal(row.potonganPenjualan, 1_000);
+  assert.equal(row.totalKeringanan, 5_000 + 3_000 + 2_000 + 1_000);
+  assert.equal(row.dendaDibebaskanNilai, 50_000); // tetap terpisah, tidak ikut totalKeringanan
+});
+
+test('buildKeringananByCustomerType: dikelompokkan per discount_type_name snapshot booking, tanpa jenis -> Umum', () => {
+  const bookings = [
+    booking({ id: 'b1', discount_type_name: 'Member', discount_amount: 5_000, voucher_discount_amount: 2_000 }),
+    booking({ id: 'b2', discount_type_name: 'Member', discount_amount: 3_000 }),
+    booking({ id: 'b3', discount_type_name: null, manual_discount_amount: 1_000 }), // tanpa jenis -> Umum
+    booking({ id: 'b4', discount_type_name: 'Mitra', voucher_discount_amount: 10_000 }),
+    booking({ id: 'b5', discount_type_name: 'VIP' }), // tanpa keringanan sama sekali -> tidak tampil
+  ];
+  const rows = buildKeringananByCustomerType(bookings);
+  assert.equal(rows.length, 3); // VIP tidak tampil (total 0)
+  const member = rows.find((r) => r.label === 'Member')!;
+  assert.equal(member.diskon, 8_000);
+  assert.equal(member.voucher, 2_000);
+  assert.equal(member.total, 10_000);
+  const umum = rows.find((r) => r.label === 'Umum')!;
+  assert.equal(umum.potongan, 1_000);
+  const mitra = rows.find((r) => r.label === 'Mitra')!;
+  assert.equal(mitra.voucher, 10_000);
+  // Terurut total terbesar dulu.
+  assert.deepEqual(rows.map((r) => r.label), ['Member', 'Mitra', 'Umum']);
+});
+
+test('buildKeringananByCustomerType: potongan Jual Cepat (sales) SELALU masuk bucket Umum (sales tidak punya snapshot jenis pelanggan)', () => {
+  const sales = [sale({ id: 's1', manual_discount_amount: 4_000 })];
+  const rows = buildKeringananByCustomerType([], sales);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].label, 'Umum');
+  assert.equal(rows[0].potonganPenjualan, 4_000);
+});
+
+test('buildKeringananByStaff: dikelompokkan per manual_discount_by_name (booking+sale digabung), kosong -> Tidak tercatat', () => {
+  const bookings = [
+    booking({ id: 'b1', manual_discount_amount: 5_000, manual_discount_by_name: 'Siti' }),
+    booking({ id: 'b2', manual_discount_amount: 2_000, manual_discount_by_name: 'Siti' }),
+    booking({ id: 'b3', manual_discount_amount: 1_000, manual_discount_by_name: null }),
+    booking({ id: 'b4', manual_discount_amount: 0, manual_discount_by_name: 'Budi' }), // 0 -> tidak tampil
+  ];
+  const sales = [sale({ id: 's1', manual_discount_amount: 3_000, manual_discount_by_name: 'Siti' })];
+  const rows = buildKeringananByStaff(bookings, sales);
+  assert.equal(rows.length, 2); // Budi tidak tampil (total 0)
+  const siti = rows.find((r) => r.staffName === 'Siti')!;
+  assert.equal(siti.potongan, 7_000);
+  assert.equal(siti.potonganPenjualan, 3_000);
+  assert.equal(siti.total, 10_000);
+  const tidakTercatat = rows.find((r) => r.staffName === 'Tidak tercatat')!;
+  assert.equal(tidakTercatat.potongan, 1_000);
+});
+
+test('buildWaivedFeeByStaff: dikelompokkan per late_fee_waived_by_name, jumlah dihitung per booking (bukan Rp)', () => {
+  const bookings = [
+    booking({ id: 'b1', late_fee_waived_amount: 10_000, late_fee_waived_by_name: 'Andi' }),
+    booking({ id: 'b2', late_fee_waived_amount: 5_000, late_fee_waived_by_name: 'Andi' }),
+    booking({ id: 'b3', late_fee_waived_amount: 8_000, late_fee_waived_by_name: null }),
+    booking({ id: 'b4', late_fee_waived_amount: null }), // tidak pernah dibebaskan -> tidak tampil
+    booking({ id: 'b5', late_fee_waived_amount: 0, late_fee_waived_by_name: 'Budi' }), // 0 -> tidak tampil
+  ];
+  const rows = buildWaivedFeeByStaff(bookings);
+  assert.equal(rows.length, 2);
+  const andi = rows.find((r) => r.staffName === 'Andi')!;
+  assert.equal(andi.jumlah, 2);
+  assert.equal(andi.nilai, 15_000);
+  const tidakTercatat = rows.find((r) => r.staffName === 'Tidak tercatat')!;
+  assert.equal(tidakTercatat.jumlah, 1);
+  assert.equal(tidakTercatat.nilai, 8_000);
 });
