@@ -1418,6 +1418,18 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           ]}
         />
         <Note>
+          Di <Ui>Pemasukan per Bulan</Ui> ada pilihan tampilan <Ui>Per Bulan</Ui>/<Ui>Per Hari</Ui> — <Ui>Per Hari</Ui>{' '}
+          memecah bulan yang dipilih jadi satu baris per hari (hari tanpa transaksi maupun uang masuk disembunyikan,
+          terbaru di atas), kolom dan aturannya SAMA PERSIS dengan <Ui>Per Bulan</Ui>: nilai sewa/denda/biaya
+          lain/diskon/voucher ikut tanggal <Ui>Mulai Sewa</Ui>, Penjualan Barang/Jasa ikut tanggal dicatat, sedangkan{' '}
+          <Ui>Uang Diterima</Ui> ikut tanggal pembayaran BENAR-BENAR dicatat — dua basis berbeda ini tidak harus sama,
+          persis seperti catatan di <Ui>Per Bulan</Ui>. Tambahan khusus <Ui>Per Hari</Ui>: <Ui>Uang Diterima</Ui>{' '}
+          dirinci per cara bayar (Tunai/Transfer/QRIS/Tidak tercatat) supaya gampang dicocokkan dengan uang di laci
+          kasir atau mutasi QRIS harian — rincian ini TIDAK ada di tampilan <Ui>Per Bulan</Ui>. Di HP, tiap hari
+          tampil sebagai kartu yang bisa diketuk untuk dibuka/ditutup; di layar lebar, tampil sebagai tabel penuh.
+          Ekspor <Ui>Unduh Excel</Ui> menambahkan sheet <Ui>Per Hari</Ui> kalau kamu sempat membuka tampilan ini.
+        </Note>
+        <Note>
           Kolom <Ui>Penjualan Barang</Ui> dan <Ui>Pendapatan Jasa</Ui> di <Ui>Pemasukan per Bulan</Ui> dipisah dua
           kolom berbeda (Pendapatan Jasa cuma muncul kalau usahamu punya Order Jasa) — masing-masing cuma tampil
           kalau pernah ada datanya di tahun itu. Di <Ui>Laporan per Alat</Ui>, ringkasan Penjualan Barang juga ikut
