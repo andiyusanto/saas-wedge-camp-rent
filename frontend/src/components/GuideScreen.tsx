@@ -1567,6 +1567,18 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           baru (koreksi ke arah benar, selisih 1-2 jam), tapi denda yang sudah tercatat tidak berubah. Rental lama
           tetap WIB sampai pemiliknya sendiri menggantinya.
         </Note>
+        <p className="font-bold text-xs mt-2">Catatan di bawah struk</p>
+        <p>
+          Textarea bebas (maks 300 karakter, dengan penghitung), tepat di bawah Alamat usaha. Kosong = tidak ada baris
+          tambahan di struk mana pun — sama persis seperti sebelum field ini ada. Diisi, ikut tercetak paling bawah di
+          struk WhatsApp, Nota Sewa, struk thermal, dan gambar Bagikan Nota, untuk transaksi Sewa MAUPUN Jual
+          Cepat/Tanda Terima Jasa. Contoh isian: "Maks pengembalian 21.00. Lewat dari itu harap konfirmasi via WA."
+        </p>
+        <Note>
+          Selalu membaca nilai TERKINI yang tersimpan di Kelola Usaha (bukan snapshot per transaksi) — kalau diubah,
+          struk transaksi lama yang dicetak ulang ikut menampilkan catatan yang baru, bukan yang berlaku saat
+          transaksi itu dibuat.
+        </Note>
         <p className="font-bold text-xs mt-2">Pengaturan Lanjutan</p>
         <p>
           <Ui>Toleransi telat</Ui>, <Ui>Batas Jam Kembali</Ui>, <Ui>Cara Hitung Denda Telat</Ui>, <Ui>Paket
