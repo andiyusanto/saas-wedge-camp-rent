@@ -921,7 +921,8 @@ export function LandingPage() {
                 title="Transaksi Aktif (jaminan & denda)"
                 preview={<TrackingMock />}
               >
-                Pantau siapa yang telat mengembalikan alat — denda telat dan rusak/hilang dicatat terpisah, rapi.
+                Lihat alat mana yang belum diambil, sedang disewa, atau telat kembali. Denda telat dan denda
+                rusak/hilang dicatat terpisah, rapi.
               </FeatureCard>
             </div>
           </div>
