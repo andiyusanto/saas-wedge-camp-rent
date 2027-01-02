@@ -1522,7 +1522,7 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           sheet <Ui>Pengeluaran</Ui> (daftar tiap pengeluaran + total) kalau ada datanya di tahun yang dipilih.
         </Note>
       </Section>
-      <Section id="g-pengeluaran" num="6b" title="Catat Pengeluaran" kicker="Khusus pemilik — catatan sederhana uang keluar (cuci, perbaikan, beli alat, dll), bukan aplikasi akuntansi.">
+      <Section id="g-pengeluaran" num="6b" title="Catat Pengeluaran" kicker="Catatan sederhana uang keluar (cuci, perbaikan, beli alat, dll), bukan aplikasi akuntansi.">
         <p>
           Sewalog <strong>BUKAN</strong> aplikasi akuntansi — tab ini murni catatan tanggal, kategori, dan nominal uang
           keluar, supaya kamu punya gambaran kasar pengeluaran di samping pemasukan di <Ui>Laporan</Ui>{' '}
@@ -1543,7 +1543,13 @@ export function GuideScreen({ businessName }: { businessName: string }) {
             </>,
           ]}
         />
-        <Note>Sama seperti Riwayat Transaksi dan Laporan, tab ini cuma terlihat dan bisa diakses oleh pemilik.</Note>
+        <Note>
+          Karyawan juga bisa memakai tab ini dan menambah catatan, tapi cuma bisa melihat serta mengubah atau menghapus
+          catatannya sendiri — dan hanya di hari yang sama saat dicatat. Besoknya, catatan itu sudah terkunci untuk
+          karyawan (tetap bisa diubah pemilik kapan saja). Pemilik tetap melihat dan mengelola semua catatan tanpa
+          batas. Baris <Ui>Pengeluaran</Ui> dan <Ui>Sisa</Ui> di Laporan tetap khusus pemilik, seperti Riwayat
+          Transaksi.
+        </Note>
       </Section>
       <Section id="g-kelola-usaha" num="7" title="Kelola Usaha" kicker="Info usaha dan kelola staf, digabung jadi satu tab karena sama-sama urusan admin sesekali, bukan dipakai harian.">
         <p className="font-bold text-xs">Skema Sewa Kamu</p>
