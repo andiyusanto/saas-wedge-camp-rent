@@ -14,6 +14,7 @@ import { toFriendlyErrorMessage } from '../utils/friendlyError';
 import { filterKeepingSelected } from '../utils/search';
 import { apiFetch } from '../lib/api';
 import { MoneyInput } from './MoneyInput';
+import { DateHint } from './DateHint';
 
 type CartLine = { saleItem: SaleItem; quantity: number };
 
@@ -465,6 +466,7 @@ export function QuickSaleModal({
                             onChange={(e) => setDueDate(e.target.value)}
                             className="w-full px-3 py-2 text-base rounded-lg bg-white border border-[#DBD5C1] text-[#26302B]"
                           />
+                          <DateHint value={dueDate} />
                         </div>
                         <div className="w-28">
                           <label className="block text-[11px] text-[#6E6853] mb-1">Jam (opsional)</label>

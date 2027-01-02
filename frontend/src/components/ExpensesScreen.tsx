@@ -5,6 +5,7 @@ import type { Expense, ExpenseCategory } from '../hooks/useExpenses';
 import { MoneyInput } from './MoneyInput';
 import { numberToCanonicalDigits } from '../utils/money';
 import { formatIDR, formatDateIndo, todayStr, toDateStrInTz } from '../utils/formatters';
+import { DateHint } from './DateHint';
 
 // Catat Pengeluaran sederhana (brief D#21, 2 Jan 2027, keputusan
 // research/keputusan/2026-12-31-catat-pengeluaran-sederhana-kandidat.md,
@@ -145,6 +146,7 @@ export function ExpensesScreen({
               onChange={(e) => setForm((f) => ({ ...f, expense_date: e.target.value }))}
               className="w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base"
             />
+            <DateHint value={form.expense_date} />
           </div>
           <div>
             <label className="block font-semibold text-[#26302B] mb-1 text-sm">Nominal (Rp) *</label>

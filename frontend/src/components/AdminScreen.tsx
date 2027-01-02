@@ -142,6 +142,7 @@ function FounderPriceUntilControl({
         onChange={(e) => setValue(e.target.value)}
         className="px-1.5 py-0.5 rounded border border-[#DBD5C1] text-[10px]"
       />
+      {value && <span className="text-[10px] text-[#6E6853]">{formatDateIndo(value, true)}</span>}
       {dirty && (
         <button
           type="button"

@@ -14,6 +14,7 @@ import { fetchExpensesInYear, fetchExpensesInMonth } from '../hooks/useExpenses'
 import type { ExpenseCategory } from '../hooks/useExpenses';
 import { useItems } from '../hooks/useItems';
 import { formatIDR, formatItemDetails, formatDateIndo } from '../utils/formatters';
+import { DateHint } from './DateHint';
 import {
   buildMonthlyReport,
   buildCashReceivedByMonth,
@@ -1277,6 +1278,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                     onChange={(e) => setRangeFrom(e.target.value)}
                     className="px-3 py-1.5 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-xs"
                   />
+                  <DateHint value={rangeFrom} />
                 </label>
                 <label className="flex flex-col gap-1 text-xs text-[#6E6853]">
                   Sampai
@@ -1286,6 +1288,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                     onChange={(e) => setRangeTo(e.target.value)}
                     className="px-3 py-1.5 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-xs"
                   />
+                  <DateHint value={rangeTo} />
                 </label>
               </>
             )}
