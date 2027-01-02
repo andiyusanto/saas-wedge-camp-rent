@@ -769,6 +769,12 @@ export type ReceiptData = {
   businessName: string;
   businessAddress?: string | null;
   businessLogoUrl?: string | null;
+  // Logo + alamat + WA di struk thermal (brief 2 Jan 2027) -- nomor WA
+  // rental (businesses.phone), TERKINI (bukan snapshot per booking --
+  // pola sama mapsUrl di atas), ditampilkan di header struk thermal
+  // HANYA kalau diisi. TIDAK dipakai di struk WA/Nota A4/gambar Bagikan
+  // Nota (sengaja tidak diminta brief), hanya thermal.
+  businessPhone?: string | null;
   // Snapshot (migration 049) — null = transaksi dari sebelum fitur ini,
   // ditafsirkan 'per_hari_kalender' oleh rentalDays(). Jangan pernah
   // diisi dari businesses.rental_day_mode yang SEDANG berlaku.
@@ -889,6 +895,9 @@ export type SaleReceiptData = {
   businessName: string;
   businessAddress?: string | null;
   businessLogoUrl?: string | null;
+  // Logo + alamat + WA di struk thermal (brief 2 Jan 2027) -- lihat
+  // komentar di ReceiptData.businessPhone, sama persis di sini.
+  businessPhone?: string | null;
   createdAt: string;
   // Zona RENTAL (brief 18 Des 2026) -- dipakai formatSaleReceiptDateTime()
   // supaya "Tanggal" struk ikut offset zona rental, bukan browser/UTC.

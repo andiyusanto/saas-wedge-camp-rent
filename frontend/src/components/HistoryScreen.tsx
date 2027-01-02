@@ -79,6 +79,7 @@ export function HistoryScreen({
   businessName,
   businessAddress,
   businessLogoUrl,
+  businessPhone,
   businessTimezone,
   receiptMapsUrl,
 }: {
@@ -87,6 +88,8 @@ export function HistoryScreen({
   businessName: string;
   businessAddress?: string | null;
   businessLogoUrl?: string | null;
+  // Logo + alamat + WA di struk thermal (brief 2 Jan 2027).
+  businessPhone?: string | null;
   businessTimezone?: string | null;
   receiptMapsUrl?: string | null;
 }) {
@@ -198,6 +201,7 @@ export function HistoryScreen({
       businessName,
       businessAddress,
       businessLogoUrl,
+      businessPhone,
       createdAt: s.created_at,
       timezone: businessTimezone ?? null,
       isReprint: true,
@@ -265,6 +269,7 @@ export function HistoryScreen({
       businessName,
       businessAddress,
       businessLogoUrl,
+      businessPhone,
       rentalDayMode: b.rental_day_mode,
       returnDeadlineTime: extras?.returnDeadlineTime ?? null,
       returnDeadlineNextDay: extras?.returnDeadlineNextDay ?? null,

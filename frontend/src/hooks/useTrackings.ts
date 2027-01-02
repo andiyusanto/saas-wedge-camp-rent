@@ -216,6 +216,10 @@ export function buildReceiptData(
   businessLogoUrl?: string | null,
   timezone?: string | null,
   mapsUrl?: string | null,
+  // Logo + alamat + WA di struk thermal (brief 2 Jan 2027) -- ditambah di
+  // AKHIR parameter (bukan disisipkan di tengah) supaya keempat caller
+  // lama tidak perlu diubah urutan argumennya sama sekali.
+  businessPhone?: string | null,
 ): ReceiptData {
   const activeDeposit = b.deposits.find((d) => d.status === 'ditahan') ?? b.deposits[0];
   return {
@@ -242,6 +246,7 @@ export function buildReceiptData(
     businessName,
     businessAddress,
     businessLogoUrl,
+    businessPhone: businessPhone ?? null,
     rentalDayMode: b.rental_day_mode,
     returnDeadlineTime: b.return_deadline_time,
     returnDeadlineNextDay: b.return_deadline_next_day,

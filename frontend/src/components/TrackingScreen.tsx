@@ -376,7 +376,7 @@ export function TrackingScreen({
   }
 
   function handlePrintInvoice(b: TrackingBooking) {
-    setInvoiceData(buildReceiptData(b, businessName, businessAddress, businessLogoUrl, timezone, receiptMapsUrl));
+    setInvoiceData(buildReceiptData(b, businessName, businessAddress, businessLogoUrl, timezone, receiptMapsUrl, business.phone));
   }
 
   // Review -c1 (tahap 4, poin 1a): precheck LANGSUNG dari DB tepat

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X, Smartphone, Laptop, FileText, CheckCircle2, XCircle } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
 import type { PrinterConnection, PrinterSettings } from '../hooks/usePrinterSettings';
@@ -7,6 +7,8 @@ import { buildThermalTestReceipt } from '../utils/thermalReceipt';
 import { printThermalReceipt, isAndroidDevice, isIosDevice } from '../utils/thermalPrint';
 import { ThermalPrintPreview } from './ThermalPrintPreview';
 import { formatDateIndo, todayStr } from '../utils/formatters';
+import { fetchLogoAsDataUrl } from '../utils/notaImage';
+import { loadLogoRaster, drawLogoRasterToCanvas } from '../utils/thermalLogo';
 
 // Wizard "Siapkan Printer" -- 3 langkah, bahasa awam, TANPA istilah
 // BLE/ESC-POS/SPP di UI (research/brief-cetak-printer-thermal-2026-11.md).
@@ -19,17 +21,57 @@ export function PrinterSetupWizard({
   isOpen,
   onClose,
   businessName,
+  logoUrl,
   onSaved,
 }: {
   isOpen: boolean;
   onClose: () => void;
   businessName: string;
-  onSaved: (settings: PrinterSettings) => void;
+  // Logo di struk (brief 2 Jan 2027) -- businesses.logo_url TERKINI, null
+  // kalau vendor belum unggah logo sama sekali (opsi "Cetak logo di
+  // struk" disembunyikan total kalau begini, tidak ada yang bisa dicetak).
+  logoUrl?: string | null;
+  onSaved: (settings: PrinterSettings) => void | Promise<void>;
 }) {
   const [step, setStep] = useState<Step>(1);
   const [connection, setConnection] = useState<PrinterConnection | null>(null);
   const [paperWidth, setPaperWidth] = useState<PaperWidth>(58);
+  const [printLogo, setPrintLogo] = useState(false);
   const [testOutcome, setTestOutcome] = useState<'idle' | 'printed' | 'confirmed_ok' | 'confirmed_fail'>('idle');
+  const previewCanvasRef = useRef<HTMLCanvasElement>(null);
+  const [previewState, setPreviewState] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle');
+
+  // Pratinjau logo hitam-putih (brief poin 5) -- dihitung ULANG tiap kali
+  // printLogo dinyalakan atau ukuran kertas berubah (lebar maks beda
+  // 58/80mm), supaya vendor menilai hasil yang BENAR-BENAR akan dicetak
+  // lewat RawBT, bukan gambar warna aslinya.
+  useEffect(() => {
+    if (!printLogo || !logoUrl) {
+      setPreviewState('idle');
+      return;
+    }
+    let cancelled = false;
+    setPreviewState('loading');
+    (async () => {
+      const dataUrl = await fetchLogoAsDataUrl(logoUrl);
+      if (cancelled) return;
+      if (!dataUrl) {
+        setPreviewState('failed');
+        return;
+      }
+      const raster = await loadLogoRaster(dataUrl, paperWidth);
+      if (cancelled) return;
+      if (!raster || !previewCanvasRef.current) {
+        setPreviewState('failed');
+        return;
+      }
+      drawLogoRasterToCanvas(raster, previewCanvasRef.current);
+      setPreviewState('ready');
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [printLogo, logoUrl, paperWidth]);
 
   if (!isOpen) return null;
 
@@ -46,7 +88,7 @@ export function PrinterSetupWizard({
   function handleSelectConnection(c: PrinterConnection) {
     setConnection(c);
     if (c === 'none') {
-      onSaved({ connection: 'none', paperWidth, configuredAt: new Date().toISOString() });
+      onSaved({ connection: 'none', paperWidth, printLogo: false, configuredAt: new Date().toISOString() });
       resetAndClose();
       return;
     }
@@ -62,7 +104,7 @@ export function PrinterSetupWizard({
 
   function handleConfirmSuccess() {
     if (!connection) return;
-    onSaved({ connection, paperWidth, configuredAt: new Date().toISOString() });
+    onSaved({ connection, paperWidth, printLogo, configuredAt: new Date().toISOString() });
     resetAndClose();
   }
 
@@ -195,6 +237,42 @@ export function PrinterSetupWizard({
                   <p className="font-bold">Besar 80 mm</p>
                 </button>
               </div>
+
+              {logoUrl && (
+                <div className="p-3.5 bg-[#F1EEE2] rounded-xl space-y-2.5">
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={printLogo}
+                      onChange={(e) => setPrintLogo(e.target.checked)}
+                      className="mt-1 w-4 h-4 accent-[#2B4739]"
+                    />
+                    <span>
+                      <span className="font-bold block">Cetak logo di struk</span>
+                      <span className="text-xs text-[#6E6853]">
+                        Logo berwarna bisa jadi bercak di kertas thermal; logo sederhana hitam-putih paling bagus.
+                      </span>
+                    </span>
+                  </label>
+                  {printLogo && (
+                    <div className="flex flex-col items-center gap-1.5 pt-1">
+                      {previewState === 'loading' && <p className="text-xs text-[#6E6853]">Memuat pratinjau...</p>}
+                      {previewState === 'failed' && (
+                        <p className="text-xs text-sewa-rust">
+                          Logo tidak bisa dimuat untuk pratinjau -- struk tetap dicetak tanpa logo.
+                        </p>
+                      )}
+                      <canvas
+                        ref={previewCanvasRef}
+                        className={`border border-[#DBD5C1] bg-white ${previewState === 'ready' ? '' : 'hidden'}`}
+                        style={{ imageRendering: 'pixelated' }}
+                      />
+                      {previewState === 'ready' && <p className="text-[10px] text-[#6E6853]">Pratinjau hitam-putih hasil cetak</p>}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="flex gap-2 pt-2">
                 <button onClick={() => setStep(1)} className="flex-1 px-4 py-2.5 rounded-xl border border-[#DBD5C1] font-bold text-sm">
                   Kembali

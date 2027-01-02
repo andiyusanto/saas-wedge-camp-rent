@@ -844,6 +844,7 @@ export function BusinessInfoSection({
         isOpen={printerWizardOpen}
         onClose={() => setPrinterWizardOpen(false)}
         businessName={business.name}
+        logoUrl={business.logo_url}
         onSaved={savePrinterSettings}
       />
     </div>

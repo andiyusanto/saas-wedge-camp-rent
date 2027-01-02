@@ -26,6 +26,7 @@ import { usePrinterSettings } from '../hooks/usePrinterSettings';
 import { buildThermalReceiptDoc } from '../utils/thermalReceipt';
 import { printThermalReceipt, isIosStandalone } from '../utils/thermalPrint';
 import { renderNotaImageCanvas, fetchLogoAsDataUrl } from '../utils/notaImage';
+import { loadLogoRaster } from '../utils/thermalLogo';
 import { PrinterSetupWizard } from './PrinterSetupWizard';
 
 // Nota cetak/PDF — dirender dari data yang sama dengan struk WA (lihat
@@ -72,6 +73,23 @@ export function InvoiceModal({
   // Safari bisa menolak panggilan share() dianggap bukan lagi hasil
   // gesture langsung.
   const [shareBlob, setShareBlob] = useState<Blob | null>(null);
+  // Logo di struk thermal (brief 2 Jan 2027) -- data URL warna asli,
+  // dipakai jalur browser (<img> biasa) DAN sebagai sumber dithering
+  // untuk jalur RawBT. Fetch terpisah dari efek Bagikan Nota di bawah
+  // (beda tujuan), tapi boleh berbagi cache HTTP browser yang sama.
+  const [thermalLogoDataUrl, setThermalLogoDataUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    setThermalLogoDataUrl(null);
+    if (data?.businessLogoUrl) {
+      fetchLogoAsDataUrl(data.businessLogoUrl).then((url) => {
+        if (!cancelled) setThermalLogoDataUrl(url);
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [data?.businessLogoUrl]);
 
   useEffect(() => {
     if (!data) {
@@ -141,8 +159,16 @@ export function InvoiceModal({
       setWizardOpen(true);
       return;
     }
-    const doc = buildThermalReceiptDoc(data, settings.paperWidth);
-    await printThermalReceipt(doc, settings.paperWidth, settings.connection === 'bluetooth' ? 'bluetooth' : 'usb');
+    // Setting mati ATAU logo gagal diambil -> logoRaster null, byte struk
+    // IDENTIK dengan sebelum fitur ini ada (brief poin 3).
+    const logoRaster = settings.printLogo && thermalLogoDataUrl ? await loadLogoRaster(thermalLogoDataUrl, settings.paperWidth) : null;
+    const doc = buildThermalReceiptDoc(data, settings.paperWidth, logoRaster);
+    await printThermalReceipt(
+      doc,
+      settings.paperWidth,
+      settings.connection === 'bluetooth' ? 'bluetooth' : 'usb',
+      settings.printLogo ? thermalLogoDataUrl : null,
+    );
   }
 
   // Dirender SEKALI sebagai elemen, dipakai DUA kali (pratinjau layar +
@@ -531,11 +557,18 @@ export function InvoiceModal({
         isOpen={wizardOpen}
         onClose={() => setWizardOpen(false)}
         businessName={data.businessName}
-        onSaved={(next) => {
+        logoUrl={data.businessLogoUrl ?? null}
+        onSaved={async (next) => {
           saveSettings(next);
           if (next.connection !== 'none') {
-            const doc = buildThermalReceiptDoc(data, next.paperWidth);
-            printThermalReceipt(doc, next.paperWidth, next.connection === 'bluetooth' ? 'bluetooth' : 'usb');
+            const logoRaster = next.printLogo && thermalLogoDataUrl ? await loadLogoRaster(thermalLogoDataUrl, next.paperWidth) : null;
+            const doc = buildThermalReceiptDoc(data, next.paperWidth, logoRaster);
+            printThermalReceipt(
+              doc,
+              next.paperWidth,
+              next.connection === 'bluetooth' ? 'bluetooth' : 'usb',
+              next.printLogo ? thermalLogoDataUrl : null,
+            );
           }
         }}
       />

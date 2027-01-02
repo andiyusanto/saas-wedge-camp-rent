@@ -315,3 +315,53 @@ test('buildThermalReceiptDoc: jaminan Uang tanpa amount -> tidak ada baris Jumla
   const doc = buildThermalReceiptDoc(receipt({ depositType: 'uang', depositAmount: null, depositStatus: 'ditahan' }), 58);
   assert.ok(!doc.textLines.some((l) => l.startsWith('Jumlah')));
 });
+
+// Logo + alamat + WA di struk thermal (brief 2 Jan 2027).
+test('buildThermalReceiptDoc: alamat dicetak di HEADER (bawah nama rental), bukan lagi footer', () => {
+  const doc = buildThermalReceiptDoc(receipt({ businessAddress: 'Jl. Contoh No. 1' }), 58);
+  const nameIdx = doc.textLines.findIndex((l) => l.includes('SEWALOG DEMO'));
+  const addrIdx = doc.textLines.findIndex((l) => l.includes('Jl. Contoh No. 1'));
+  assert.ok(nameIdx >= 0 && addrIdx >= 0);
+  assert.ok(addrIdx > nameIdx, 'alamat harus muncul setelah nama rental');
+  assert.ok(addrIdx < nameIdx + 4, 'alamat harus tepat di bawah nama rental, bukan di footer');
+  // Cuma satu kemunculan -- tidak dobel di footer.
+  assert.equal(doc.textLines.filter((l) => l.includes('Jl. Contoh No. 1')).length, 1);
+});
+
+test('buildThermalReceiptDoc: businessAddress kosong -> tidak ada baris alamat sama sekali (regresi)', () => {
+  const doc = buildThermalReceiptDoc(receipt({ businessAddress: null }), 58);
+  assert.ok(!doc.textLines.some((l) => l.includes('Jl.')));
+});
+
+test('buildThermalReceiptDoc: businessPhone diisi -> baris "WA: ..." muncul di header', () => {
+  const doc = buildThermalReceiptDoc(receipt({ businessPhone: '081200000000' }), 58);
+  assert.match(doc.textLines.join('\n'), /WA: 081200000000/);
+});
+
+test('buildThermalReceiptDoc: businessPhone kosong -> tidak ada baris WA RENTAL (beda dari WA pelanggan yang tetap tampil, regresi)', () => {
+  const doc = buildThermalReceiptDoc(receipt({ businessPhone: null, customerPhone: '089900000000' }), 58);
+  const joined = doc.textLines.join('\n');
+  // WA pelanggan tetap tampil (fitur lama, tidak boleh hilang).
+  assert.match(joined, /089900000000/);
+  // Tidak ada baris WA rental baru yang diperkenalkan fitur ini.
+  assert.ok(!doc.textLines.some((l) => l.trim().startsWith('WA:') && !l.includes('089900000000')));
+});
+
+test('buildThermalReceiptDoc: logoRaster null/tidak diisi -> TIDAK ada ThermalLine kind raster (byte identik, regresi wajib)', () => {
+  const withoutLogo = buildThermalReceiptDoc(receipt({}), 58);
+  assert.ok(!withoutLogo.lines.some((l) => l.kind === 'raster'));
+  const explicitNull = buildThermalReceiptDoc(receipt({}), 58, null);
+  assert.deepEqual(explicitNull.lines, withoutLogo.lines);
+  assert.deepEqual(explicitNull.textLines, withoutLogo.textLines);
+});
+
+test('buildThermalReceiptDoc: logoRaster diisi -> satu ThermalLine kind raster PALING AWAL, tanpa entri textLines', () => {
+  const raster = { widthPx: 8, heightPx: 1, widthBytes: 1, data: new Uint8Array([0xff]) };
+  const doc = buildThermalReceiptDoc(receipt({}), 58, raster);
+  assert.equal(doc.lines[0]?.kind, 'raster');
+  if (doc.lines[0]?.kind === 'raster') {
+    assert.equal(doc.lines[0].widthBytes, 1);
+    assert.equal(doc.lines[0].heightPx, 1);
+  }
+  assert.equal(doc.lines.filter((l) => l.kind === 'raster').length, 1);
+});

@@ -44,14 +44,38 @@ const MM_PER_WIDTH: Record<PaperWidth, string> = { 58: '58mm', 80: '80mm' };
 // id-nya, jadi visibility/positioning tidak perlu diulang di sini lagi
 // -- cuma @page ukuran kertas yang masih perlu disuntik per pemanggilan
 // (beda vendor bisa beda paperWidth).
-export function printThermalInBrowser(doc: ThermalReceiptDoc, paperWidth: PaperWidth) {
+// Logo di struk (brief 2 Jan 2027) -- jalur browser pakai GAMBAR BIASA
+// (logoDataUrl warna asli, BUKAN bitmap hitam-putih yang dipakai jalur
+// RawBT/ESC-POS) karena dialog print browser/driver sendiri yang
+// menghalftone gambar saat dicetak -- tidak perlu dithering manual di
+// sini. null/tidak diisi (setting mati atau logo gagal diambil) -> TIDAK
+// ada <img> sama sekali, tampilan PERSIS seperti sebelum fitur ini ada.
+export function printThermalInBrowser(doc: ThermalReceiptDoc, paperWidth: PaperWidth, logoDataUrl?: string | null) {
   const root = document.createElement('div');
   root.id = 'print-thermal-root';
   root.style.fontFamily = "'Courier New', monospace";
   root.style.fontSize = '11px';
   root.style.whiteSpace = 'pre';
   root.style.lineHeight = '1.35';
-  root.textContent = doc.textLines.join('\n');
+
+  if (logoDataUrl) {
+    const img = document.createElement('img');
+    img.src = logoDataUrl;
+    img.style.display = 'block';
+    img.style.margin = '0 auto 4px';
+    img.style.maxWidth = '60%';
+    img.style.maxHeight = '25mm';
+    img.style.objectFit = 'contain';
+    root.appendChild(img);
+    const pre = document.createElement('pre');
+    pre.style.margin = '0';
+    pre.style.font = 'inherit';
+    pre.style.whiteSpace = 'inherit';
+    pre.textContent = doc.textLines.join('\n');
+    root.appendChild(pre);
+  } else {
+    root.textContent = doc.textLines.join('\n');
+  }
   document.body.appendChild(root);
 
   const style = document.createElement('style');
@@ -79,9 +103,11 @@ export function printThermalInBrowser(doc: ThermalReceiptDoc, paperWidth: PaperW
 
 export type RawBtResult = 'sent' | 'unsupported';
 
-// rawbt: scheme -- bytes ESC/POS dikirim sebagai base64. Browser tidak
-// memberi sinyal pasti berhasil/gagal membuka custom scheme, jadi ini
-// best-effort: kalau halaman tidak kehilangan fokus (app RawBT tidak
+// rawbt: scheme -- bytes ESC/POS dikirim sebagai base64 (doc.lines sudah
+// menyertakan ThermalLine kind 'raster' untuk logo kalau diisi oleh
+// caller, buildEscposBytes tinggal mengonversinya apa adanya). Browser
+// tidak memberi sinyal pasti berhasil/gagal membuka custom scheme, jadi
+// ini best-effort: kalau halaman tidak kehilangan fokus (app RawBT tidak
 // terbuka) dalam waktu singkat, dianggap RawBT belum terpasang.
 export function printViaRawBt(doc: ThermalReceiptDoc): Promise<RawBtResult> {
   return new Promise((resolve) => {
@@ -119,10 +145,14 @@ export async function printThermalReceipt(
   doc: ThermalReceiptDoc,
   paperWidth: PaperWidth,
   connection: PrinterConnectionForPrint,
+  // Logo (brief 2 Jan 2027) -- CUMA dipakai jalur browser (doc.lines sudah
+  // menyertakan raster untuk jalur RawBT kalau caller mengisinya, lihat
+  // thermalReceipt.ts). null/tidak diisi -> regresi (tidak ada <img>).
+  logoDataUrl?: string | null,
 ): Promise<RawBtResult | 'browser'> {
   if (connection === 'bluetooth' && isAndroidDevice()) {
     return printViaRawBt(doc);
   }
-  printThermalInBrowser(doc, paperWidth);
+  printThermalInBrowser(doc, paperWidth, logoDataUrl);
   return 'browser';
 }

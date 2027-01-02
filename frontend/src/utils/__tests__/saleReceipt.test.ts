@@ -234,3 +234,30 @@ test('buildSaleNotaImageLines: tanpa potongan -> tanpa summary-row Potongan (reg
   const { lines } = buildSaleNotaImageLines(sale({}));
   assert.ok(!lines.some((l) => l.kind === 'summary-row' && l.label === 'Potongan'));
 });
+
+// Logo + alamat + WA di struk thermal (brief 2 Jan 2027) -- berlaku juga
+// untuk struk Jual Cepat/Tanda Terima Jasa.
+test('buildThermalSaleReceiptDoc: alamat+WA rental dicetak di header kalau diisi', () => {
+  const doc = buildThermalSaleReceiptDoc(sale({ businessAddress: 'Jl. Contoh No. 1', businessPhone: '081200000000' }), 58);
+  const joined = doc.textLines.join('\n');
+  assert.match(joined, /Jl\. Contoh No\. 1/);
+  assert.match(joined, /WA: 081200000000/);
+});
+
+test('buildThermalSaleReceiptDoc: tanpa alamat/WA rental -> tidak ada baris sama sekali (regresi)', () => {
+  const doc = buildThermalSaleReceiptDoc(sale({}), 58);
+  const joined = doc.textLines.join('\n');
+  assert.doesNotMatch(joined, /Jl\./);
+  assert.doesNotMatch(joined, /WA:/);
+});
+
+test('buildThermalSaleReceiptDoc: logoRaster null -> tidak ada ThermalLine kind raster (regresi byte)', () => {
+  const withoutLogo = buildThermalSaleReceiptDoc(sale({}), 58);
+  assert.ok(!withoutLogo.lines.some((l) => l.kind === 'raster'));
+});
+
+test('buildThermalSaleReceiptDoc: logoRaster diisi -> ThermalLine raster muncul paling awal', () => {
+  const raster = { widthPx: 8, heightPx: 1, widthBytes: 1, data: new Uint8Array([0xff]) };
+  const doc = buildThermalSaleReceiptDoc(sale({}), 58, raster);
+  assert.equal(doc.lines[0]?.kind, 'raster');
+});

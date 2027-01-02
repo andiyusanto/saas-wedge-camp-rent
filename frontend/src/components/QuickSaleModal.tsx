@@ -38,6 +38,7 @@ export function QuickSaleModal({
   businessName,
   businessAddress,
   businessLogoUrl,
+  businessPhone,
   businessTimezone,
   session,
   onClose,
@@ -47,6 +48,8 @@ export function QuickSaleModal({
   businessName: string;
   businessAddress?: string | null;
   businessLogoUrl?: string | null;
+  // Logo + alamat + WA di struk thermal (brief 2 Jan 2027).
+  businessPhone?: string | null;
   businessTimezone?: string | null;
   session: Session;
   onClose: () => void;
@@ -206,6 +209,7 @@ export function QuickSaleModal({
         businessName,
         businessAddress,
         businessLogoUrl,
+        businessPhone,
         createdAt: body.sale.created_at,
         timezone: businessTimezone ?? null,
         serviceOrder: wantsServiceOrder

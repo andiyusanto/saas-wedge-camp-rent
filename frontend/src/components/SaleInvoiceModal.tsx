@@ -15,6 +15,7 @@ import { usePrinterSettings } from '../hooks/usePrinterSettings';
 import { buildThermalSaleReceiptDoc } from '../utils/thermalReceipt';
 import { printThermalReceipt, isIosStandalone } from '../utils/thermalPrint';
 import { renderSaleNotaImageCanvas, fetchLogoAsDataUrl } from '../utils/notaImage';
+import { loadLogoRaster } from '../utils/thermalLogo';
 import { PrinterSetupWizard } from './PrinterSetupWizard';
 
 // Jual Cepat (brief 1 Des 2026) -- Nota untuk penjualan TANPA sewa alat.
@@ -37,6 +38,20 @@ export function SaleInvoiceModal({
   const { settings, saveSettings } = usePrinterSettings();
   const [wizardOpen, setWizardOpen] = useState(false);
   const [shareBlob, setShareBlob] = useState<Blob | null>(null);
+  // Logo di struk thermal (brief 2 Jan 2027) -- pola sama InvoiceModal.tsx.
+  const [thermalLogoDataUrl, setThermalLogoDataUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    setThermalLogoDataUrl(null);
+    if (data?.businessLogoUrl) {
+      fetchLogoAsDataUrl(data.businessLogoUrl).then((url) => {
+        if (!cancelled) setThermalLogoDataUrl(url);
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [data?.businessLogoUrl]);
 
   useEffect(() => {
     if (!data) {
@@ -91,8 +106,14 @@ export function SaleInvoiceModal({
       setWizardOpen(true);
       return;
     }
-    const doc = buildThermalSaleReceiptDoc(data, settings.paperWidth);
-    await printThermalReceipt(doc, settings.paperWidth, settings.connection === 'bluetooth' ? 'bluetooth' : 'usb');
+    const logoRaster = settings.printLogo && thermalLogoDataUrl ? await loadLogoRaster(thermalLogoDataUrl, settings.paperWidth) : null;
+    const doc = buildThermalSaleReceiptDoc(data, settings.paperWidth, logoRaster);
+    await printThermalReceipt(
+      doc,
+      settings.paperWidth,
+      settings.connection === 'bluetooth' ? 'bluetooth' : 'usb',
+      settings.printLogo ? thermalLogoDataUrl : null,
+    );
   }
 
   const notaBody = (
@@ -254,6 +275,7 @@ export function SaleInvoiceModal({
         isOpen={wizardOpen}
         onClose={() => setWizardOpen(false)}
         businessName={data.businessName}
+        logoUrl={data.businessLogoUrl ?? null}
         onSaved={(next) => {
           saveSettings(next);
           setWizardOpen(false);

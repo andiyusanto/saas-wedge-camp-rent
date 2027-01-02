@@ -41,7 +41,11 @@ export function sanitizeAscii(text: string): string {
 export type ThermalLine =
   | { kind: 'text'; text: string; bold?: boolean; align?: 'left' | 'center' | 'right'; doubleHeight?: boolean }
   | { kind: 'rule'; char?: string; width: number }
-  | { kind: 'feed'; lines: number };
+  | { kind: 'feed'; lines: number }
+  // Logo hitam-putih (brief 2 Jan 2027) -- 1bpp MSB-first, raster ESC/POS
+  // GS v 0. Dipakai jalur RawBT saja (browser print pakai <img> biasa,
+  // lihat thermalPrint.ts) -- selalu dicetak TENGAH.
+  | { kind: 'raster'; widthBytes: number; heightPx: number; data: Uint8Array };
 
 function pushBytes(out: number[], bytes: number[]) {
   out.push(...bytes);
@@ -71,6 +75,17 @@ export function buildEscposBytes(lines: ThermalLine[]): Uint8Array {
   for (const line of lines) {
     if (line.kind === 'feed') {
       pushBytes(out, [ESC, 0x64, Math.max(0, Math.min(255, line.lines))]); // feed n lines
+      continue;
+    }
+    if (line.kind === 'raster') {
+      setAlign('center');
+      // GS v 0 m xL xH yL yH d1...dk -- m=0 (normal, tanpa scaling printer).
+      const wL = line.widthBytes & 0xff;
+      const wH = (line.widthBytes >> 8) & 0xff;
+      const hL = line.heightPx & 0xff;
+      const hH = (line.heightPx >> 8) & 0xff;
+      pushBytes(out, [GS, 0x76, 0x30, 0x00, wL, wH, hL, hH]);
+      pushBytes(out, Array.from(line.data));
       continue;
     }
     if (line.kind === 'rule') {

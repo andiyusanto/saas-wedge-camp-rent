@@ -135,6 +135,7 @@ function CustomerDetailModal({
   businessName,
   businessAddress,
   businessLogoUrl,
+  businessPhone,
   businessTimezone,
   voucherEveryN,
   onClose,
@@ -146,6 +147,8 @@ function CustomerDetailModal({
   businessName: string;
   businessAddress?: string | null;
   businessLogoUrl?: string | null;
+  // Logo + alamat + WA di struk thermal (brief 2 Jan 2027).
+  businessPhone?: string | null;
   businessTimezone?: string | null;
   voucherEveryN?: number | null;
   onClose: () => void;
@@ -196,6 +199,7 @@ function CustomerDetailModal({
       businessName,
       businessAddress,
       businessLogoUrl,
+      businessPhone,
       createdAt: s.created_at,
       timezone: businessTimezone ?? null,
       serviceOrder: s.serviceOrder
@@ -251,6 +255,7 @@ function CustomerDetailModal({
       businessName,
       businessAddress,
       businessLogoUrl,
+      businessPhone,
       rentalDayMode: extras.rentalDayMode,
       payments: extras.payments.map((p) => ({ amount: p.amount, method: p.method, kind: p.kind, note: p.note, paidAt: p.paid_at })),
       isReprint: true,
@@ -402,6 +407,7 @@ export function CustomersScreen({
   businessName,
   businessAddress,
   businessLogoUrl,
+  businessPhone,
   businessTimezone,
   voucherEveryN,
 }: {
@@ -411,6 +417,8 @@ export function CustomersScreen({
   businessName: string;
   businessAddress?: string | null;
   businessLogoUrl?: string | null;
+  // Logo + alamat + WA di struk thermal (brief 2 Jan 2027).
+  businessPhone?: string | null;
   businessTimezone?: string | null;
   // Voucher Pelanggan Setia (migration 090) -- null kalau fitur mati
   // atau every_n belum diatur, dipakai CustomerDetailModal menampilkan
@@ -509,6 +517,7 @@ export function CustomersScreen({
           businessName={businessName}
           businessAddress={businessAddress}
           businessLogoUrl={businessLogoUrl}
+          businessPhone={businessPhone}
           businessTimezone={businessTimezone}
           voucherEveryN={voucherEveryN ?? null}
           onClose={() => setDetailTarget(null)}

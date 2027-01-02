@@ -25,6 +25,7 @@ import {
 } from './formatters';
 import type { ThermalLine } from './escpos';
 import { sanitizeAscii } from './escpos';
+import type { LogoRaster } from './thermalLogo';
 
 export type PaperWidth = 58 | 80;
 
@@ -85,7 +86,18 @@ function centered(text: string, width: number): string {
 
 export type ThermalReceiptDoc = { lines: ThermalLine[]; textLines: string[] };
 
-export function buildThermalReceiptDoc(data: ReceiptData, paperWidth: PaperWidth): ThermalReceiptDoc {
+// Logo + alamat + WA di struk thermal (brief 2 Jan 2027) -- logoRaster
+// opsional/null (setting "Cetak logo di struk" mati, atau gagal diambil)
+// supaya struk TANPA logo sama sekali menghasilkan byte IDENTIK dengan
+// sebelum fitur ini ada (regresi dijamin, test wajib). Alamat+WA dicetak
+// sebagai teks TEPAT di bawah nama rental (brief poin 4), MENGGANTIKAN
+// baris alamat yang sebelumnya cuma muncul di footer -- satu tempat,
+// bukan dobel.
+export function buildThermalReceiptDoc(
+  data: ReceiptData,
+  paperWidth: PaperWidth,
+  logoRaster?: LogoRaster | null,
+): ThermalReceiptDoc {
   const width = columnsForPaperWidth(paperWidth);
   const days = rentalDays(data.startDate, data.endDate, data.rentalDayMode);
   const totalFines = data.fines.reduce((sum, f) => sum + f.amount, 0);
@@ -127,10 +139,17 @@ export function buildThermalReceiptDoc(data: ReceiptData, paperWidth: PaperWidth
     textLines.push('');
   };
 
+  if (logoRaster) {
+    lines.push({ kind: 'raster', widthBytes: logoRaster.widthBytes, heightPx: logoRaster.heightPx, data: logoRaster.data });
+    // Tanpa entri textLines -- pratinjau ASCII tidak bisa menampilkan
+    // gambar, jalur browser pakai <img> terpisah (lihat thermalPrint.ts).
+  }
   if (data.isReprint) {
     addText(`SALINAN - dicetak ulang ${formatDateIndo(data.reprintedAt ?? '')}`, { bold: true, align: 'center' });
   }
   addText(data.businessName.toUpperCase(), { bold: true, align: 'center', doubleHeight: true });
+  if (data.businessAddress) addText(data.businessAddress, { align: 'center' });
+  if (data.businessPhone) addText(`WA: ${data.businessPhone}`, { align: 'center' });
   addText('Nota Sewa Alat Outdoor', { align: 'center' });
   addRule();
   addText(`Kode: ${data.bookingNumber}`);
@@ -269,7 +288,6 @@ export function buildThermalReceiptDoc(data: ReceiptData, paperWidth: PaperWidth
   addText(`Status: ${data.status === 'dipesan' ? 'Siap Diambil' : data.status.toUpperCase()}`, { align: 'center' });
   addBlank();
   addText(`Terima kasih - ${data.businessName}`, { align: 'center' });
-  if (data.businessAddress) addText(data.businessAddress, { align: 'center' });
 
   return { lines, textLines };
 }
@@ -278,7 +296,11 @@ export function buildThermalReceiptDoc(data: ReceiptData, paperWidth: PaperWidth
 // (judul "NOTA PENJUALAN", tanpa tanggal sewa/jaminan/denda sama
 // sekali), tapi memakai mesin ESC/POS yang SAMA (ThermalLine/priceRow/
 // wrapText/sanitizeAscii di atas, tidak diduplikasi).
-export function buildThermalSaleReceiptDoc(data: SaleReceiptData, paperWidth: PaperWidth): ThermalReceiptDoc {
+export function buildThermalSaleReceiptDoc(
+  data: SaleReceiptData,
+  paperWidth: PaperWidth,
+  logoRaster?: LogoRaster | null,
+): ThermalReceiptDoc {
   const width = columnsForPaperWidth(paperWidth);
   const lines: ThermalLine[] = [];
   const textLines: string[] = [];
@@ -301,10 +323,15 @@ export function buildThermalSaleReceiptDoc(data: SaleReceiptData, paperWidth: Pa
     }
   };
 
+  if (logoRaster) {
+    lines.push({ kind: 'raster', widthBytes: logoRaster.widthBytes, heightPx: logoRaster.heightPx, data: logoRaster.data });
+  }
   if (data.isReprint) {
     addText(`SALINAN - dicetak ulang ${formatDateIndo(data.reprintedAt ?? '')}`, { bold: true, align: 'center' });
   }
   addText(data.businessName.toUpperCase(), { bold: true, align: 'center', doubleHeight: true });
+  if (data.businessAddress) addText(data.businessAddress, { align: 'center' });
+  if (data.businessPhone) addText(`WA: ${data.businessPhone}`, { align: 'center' });
   addText(data.serviceOrder ? 'Tanda Terima Jasa' : 'Nota Penjualan', { align: 'center' });
   addRule();
   addText(`No: ${data.saleNumber}`);
@@ -335,7 +362,6 @@ export function buildThermalSaleReceiptDoc(data: SaleReceiptData, paperWidth: Pa
 
   addRule();
   addText(`Terima kasih - ${data.businessName}`, { align: 'center' });
-  if (data.businessAddress) addText(data.businessAddress, { align: 'center' });
 
   return { lines, textLines };
 }

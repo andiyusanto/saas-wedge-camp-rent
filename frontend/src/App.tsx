@@ -879,6 +879,7 @@ function App() {
             businessName={business.name}
             businessAddress={business.address}
             businessLogoUrl={business.logo_url}
+            businessPhone={business.phone}
             businessTimezone={business.timezone}
             voucherEveryN={business.voucher_enabled ? business.voucher_every_n_rentals : null}
           />
@@ -893,6 +894,7 @@ function App() {
             businessName={business.name}
             businessAddress={business.address}
             businessLogoUrl={business.logo_url}
+            businessPhone={business.phone}
             businessTimezone={business.timezone}
             receiptMapsUrl={receiptMapsUrl}
           />
@@ -966,6 +968,7 @@ function App() {
           businessName={business.name}
           businessAddress={business.address}
           businessLogoUrl={business.logo_url}
+          businessPhone={business.phone}
           businessTimezone={business.timezone}
           session={session}
           onClose={() => setIsQuickSaleOpen(false)}

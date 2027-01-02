@@ -38,3 +38,31 @@ test('bytesToBase64 menghasilkan base64 yang valid untuk bytes non-teks', () => 
   assert.match(b64, /^[A-Za-z0-9+/]+=*$/);
   assert.equal(Buffer.from(b64, 'base64').length, 4);
 });
+
+// Logo hitam-putih di struk thermal (brief 2 Jan 2027) -- raster ESC/POS
+// GS v 0.
+test('raster line mengeluarkan header GS v 0 m=0 + lebar/tinggi byte + data apa adanya', () => {
+  const data = new Uint8Array([0b10101010, 0b11110000]); // widthBytes=1, heightPx=2
+  const bytes = Array.from(buildEscposBytes([{ kind: 'raster', widthBytes: 1, heightPx: 2, data }]));
+  const idx = bytes.findIndex((b, i) => b === 0x1d && bytes[i + 1] === 0x76 && bytes[i + 2] === 0x30);
+  assert.ok(idx >= 0, 'GS v 0 tidak ditemukan');
+  assert.deepEqual(bytes.slice(idx, idx + 8), [0x1d, 0x76, 0x30, 0x00, 1, 0, 2, 0]);
+  assert.deepEqual(bytes.slice(idx + 8, idx + 10), [0b10101010, 0b11110000]);
+});
+
+test('raster line untuk widthBytes/heightPx besar (>255) memecah jadi byte low/high', () => {
+  const data = new Uint8Array(300 * 2); // widthBytes=300, heightPx=2 (data dummy kosong)
+  const bytes = Array.from(buildEscposBytes([{ kind: 'raster', widthBytes: 300, heightPx: 2, data }]));
+  const idx = bytes.findIndex((b, i) => b === 0x1d && bytes[i + 1] === 0x76 && bytes[i + 2] === 0x30);
+  assert.ok(idx >= 0);
+  // 300 = 0x012C -> wL=0x2C, wH=0x01
+  assert.deepEqual(bytes.slice(idx, idx + 8), [0x1d, 0x76, 0x30, 0x00, 0x2c, 0x01, 2, 0]);
+});
+
+test('raster line diatur TENGAH (ESC a 1) sebelum perintah GS v 0', () => {
+  const data = new Uint8Array([0xff]);
+  const bytes = Array.from(buildEscposBytes([{ kind: 'raster', widthBytes: 1, heightPx: 1, data }]));
+  const alignIdx = bytes.findIndex((b, i) => b === 0x1b && bytes[i + 1] === 0x61 && bytes[i + 2] === 1);
+  const rasterIdx = bytes.findIndex((b, i) => b === 0x1d && bytes[i + 1] === 0x76 && bytes[i + 2] === 0x30);
+  assert.ok(alignIdx >= 0 && alignIdx < rasterIdx, 'align tengah harus mendahului raster');
+});
