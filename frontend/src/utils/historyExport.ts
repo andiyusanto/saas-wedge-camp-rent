@@ -333,7 +333,7 @@ const STATUS_LABEL_FOR_FILTER: Record<string, string> = {
 // Excel di tab Laporan terpisah dari tombol Riwayat yang sudah ada).
 // Nama sheet persis permintaan brief: "Laporan Bulanan" & "Laporan per
 // Alat".
-import type { MonthlyReportRow, PerAlatReportResult, BarangJualReportRow } from './reportAggregation';
+import type { MonthlyReportRow, PerAlatReportResult, BarangJualReportRow, DailyReportRow } from './reportAggregation';
 import { buildBarangJualTotals } from './reportAggregation';
 
 export async function downloadLaporanExcel(args: {
@@ -347,6 +347,13 @@ export async function downloadLaporanExcel(args: {
   // barang jual: tidak dikirim, sheet-sheet di bawah TIDAK berubah sama
   // sekali, regresi aman).
   barangJualRows?: BarangJualReportRow[];
+  // Laporan Per Hari (brief 2 Jan 2027) -- opsional, cuma diisi kalau
+  // owner pernah membuka tampilan Per Hari di sesi ini (lazy-fetch, lihat
+  // LaporanScreen.tsx) -- sheet "Per Hari" di bawah cuma dibuat kalau
+  // array ini TERISI (poin 7 brief: "HANYA saat ekspor mencakup data
+  // itu"), pola sama Penjualan Barang di atas.
+  dailyRows?: DailyReportRow[];
+  dailyMonthLabel?: string; // "Januari 2027", dipakai nama sheet/judul
 }): Promise<void> {
   const ExcelJS = (await import('exceljs')).default;
   const workbook = new ExcelJS.Workbook();
@@ -479,6 +486,78 @@ export async function downloadLaporanExcel(args: {
       rowJasa.getCell('name').font = { bold: true };
       rowJasa.getCell('pendapatan').numFmt = '#,##0';
     }
+  }
+
+  // Laporan Per Hari (brief 2 Jan 2027) -- sheet TERPISAH, cuma dibuat
+  // kalau owner sempat membuka tampilan Per Hari (args.dailyRows
+  // terisi) -- poin 7 brief: "HANYA saat ekspor mencakup data itu",
+  // pola sama Penjualan Barang di atas. Kolom SAMA dengan Laporan
+  // Bulanan + rincian cara bayar (poin 4 brief).
+  if (args.dailyRows && args.dailyRows.length > 0) {
+    const hariSheet = workbook.addWorksheet('Per Hari');
+    hariSheet.columns = [
+      { header: 'Tanggal', key: 'date', width: 14 },
+      { header: 'Pendapatan Sewa (Rp)', key: 'pendapatanSewa', width: 18 },
+      { header: 'Penjualan Barang (Rp)', key: 'pendapatanBarang', width: 18 },
+      { header: 'Pendapatan Jasa (Rp)', key: 'pendapatanJasa', width: 18 },
+      { header: 'Denda Telat (Rp)', key: 'dendaTelat', width: 16 },
+      { header: 'Denda Rusak/Hilang (Rp)', key: 'dendaKerusakan', width: 18 },
+      { header: 'Biaya Lain (Rp)', key: 'biayaLain', width: 16 },
+      { header: 'Diskon (Rp)', key: 'diskon', width: 14 },
+      { header: 'Voucher (Rp)', key: 'voucher', width: 14 },
+      { header: 'Denda Dibebaskan (Rp)', key: 'dendaDibebaskanNilai', width: 18 },
+      { header: 'Pendapatan dari Pembatalan (Rp)', key: 'pembatalanHangus', width: 22 },
+      { header: 'Total Pemasukan (Rp)', key: 'totalPemasukan', width: 18 },
+      { header: 'Sudah Diterima (Rp)', key: 'sudahDiterima', width: 18 },
+      { header: 'Belum Lunas (Rp)', key: 'piutang', width: 16 },
+      { header: 'Uang Diterima (Rp)', key: 'uangDiterima', width: 18 },
+      { header: 'Tunai (Rp)', key: 'tunai', width: 16 },
+      { header: 'Transfer (Rp)', key: 'transfer', width: 16 },
+      { header: 'QRIS (Rp)', key: 'qris', width: 16 },
+      { header: 'Tidak Tercatat (Rp)', key: 'tidakTercatat', width: 18 },
+      { header: 'Jumlah Transaksi', key: 'jumlahTransaksi', width: 16 },
+      { header: 'Jumlah Penjualan', key: 'jumlahPenjualan', width: 16 },
+      { header: 'Rata-rata per Transaksi (Rp)', key: 'rataRata', width: 20 },
+    ];
+    hariSheet.getRow(1).font = { bold: true };
+    const numericKeysHari = [
+      'pendapatanSewa', 'pendapatanBarang', 'pendapatanJasa', 'dendaTelat', 'dendaKerusakan',
+      'biayaLain', 'diskon', 'voucher', 'dendaDibebaskanNilai', 'pembatalanHangus',
+      'totalPemasukan', 'sudahDiterima', 'piutang', 'uangDiterima',
+      'tunai', 'transfer', 'qris', 'tidakTercatat', 'rataRata',
+    ];
+    for (const row of args.dailyRows) {
+      const r = hariSheet.addRow({
+        date: formatDateIndo(row.date),
+        pendapatanSewa: row.pendapatanSewa,
+        pendapatanBarang: row.pendapatanBarang,
+        pendapatanJasa: row.pendapatanJasa,
+        dendaTelat: row.dendaTelat,
+        dendaKerusakan: row.dendaKerusakan,
+        biayaLain: row.biayaLain,
+        diskon: row.diskon,
+        voucher: row.voucher,
+        dendaDibebaskanNilai: row.dendaDibebaskanNilai,
+        pembatalanHangus: row.pembatalanHangus,
+        totalPemasukan: row.totalPemasukan,
+        sudahDiterima: row.sudahDiterima,
+        piutang: row.piutang,
+        uangDiterima: row.uangDiterima,
+        tunai: row.diterimaPerMethod.tunai,
+        transfer: row.diterimaPerMethod.transfer,
+        qris: row.diterimaPerMethod.qris,
+        tidakTercatat: row.diterimaPerMethod.tidakTercatat,
+        jumlahTransaksi: row.jumlahTransaksi,
+        jumlahPenjualan: row.jumlahPenjualan,
+        rataRata: row.rataRata ?? 0,
+      });
+      for (const key of numericKeysHari) r.getCell(key).numFmt = '#,##0';
+    }
+    const noteHari = hariSheet.addRow([
+      `Sheet ini untuk bulan ${args.dailyMonthLabel ?? ''}. Nilai sewa/denda/biaya lain/diskon/voucher mengikuti Mulai Sewa, Penjualan Barang/Jasa mengikuti tanggal dicatat, Uang Diterima (termasuk rincian cara bayar) mengikuti tanggal pembayaran — dua basis ini tidak harus sama, jumlah seluruh hari di sini sama persis dengan baris bulan ini di Laporan Bulanan.`,
+    ]);
+    noteHari.getCell(1).font = { italic: true, color: { argb: 'FFA65C2A' } };
+    hariSheet.mergeCells(noteHari.number, 1, noteHari.number, 10);
   }
 
   const buffer = await workbook.xlsx.writeBuffer();

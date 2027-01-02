@@ -156,6 +156,77 @@ export function buildCancelForfeitByMonth(
   return byMonth;
 }
 
+// ----------------------------------------------------------------
+// Laporan Per Hari (brief 2 Jan 2027, keputusan research/keputusan/
+// 2026-12-20-laporan-per-hari-januari.md, peminta Varisha) -- dikelompokkan
+// per HARI (bukan bulan), satu bulan pada satu waktu. Versi "per hari" dari
+// buildCashReceivedByMonth/buildCancelForfeitByMonth di atas -- dikunci ke
+// tanggal KALENDER PENUH (YYYY-MM-DD, bukan cuma bulan), fungsi lama di
+// atas TIDAK disentuh sama sekali.
+// ----------------------------------------------------------------
+
+export function buildCashReceivedByDay(
+  paymentsInMonth: { amount: number; paid_at: string }[],
+  timezone?: string | null,
+): Map<string, number> {
+  const byDay = new Map<string, number>();
+  for (const p of paymentsInMonth) {
+    const day = toDateStrInTz(p.paid_at, timezone);
+    byDay.set(day, (byDay.get(day) ?? 0) + p.amount);
+  }
+  return byDay;
+}
+
+export function buildCancelForfeitByDay(
+  cancelForfeitsInMonth: { amount: number; cancel_forfeit_at: string }[],
+  timezone?: string | null,
+): Map<string, number> {
+  const byDay = new Map<string, number>();
+  for (const c of cancelForfeitsInMonth) {
+    const day = toDateStrInTz(c.cancel_forfeit_at, timezone);
+    byDay.set(day, (byDay.get(day) ?? 0) + c.amount);
+  }
+  return byDay;
+}
+
+// Rincian Uang Diterima per cara bayar (brief 2 Jan 2027, poin 4 -- "Jangan
+// tambahkan rincian ini ke tampilan bulanan", HANYA dipakai Per Hari).
+// `method` mentah dari booking_payments.method / sale_payments.method /
+// sales.payment_method -- nilai null atau apa pun di luar 3 cara bayar
+// yang dikenal jatuh ke "tidakTercatat" (baris lama dari sebelum kolom
+// method ada, atau Order Jasa yang belum pernah dibayar).
+export type PaymentMethodBreakdown = {
+  tunai: number;
+  transfer: number;
+  qris: number;
+  tidakTercatat: number;
+};
+
+function emptyPaymentMethodBreakdown(): PaymentMethodBreakdown {
+  return { tunai: 0, transfer: 0, qris: 0, tidakTercatat: 0 };
+}
+
+function addToPaymentMethodBreakdown(b: PaymentMethodBreakdown, method: string | null, amount: number): void {
+  if (method === 'tunai') b.tunai += amount;
+  else if (method === 'transfer') b.transfer += amount;
+  else if (method === 'qris') b.qris += amount;
+  else b.tidakTercatat += amount;
+}
+
+export function buildPaymentMethodByDay(
+  paymentsWithMethod: { amount: number; paid_at: string; method: string | null }[],
+  timezone?: string | null,
+): Map<string, PaymentMethodBreakdown> {
+  const byDay = new Map<string, PaymentMethodBreakdown>();
+  for (const p of paymentsWithMethod) {
+    const day = toDateStrInTz(p.paid_at, timezone);
+    const breakdown = byDay.get(day) ?? emptyPaymentMethodBreakdown();
+    addToPaymentMethodBreakdown(breakdown, p.method, p.amount);
+    byDay.set(day, breakdown);
+  }
+  return byDay;
+}
+
 // bookings SUDAH difilter oleh caller ke tahun yang dipilih (start_date
 // diawali `${year}-`) DAN dikecualikan 'dibatalkan' -- fungsi ini cuma
 // mengelompokkan per bulan dari `start_date`, konsisten Riwayat.
@@ -177,6 +248,98 @@ export function buildCancelForfeitByMonth(
 function splitSaleNetByService(s: HistorySale): { netGoods: number; netServices: number } {
   const { goods, services } = splitSaleAmountByService(s, s.total_price);
   return { netGoods: goods, netServices: services };
+}
+
+// Akumulator bersama (brief Laporan per hari, 2 Jan 2027) -- diekstrak
+// dari badan loop buildMonthlyReport SEBELUM perubahan ini (perilaku
+// identik, diverifikasi lewat parity test baru) supaya Laporan Bulanan
+// dan Laporan Per Hari (buildDailyReport di bawah) berbagi SATU rumus
+// per-transaksi, bukan dua rumus yang bisa diam-diam beda.
+type BookingAccumulator = {
+  pendapatanSewa: number;
+  pendapatanBarang: number;
+  pendapatanJasa: number;
+  sudahDiterima: number;
+  piutang: number;
+  dendaTelat: number;
+  dendaKerusakan: number;
+  diskon: number;
+  voucher: number;
+  potongan: number;
+  dendaDibebaskanJumlah: number;
+  dendaDibebaskanNilai: number;
+  biayaLain: number;
+  jumlahTransaksi: number;
+};
+
+function newBookingAccumulator(): BookingAccumulator {
+  return {
+    pendapatanSewa: 0,
+    pendapatanBarang: 0,
+    pendapatanJasa: 0,
+    sudahDiterima: 0,
+    piutang: 0,
+    dendaTelat: 0,
+    dendaKerusakan: 0,
+    diskon: 0,
+    voucher: 0,
+    potongan: 0,
+    dendaDibebaskanJumlah: 0,
+    dendaDibebaskanNilai: 0,
+    biayaLain: 0,
+    jumlahTransaksi: 0,
+  };
+}
+
+function accumulateBooking(acc: BookingAccumulator, b: HistoryBooking): void {
+  // b.total_price adalah gabungan sewa+barang jual sejak Barang Jual v1 --
+  // pendapatanSewa DIBALIK (dikurangi porsi barang jual), BUKAN dijumlah
+  // dobel, supaya totalPemasukan di bawah rumusnya TIDAK berubah sama
+  // sekali (rental tanpa barang jual: saleTotal=0, pendapatanSewa=
+  // b.total_price PERSIS seperti sebelum fitur ini).
+  const saleTotal = b.saleItems.reduce((sum, s) => sum + s.subtotal, 0);
+  const bookingGoodsTotal = b.saleItems.reduce((sum, s) => sum + (s.is_service ? 0 : s.subtotal), 0);
+  const bookingServicesTotal = b.saleItems.reduce((sum, s) => sum + (s.is_service ? s.subtotal : 0), 0);
+  acc.pendapatanSewa += b.total_price - saleTotal;
+  acc.pendapatanBarang += bookingGoodsTotal;
+  acc.pendapatanJasa += bookingServicesTotal;
+  acc.sudahDiterima += b.dp_paid;
+  // Pelunasan (brief 17 Nov 2026) -- piutang SEKARANG termasuk denda
+  // (computeRemainingBalance), di-clamp 0 PER TRANSAKSI (keputusan
+  // koordinator 17 Nov 2026).
+  const bookingFinesTotal = b.penalties.reduce((sum, p) => sum + p.amount, 0);
+  const bookingExtraChargesTotal = b.extra_charges.reduce((sum, c) => sum + c.amount, 0);
+  acc.piutang += Math.max(0, computeRemainingBalance(b.total_price, bookingFinesTotal, b.dp_paid, bookingExtraChargesTotal));
+  acc.dendaTelat += bookingPenaltyByType(b, 'keterlambatan');
+  acc.dendaKerusakan += bookingPenaltyByType(b, 'kerusakan-kehilangan');
+  acc.diskon += b.discount_amount ?? 0;
+  acc.voucher += b.voucher_discount_amount ?? 0;
+  acc.potongan += b.manual_discount_amount ?? 0;
+  acc.biayaLain += bookingExtraChargesTotal;
+  if (b.late_fee_waived_amount != null && b.late_fee_waived_amount > 0) {
+    acc.dendaDibebaskanJumlah += 1;
+    acc.dendaDibebaskanNilai += b.late_fee_waived_amount;
+  }
+  acc.jumlahTransaksi += 1;
+}
+
+type SaleAccumulator = {
+  pendapatanBarang: number;
+  pendapatanJasa: number;
+  potonganPenjualan: number;
+  jumlahPenjualan: number;
+};
+
+function newSaleAccumulator(): SaleAccumulator {
+  return { pendapatanBarang: 0, pendapatanJasa: 0, potonganPenjualan: 0, jumlahPenjualan: 0 };
+}
+
+function accumulateSale(acc: SaleAccumulator, s: HistorySale): void {
+  const { netGoods, netServices } = splitSaleNetByService(s);
+  acc.pendapatanBarang += netGoods;
+  acc.pendapatanJasa += netServices;
+  acc.potonganPenjualan += s.manual_discount_amount ?? 0;
+  acc.jumlahPenjualan += 1;
 }
 
 export function buildMonthlyReport(
@@ -220,50 +383,8 @@ export function buildMonthlyReport(
 
   for (let month = 1; month <= 12; month++) {
     const bookings = byMonth.get(month) ?? [];
-    let pendapatanSewa = 0;
-    let pendapatanBarang = 0;
-    let pendapatanJasa = 0;
-    let sudahDiterima = 0;
-    let piutang = 0;
-    let dendaTelat = 0;
-    let dendaKerusakan = 0;
-    let diskon = 0;
-    let voucher = 0;
-    let potongan = 0;
-    let dendaDibebaskanJumlah = 0;
-    let dendaDibebaskanNilai = 0;
-    let biayaLain = 0;
-
-    for (const b of bookings) {
-      // b.total_price adalah gabungan sewa+barang jual sejak Barang Jual
-      // v1 -- pendapatanSewa DIBALIK (dikurangi porsi barang jual), BUKAN
-      // dijumlah dobel, supaya totalPemasukan di bawah rumusnya TIDAK
-      // berubah sama sekali (rental tanpa barang jual: saleTotal=0,
-      // pendapatanSewa=b.total_price PERSIS seperti sebelum fitur ini).
-      const saleTotal = b.saleItems.reduce((sum, s) => sum + s.subtotal, 0);
-      const bookingGoodsTotal = b.saleItems.reduce((sum, s) => sum + (s.is_service ? 0 : s.subtotal), 0);
-      const bookingServicesTotal = b.saleItems.reduce((sum, s) => sum + (s.is_service ? s.subtotal : 0), 0);
-      pendapatanSewa += b.total_price - saleTotal;
-      pendapatanBarang += bookingGoodsTotal;
-      pendapatanJasa += bookingServicesTotal;
-      sudahDiterima += b.dp_paid;
-      // Pelunasan (brief 17 Nov 2026) -- piutang SEKARANG termasuk denda
-      // (computeRemainingBalance), di-clamp 0 PER TRANSAKSI (keputusan
-      // koordinator 17 Nov 2026).
-      const bookingFinesTotal = b.penalties.reduce((sum, p) => sum + p.amount, 0);
-      const bookingExtraChargesTotal = b.extra_charges.reduce((sum, c) => sum + c.amount, 0);
-      piutang += Math.max(0, computeRemainingBalance(b.total_price, bookingFinesTotal, b.dp_paid, bookingExtraChargesTotal));
-      dendaTelat += bookingPenaltyByType(b, 'keterlambatan');
-      dendaKerusakan += bookingPenaltyByType(b, 'kerusakan-kehilangan');
-      diskon += b.discount_amount ?? 0;
-      voucher += b.voucher_discount_amount ?? 0;
-      potongan += b.manual_discount_amount ?? 0;
-      biayaLain += bookingExtraChargesTotal;
-      if (b.late_fee_waived_amount != null && b.late_fee_waived_amount > 0) {
-        dendaDibebaskanJumlah += 1;
-        dendaDibebaskanNilai += b.late_fee_waived_amount;
-      }
-    }
+    const acc = newBookingAccumulator();
+    for (const b of bookings) accumulateBooking(acc, b);
 
     // Jual Cepat (brief 1 Des 2026) -- ikut masuk pendapatanBarangJual
     // (DITAMBAHKAN ke barang jual dari transaksi sewa, bukan kolom
@@ -272,14 +393,10 @@ export function buildMonthlyReport(
     // yang sama). jumlahPenjualan DIHITUNG TERPISAH, tidak ikut
     // jumlahTransaksi/rataRata di bawah (yang tetap murni booking sewa).
     const sales = salesByMonth.get(month) ?? [];
-    let potonganPenjualan = 0;
-    for (const s of sales) {
-      const { netGoods, netServices } = splitSaleNetByService(s);
-      pendapatanBarang += netGoods;
-      pendapatanJasa += netServices;
-      potonganPenjualan += s.manual_discount_amount ?? 0;
-    }
-    const jumlahPenjualan = sales.length;
+    const saleAcc = newSaleAccumulator();
+    for (const s of sales) accumulateSale(saleAcc, s);
+    const pendapatanBarang = acc.pendapatanBarang + saleAcc.pendapatanBarang;
+    const pendapatanJasa = acc.pendapatanJasa + saleAcc.pendapatanJasa;
 
     // DP hangus (088) -- basis BULAN FORFEIT (cancel_forfeit_at), bukan
     // bulan `month` loop ini (yang basisnya start_date) -- dibaca
@@ -290,8 +407,9 @@ export function buildMonthlyReport(
     // Biaya Lain (087) + DP hangus (088) -- PEMASUKAN sungguhan, IKUT
     // totalPemasukan (beda dari Diskon yang murni informasi, sudah net
     // di total_price).
-    const totalPemasukan = pendapatanSewa + pendapatanBarang + pendapatanJasa + dendaTelat + dendaKerusakan + biayaLain + pembatalanHangus;
-    const jumlahTransaksi = bookings.length;
+    const totalPemasukan =
+      acc.pendapatanSewa + pendapatanBarang + pendapatanJasa + acc.dendaTelat + acc.dendaKerusakan + acc.biayaLain + pembatalanHangus;
+    const jumlahTransaksi = acc.jumlahTransaksi;
     const rataRata = jumlahTransaksi > 0 ? totalPemasukan / jumlahTransaksi : null;
 
     // Januari (month===1): tidak ada pembanding dalam tahun yang sama --
@@ -301,24 +419,24 @@ export function buildMonthlyReport(
 
     rows.push({
       month,
-      pendapatanSewa,
+      pendapatanSewa: acc.pendapatanSewa,
       pendapatanBarang,
       pendapatanJasa,
-      dendaTelat,
-      dendaKerusakan,
+      dendaTelat: acc.dendaTelat,
+      dendaKerusakan: acc.dendaKerusakan,
       totalPemasukan,
-      sudahDiterima,
-      piutang,
+      sudahDiterima: acc.sudahDiterima,
+      piutang: acc.piutang,
       uangDiterima: uangDiterimaByMonth.get(month) ?? 0,
-      diskon,
-      voucher,
-      potongan,
-      dendaDibebaskanJumlah,
-      dendaDibebaskanNilai,
-      biayaLain,
+      diskon: acc.diskon,
+      voucher: acc.voucher,
+      potongan: acc.potongan,
+      dendaDibebaskanJumlah: acc.dendaDibebaskanJumlah,
+      dendaDibebaskanNilai: acc.dendaDibebaskanNilai,
+      biayaLain: acc.biayaLain,
       pembatalanHangus,
-      potonganPenjualan,
-      jumlahPenjualan,
+      potonganPenjualan: saleAcc.potonganPenjualan,
+      jumlahPenjualan: saleAcc.jumlahPenjualan,
       jumlahTransaksi,
       rataRata,
       perubahanPersenVsBulanLalu,
@@ -327,6 +445,125 @@ export function buildMonthlyReport(
     prevTotalPemasukan = totalPemasukan;
   }
 
+  return rows;
+}
+
+// ----------------------------------------------------------------
+// Laporan Per Hari (brief 2 Jan 2027) -- SATU bulan, dikelompokkan per
+// TANGGAL KALENDER (bukan bulan). Basis tiap kolom, urutan operasi, dan
+// rumus TOTAL PEMASUKAN/rata-rata/piutang SAMA PERSIS dengan
+// buildMonthlyReport di atas (keduanya memanggil accumulateBooking/
+// accumulateSale yang sama) -- beda HANYA pengelompokan (hari vs bulan)
+// dan tanpa perubahanPersenVsBulanLalu (tidak diminta brief, "hari
+// sebelumnya" tidak selalu relevan/berurutan karena hari tanpa data
+// disembunyikan). Test WAJIB (poin 3 brief): jumlah seluruh baris hari
+// dalam bulan M harus PERSIS sama dengan baris bulan M di buildMonthlyReport,
+// untuk setiap kolom -- lihat __tests__/reportAggregation.test.ts.
+// ----------------------------------------------------------------
+
+export type DailyReportRow = Omit<MonthlyReportRow, 'month' | 'perubahanPersenVsBulanLalu'> & {
+  date: string; // YYYY-MM-DD
+  // Rincian Uang Diterima per cara bayar (poin 4 brief) -- HANYA ada di
+  // sini, TIDAK ditambahkan ke MonthlyReportRow (poin 4: "jangan
+  // tambahkan rincian ini ke tampilan bulanan").
+  diterimaPerMethod: PaymentMethodBreakdown;
+};
+
+// `bookingsInMonthExcludingCancelled`/`salesInMonthExcludingCancelled`:
+// SUDAH difilter oleh caller ke bulan [year,month] yang dipilih (pola
+// sama buildMonthlyReport, basis start_date/created_at masing-masing) DAN
+// dikecualikan 'dibatalkan'. `uangDiterimaByDay`/`cancelForfeitByDay`:
+// dari buildCashReceivedByDay()/buildCancelForfeitByDay() di atas, SUDAH
+// difilter ke bulan yang sama oleh caller (fetchPaymentsInMonth/
+// fetchCancelForfeitsInMonth, useHistory.ts). `diterimaPerMethodByDay`
+// opsional (default Map kosong -- breakdown nol untuk semua cara bayar,
+// bukan crash) dari buildPaymentMethodByDay().
+export function buildDailyReport(
+  bookingsInMonthExcludingCancelled: HistoryBooking[],
+  year: number,
+  month: number, // 1-12
+  uangDiterimaByDay: Map<string, number>,
+  salesInMonthExcludingCancelled: HistorySale[] = [],
+  cancelForfeitByDay: Map<string, number> = new Map(),
+  timezone?: string | null,
+  diterimaPerMethodByDay: Map<string, PaymentMethodBreakdown> = new Map(),
+): DailyReportRow[] {
+  const byDay = new Map<string, HistoryBooking[]>();
+  for (const b of bookingsInMonthExcludingCancelled) {
+    const day = b.start_date;
+    const list = byDay.get(day) ?? [];
+    list.push(b);
+    byDay.set(day, list);
+  }
+
+  const salesByDay = new Map<string, HistorySale[]>();
+  for (const s of salesInMonthExcludingCancelled) {
+    const day = toDateStrInTz(s.created_at, timezone);
+    const list = salesByDay.get(day) ?? [];
+    list.push(s);
+    salesByDay.set(day, list);
+  }
+
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const rows: DailyReportRow[] = [];
+
+  for (let d = 1; d <= lastDay; d++) {
+    const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const bookings = byDay.get(dateStr) ?? [];
+    const acc = newBookingAccumulator();
+    for (const b of bookings) accumulateBooking(acc, b);
+
+    const sales = salesByDay.get(dateStr) ?? [];
+    const saleAcc = newSaleAccumulator();
+    for (const s of sales) accumulateSale(saleAcc, s);
+    const pendapatanBarang = acc.pendapatanBarang + saleAcc.pendapatanBarang;
+    const pendapatanJasa = acc.pendapatanJasa + saleAcc.pendapatanJasa;
+
+    const pembatalanHangus = cancelForfeitByDay.get(dateStr) ?? 0;
+    const totalPemasukan =
+      acc.pendapatanSewa + pendapatanBarang + pendapatanJasa + acc.dendaTelat + acc.dendaKerusakan + acc.biayaLain + pembatalanHangus;
+    const jumlahTransaksi = acc.jumlahTransaksi;
+    const rataRata = jumlahTransaksi > 0 ? totalPemasukan / jumlahTransaksi : null;
+    const uangDiterima = uangDiterimaByDay.get(dateStr) ?? 0;
+
+    // Hari tanpa transaksi ATAU uang masuk DISEMBUNYIKAN (poin 1 brief) --
+    // "uang masuk" dibaca cukup luas: Uang Diterima (termasuk refund
+    // negatif, yang tetap baris pencatatan) ATAU pendapatan dari
+    // pembatalan (forfeit, uang yang tetap jadi milik vendor walau bukan
+    // "diterima" hari itu juga).
+    const hasActivity = jumlahTransaksi > 0 || saleAcc.jumlahPenjualan > 0 || uangDiterima !== 0 || pembatalanHangus !== 0;
+    if (!hasActivity) continue;
+
+    rows.push({
+      date: dateStr,
+      pendapatanSewa: acc.pendapatanSewa,
+      pendapatanBarang,
+      pendapatanJasa,
+      dendaTelat: acc.dendaTelat,
+      dendaKerusakan: acc.dendaKerusakan,
+      totalPemasukan,
+      sudahDiterima: acc.sudahDiterima,
+      piutang: acc.piutang,
+      uangDiterima,
+      diskon: acc.diskon,
+      voucher: acc.voucher,
+      potongan: acc.potongan,
+      dendaDibebaskanJumlah: acc.dendaDibebaskanJumlah,
+      dendaDibebaskanNilai: acc.dendaDibebaskanNilai,
+      biayaLain: acc.biayaLain,
+      pembatalanHangus,
+      potonganPenjualan: saleAcc.potonganPenjualan,
+      jumlahPenjualan: saleAcc.jumlahPenjualan,
+      jumlahTransaksi,
+      rataRata,
+      diterimaPerMethod: diterimaPerMethodByDay.get(dateStr) ?? emptyPaymentMethodBreakdown(),
+    });
+  }
+
+  // Terbaru di atas (poin 1 brief) -- dateStr format YYYY-MM-DD, boleh
+  // dibandingkan leksikografis (pola sama laterDateStr/earlierDateStr di
+  // bagian B file ini).
+  rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   return rows;
 }
 

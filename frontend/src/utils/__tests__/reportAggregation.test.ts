@@ -7,6 +7,10 @@ import {
   buildMonthlyReport,
   buildCashReceivedByMonth,
   buildCancelForfeitByMonth,
+  buildDailyReport,
+  buildCashReceivedByDay,
+  buildCancelForfeitByDay,
+  buildPaymentMethodByDay,
   buildPerAlatReport,
   buildBarangJualReport,
   buildBarangJualTotals,
@@ -14,6 +18,7 @@ import {
   formatKeterpakaianPersen,
 } from '../reportAggregation.js';
 import type { HistoryBooking, HistoryBookingItem, HistorySaleItem, HistorySale } from '../../hooks/useHistory.js';
+import { toDateStrInTz } from '../formatters.js';
 
 function item(overrides: Partial<HistoryBookingItem>): HistoryBookingItem {
   return {
@@ -715,4 +720,234 @@ test('buildBarangJualTotals: tanpa jasa sama sekali -> totalJasa 0 (regresi)', (
   ]);
   assert.equal(totals.totalBarang, 10_000);
   assert.equal(totals.totalJasa, 0);
+});
+
+// ----------------------------------------------------------------
+// Laporan Per Hari (brief 2 Jan 2027, keputusan research/keputusan/
+// 2026-12-20-laporan-per-hari-januari.md, peminta Varisha).
+// ----------------------------------------------------------------
+
+test('buildCashReceivedByDay: dikelompokkan per TANGGAL PENUH (bukan bulan), refund/koreksi menetralkan di hari yang sama', () => {
+  const byDay = buildCashReceivedByDay([
+    { amount: 50_000, paid_at: '2026-11-20T10:00:00Z' },
+    { amount: 25_000, paid_at: '2026-11-20T15:00:00Z' },
+    { amount: -25_000, paid_at: '2026-11-20T16:00:00Z' },
+    { amount: 100_000, paid_at: '2026-11-21T10:00:00Z' },
+  ]);
+  assert.equal(byDay.get('2026-11-20'), 50_000);
+  assert.equal(byDay.get('2026-11-21'), 100_000);
+  assert.equal(byDay.get('2026-11-22'), undefined);
+});
+
+test('buildCancelForfeitByDay: dikelompokkan per tanggal cancel_forfeit_at', () => {
+  const byDay = buildCancelForfeitByDay([
+    { amount: 12_000, cancel_forfeit_at: '2026-07-10T01:00:00Z' },
+    { amount: 8_000, cancel_forfeit_at: '2026-07-10T05:00:00Z' },
+  ]);
+  assert.equal(byDay.get('2026-07-10'), 20_000);
+});
+
+test('buildPaymentMethodByDay: dipisah per cara bayar, null/tidak dikenal jatuh ke tidakTercatat', () => {
+  const byDay = buildPaymentMethodByDay([
+    { amount: 50_000, paid_at: '2026-07-01T09:00:00Z', method: 'tunai' },
+    { amount: 30_000, paid_at: '2026-07-01T10:00:00Z', method: 'transfer' },
+    { amount: 20_000, paid_at: '2026-07-01T11:00:00Z', method: 'qris' },
+    { amount: 10_000, paid_at: '2026-07-01T12:00:00Z', method: null },
+  ]);
+  const d = byDay.get('2026-07-01')!;
+  assert.equal(d.tunai, 50_000);
+  assert.equal(d.transfer, 30_000);
+  assert.equal(d.qris, 20_000);
+  assert.equal(d.tidakTercatat, 10_000);
+});
+
+test('buildDailyReport: hari tanpa transaksi ATAU uang masuk disembunyikan, terbaru di atas', () => {
+  const bookings = [
+    booking({ id: 'b1', start_date: '2026-07-05', total_price: 50_000, dp_paid: 50_000 }),
+    booking({ id: 'b2', start_date: '2026-07-20', total_price: 30_000, dp_paid: 30_000 }),
+  ];
+  const rows = buildDailyReport(bookings, 2026, 7, new Map());
+  assert.equal(rows.length, 2);
+  // Terbaru di atas -> 20 Juli sebelum 5 Juli.
+  assert.equal(rows[0].date, '2026-07-20');
+  assert.equal(rows[1].date, '2026-07-05');
+});
+
+test('buildDailyReport: hari dengan uang masuk (paid_at) tapi tanpa transaksi yang MULAI hari itu tetap tampil', () => {
+  const cashByDay = buildCashReceivedByDay([{ amount: 75_000, paid_at: '2026-07-12T10:00:00Z' }]);
+  const rows = buildDailyReport([], 2026, 7, cashByDay);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].date, '2026-07-12');
+  assert.equal(rows[0].uangDiterima, 75_000);
+  assert.equal(rows[0].jumlahTransaksi, 0);
+});
+
+test('buildDailyReport: pembatalanHangus tanpa transaksi/uang masuk lain tetap memunculkan baris hari itu', () => {
+  const forfeitByDay = buildCancelForfeitByDay([{ amount: 15_000, cancel_forfeit_at: '2026-07-18T10:00:00Z' }]);
+  const rows = buildDailyReport([], 2026, 7, new Map(), [], forfeitByDay);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].date, '2026-07-18');
+  assert.equal(rows[0].pembatalanHangus, 15_000);
+  assert.equal(rows[0].totalPemasukan, 15_000);
+});
+
+test('buildDailyReport: bulan/tahun lain tidak ikut tercampur (isolasi per bulan)', () => {
+  const bookings = [
+    booking({ id: 'juni', start_date: '2026-06-30', total_price: 999_999, dp_paid: 999_999 }),
+    booking({ id: 'juli', start_date: '2026-07-01', total_price: 10_000, dp_paid: 10_000 }),
+    booking({ id: 'agustus', start_date: '2026-08-01', total_price: 888_888, dp_paid: 888_888 }),
+  ];
+  const rows = buildDailyReport(bookings, 2026, 7, new Map());
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].date, '2026-07-01');
+  assert.equal(rows[0].totalPemasukan, 10_000);
+});
+
+test('buildDailyReport: rincian diterimaPerMethod per hari, hari tanpa data -> breakdown nol', () => {
+  const cashByDay = buildCashReceivedByDay([{ amount: 50_000, paid_at: '2026-07-03T10:00:00Z' }]);
+  const methodByDay = buildPaymentMethodByDay([{ amount: 50_000, paid_at: '2026-07-03T10:00:00Z', method: 'qris' }]);
+  const rows = buildDailyReport([], 2026, 7, cashByDay, [], new Map(), undefined, methodByDay);
+  assert.equal(rows[0].diterimaPerMethod.qris, 50_000);
+  assert.equal(rows[0].diterimaPerMethod.tunai, 0);
+});
+
+test('buildDailyReport: tanpa diterimaPerMethodByDay (default) -> breakdown nol, tidak crash (regresi)', () => {
+  const bookings = [booking({ id: 'b1', start_date: '2026-07-05', total_price: 10_000, dp_paid: 10_000 })];
+  const rows = buildDailyReport(bookings, 2026, 7, new Map());
+  assert.deepEqual(rows[0].diterimaPerMethod, { tunai: 0, transfer: 0, qris: 0, tidakTercatat: 0 });
+});
+
+// PARITY WAJIB (poin 3 brief): jumlah SEMUA baris hari di bulan M harus
+// PERSIS sama dengan baris bulan M dari buildMonthlyReport, untuk SETIAP
+// kolom -- dataset campuran (lintas bulan, DP di bulan berbeda, refund
+// negatif, Jual Cepat, order jasa/is_service, forfeit, diskon/voucher/
+// potongan/biaya lain/denda dibebaskan/penalti).
+test('buildDailyReport PARITY buildMonthlyReport: dataset campuran, jumlah semua hari Juli == baris bulan Juli', () => {
+  const bookings = [
+    // 2 booking di HARI YANG SAMA (1 Juli) -- membuktikan agregasi per
+    // hari menjumlahkan semua booking hari itu, bukan cuma satu.
+    booking({
+      id: 'b1',
+      start_date: '2026-07-01',
+      total_price: 100_000,
+      dp_paid: 50_000,
+      penalties: [{ type: 'keterlambatan', amount: 20_000, item_id: null }],
+      extra_charges: [{ name: 'Ongkir', amount: 15_000 }],
+      discount_amount: 5_000,
+      voucher_discount_amount: 3_000,
+      manual_discount_amount: 2_000,
+    }),
+    booking({
+      id: 'b2',
+      start_date: '2026-07-01',
+      total_price: 80_000,
+      dp_paid: 80_000,
+      saleItems: [saleItem({ sale_item_id: 'headlamp', name: 'Headlamp', subtotal: 20_000, is_service: false })],
+      late_fee_waived_amount: 10_000,
+      late_fee_waived_reason: 'Pelanggan sudah mengabari',
+    }),
+    booking({
+      id: 'b3',
+      start_date: '2026-07-15',
+      total_price: 60_000,
+      dp_paid: 60_000,
+      penalties: [{ type: 'kerusakan-kehilangan', amount: 25_000, item_id: null }],
+    }),
+    // Lintas bulan (HARUS tidak ikut ke hitungan Juli sama sekali).
+    booking({ id: 'juni', start_date: '2026-06-30', total_price: 999_999, dp_paid: 999_999 }),
+    booking({ id: 'agustus', start_date: '2026-08-01', total_price: 888_888, dp_paid: 888_888 }),
+  ];
+
+  const sales = [
+    sale({ id: 's1', created_at: '2026-07-05T10:00:00+07:00', total_price: 30_000 }),
+    sale({
+      id: 's2',
+      created_at: '2026-07-05T20:00:00+07:00',
+      total_price: 20_000,
+      manual_discount_amount: 5_000,
+      lines: [{ sale_item_id: 'baterai', name: 'Baterai AA', quantity: 2, price_at_sale: 10_000, subtotal: 20_000, is_service: false }],
+    }),
+    sale({
+      id: 's3',
+      created_at: '2026-07-20T12:00:00+07:00',
+      total_price: 45_000,
+      lines: [{ sale_item_id: 'cuci-tenda', name: 'Jasa Cuci Tenda', quantity: 1, price_at_sale: 45_000, subtotal: 45_000, is_service: true }],
+    }),
+    // Lintas bulan (HARUS tidak ikut).
+    sale({ id: 's-juni', created_at: '2026-06-25T10:00:00+07:00', total_price: 777_777 }),
+  ];
+
+  const forfeits = [
+    { amount: 12_000, cancel_forfeit_at: '2026-07-10T09:00:00+07:00' },
+    // Lintas bulan (HARUS tidak ikut).
+    { amount: 8_000, cancel_forfeit_at: '2026-06-25T09:00:00+07:00' },
+  ];
+
+  const payments = [
+    { amount: 50_000, paid_at: '2026-07-01T09:00:00+07:00', method: 'tunai' },
+    { amount: -10_000, paid_at: '2026-07-01T14:00:00+07:00', method: 'transfer' }, // refund hari yang sama
+    { amount: 80_000, paid_at: '2026-07-01T09:30:00+07:00', method: null },
+    { amount: 60_000, paid_at: '2026-07-15T09:00:00+07:00', method: 'qris' },
+    // Lintas bulan (HARUS tidak ikut).
+    { amount: 99_999, paid_at: '2026-06-20T09:00:00+07:00', method: 'tunai' },
+  ];
+
+  const timezone = 'Asia/Jakarta';
+  const nonCancelledBookings = bookings; // fixture sudah 'selesai', tidak perlu disaring di sini
+  const nonCancelledSales = sales;
+
+  // --- Laporan Bulanan (dataset PENUH, lintas bulan) ---
+  const cashByMonth = buildCashReceivedByMonth(payments, timezone);
+  const forfeitByMonth = buildCancelForfeitByMonth(forfeits, timezone);
+  const monthlyRows = buildMonthlyReport(nonCancelledBookings, cashByMonth, nonCancelledSales, forfeitByMonth, timezone);
+  const juli = monthlyRows.find((r) => r.month === 7)!;
+
+  // --- Laporan Per Hari (caller SUDAH menyaring ke bulan Juli saja, pola sungguhan) ---
+  const bookingsJuli = nonCancelledBookings.filter((b) => b.start_date.startsWith('2026-07'));
+  const salesJuli = nonCancelledSales.filter((s) => toDateStrInTz(s.created_at, timezone).startsWith('2026-07'));
+  const paymentsJuli = payments.filter((p) => toDateStrInTz(p.paid_at, timezone).startsWith('2026-07'));
+  const forfeitsJuli = forfeits.filter((f) => toDateStrInTz(f.cancel_forfeit_at, timezone).startsWith('2026-07'));
+  const cashByDay = buildCashReceivedByDay(paymentsJuli, timezone);
+  const forfeitByDay = buildCancelForfeitByDay(forfeitsJuli, timezone);
+  const methodByDay = buildPaymentMethodByDay(paymentsJuli, timezone);
+  const dailyRows = buildDailyReport(bookingsJuli, 2026, 7, cashByDay, salesJuli, forfeitByDay, timezone, methodByDay);
+
+  // Sanity: baris hari yang diharapkan muncul (1, 5, 10, 15, 20 Juli).
+  assert.deepEqual(
+    dailyRows.map((r) => r.date).sort(),
+    ['2026-07-01', '2026-07-05', '2026-07-10', '2026-07-15', '2026-07-20'],
+  );
+
+  const numericColumns: (keyof typeof juli)[] = [
+    'pendapatanSewa',
+    'pendapatanBarang',
+    'pendapatanJasa',
+    'dendaTelat',
+    'dendaKerusakan',
+    'totalPemasukan',
+    'sudahDiterima',
+    'piutang',
+    'uangDiterima',
+    'diskon',
+    'voucher',
+    'potongan',
+    'dendaDibebaskanJumlah',
+    'dendaDibebaskanNilai',
+    'biayaLain',
+    'pembatalanHangus',
+    'potonganPenjualan',
+    'jumlahPenjualan',
+    'jumlahTransaksi',
+  ];
+  for (const col of numericColumns) {
+    const sumOfDays = dailyRows.reduce((sum, r) => sum + (r[col] as number), 0);
+    assert.equal(sumOfDays, juli[col] as number, `kolom ${col} tidak sama: harian=${sumOfDays}, bulanan=${juli[col]}`);
+  }
+
+  // Rincian per cara bayar (hanya ada di Per Hari) harus jumlah persis ke uangDiterima bulan itu.
+  const totalPerMethod = dailyRows.reduce(
+    (sum, r) => sum + r.diterimaPerMethod.tunai + r.diterimaPerMethod.transfer + r.diterimaPerMethod.qris + r.diterimaPerMethod.tidakTercatat,
+    0,
+  );
+  assert.equal(totalPerMethod, juli.uangDiterima);
 });

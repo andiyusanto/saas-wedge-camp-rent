@@ -1,22 +1,37 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BarChart3, Download, Package, TrendingDown, TrendingUp } from 'lucide-react';
-import { fetchHistoryBookings, fetchPaymentsInYear, fetchHistorySales, fetchCancelForfeitsInYear, fetchHeldMoneyDepositsTotal } from '../hooks/useHistory';
+import {
+  fetchHistoryBookings,
+  fetchPaymentsInYear,
+  fetchPaymentsInMonth,
+  fetchHistorySales,
+  fetchCancelForfeitsInYear,
+  fetchCancelForfeitsInMonth,
+  fetchHeldMoneyDepositsTotal,
+} from '../hooks/useHistory';
 import type { HistoryBooking, HistorySale } from '../hooks/useHistory';
 import { useItems } from '../hooks/useItems';
-import { formatIDR, formatItemDetails } from '../utils/formatters';
+import { formatIDR, formatItemDetails, formatDateIndo } from '../utils/formatters';
 import {
   buildMonthlyReport,
   buildCashReceivedByMonth,
   buildCancelForfeitByMonth,
+  buildCashReceivedByDay,
+  buildCancelForfeitByDay,
+  buildPaymentMethodByDay,
+  buildDailyReport,
   buildPerAlatReport,
   buildBarangJualReport,
   buildBarangJualTotals,
   formatKeterpakaianPersen,
 } from '../utils/reportAggregation';
-import type { MonthlyReportRow, PerAlatReportResult } from '../utils/reportAggregation';
+import type { MonthlyReportRow, DailyReportRow, PerAlatReportResult } from '../utils/reportAggregation';
 import { downloadLaporanExcel } from '../utils/historyExport';
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const MONTH_NAMES_FULL = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+];
 
 function lastDayOfMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -168,6 +183,121 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
   useEffect(() => setHighlightMonth(defaultHighlightMonth), [year]); // eslint-disable-line react-hooks/exhaustive-deps
   const highlightRow = monthlyRows.find((r) => r.month === highlightMonth);
 
+  // ---------------- A2. Laporan Per Hari (brief 2 Jan 2027) ----------------
+  // Pilihan tampilan Per Bulan (sudah ada di atas) / Per Hari -- dua
+  // tampilan berbagi tab "bulanan" yang sama (bukan tab ketiga baru),
+  // data Per Hari di-fetch TERPISAH/lazy (hanya saat tampilan 'hari'
+  // dipilih), bulan default bulan ini (poin 1 brief).
+  const [tampilan, setTampilan] = useState<'bulan' | 'hari'>('bulan');
+  const now2 = new Date();
+  const [hariYear, setHariYear] = useState(now2.getFullYear());
+  const [hariMonth, setHariMonth] = useState(now2.getMonth() + 1);
+  const [hariBookings, setHariBookings] = useState<HistoryBooking[]>([]);
+  const [hariSales, setHariSales] = useState<HistorySale[]>([]);
+  const [hariPayments, setHariPayments] = useState<{ amount: number; paid_at: string; method: string | null }[]>([]);
+  const [hariCancelForfeits, setHariCancelForfeits] = useState<{ amount: number; cancel_forfeit_at: string }[]>([]);
+  const [hariLoading, setHariLoading] = useState(true);
+  // Dipakai Unduh Excel (sheet "Per Hari") -- HANYA terisi setelah owner
+  // sungguhan membuka tampilan Per Hari minimal sekali (poin 7 brief:
+  // sheet cuma dibuat kalau ekspor mencakup data itu).
+  const [dailyRowsForExport, setDailyRowsForExport] = useState<DailyReportRow[] | undefined>(undefined);
+  const [dailyMonthLabelForExport, setDailyMonthLabelForExport] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (tampilan !== 'hari') return;
+    let cancelled = false;
+    setHariLoading(true);
+    const monthStr = String(hariMonth).padStart(2, '0');
+    const lastDay = new Date(Date.UTC(hariYear, hariMonth, 0)).getUTCDate();
+    const from = `${hariYear}-${monthStr}-01`;
+    const to = `${hariYear}-${monthStr}-${String(lastDay).padStart(2, '0')}`;
+    Promise.all([
+      fetchHistoryBookings(businessId, from, to, 'start_date'),
+      fetchHistorySales(businessId, from, to, businessTimezone),
+      fetchPaymentsInMonth(businessId, hariYear, hariMonth, businessTimezone),
+      fetchCancelForfeitsInMonth(businessId, hariYear, hariMonth, businessTimezone),
+    ]).then(([bookingsRes, salesRes, paymentsRes, cancelForfeitsRes]) => {
+      if (cancelled) return;
+      setHariBookings(bookingsRes.error ? [] : bookingsRes.rows);
+      setHariSales(salesRes.error ? [] : salesRes.rows);
+      setHariPayments(paymentsRes.error ? [] : paymentsRes.rows);
+      setHariCancelForfeits(cancelForfeitsRes.error ? [] : cancelForfeitsRes.rows);
+      setHariLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [businessId, businessTimezone, tampilan, hariYear, hariMonth]);
+
+  const hariSalesSelesai = useMemo(() => hariSales.filter((s) => s.status !== 'dibatalkan'), [hariSales]);
+
+  // Sama seperti cashReceivedByMonth di atas, tapi method-nya DIPERTAHANKAN
+  // (poin 4 brief -- rincian cara bayar, hanya untuk Per Hari). Order Jasa
+  // (sale_payments, bisa beberapa baris) vs Jual Cepat biasa (satu baris,
+  // payment_method top-level) -- pola persis cashReceivedByMonth.
+  const hariPaymentsWithMethod = useMemo(() => {
+    const salesAsPayments = hariSalesSelesai.flatMap((s) =>
+      s.serviceOrder
+        ? s.payments.map((p) => ({ amount: p.amount, paid_at: p.paid_at, method: p.method }))
+        : [{ amount: s.total_price, paid_at: s.created_at, method: s.payment_method }],
+    );
+    return [...hariPayments, ...salesAsPayments];
+  }, [hariPayments, hariSalesSelesai]);
+
+  const hariCashByDay = useMemo(() => buildCashReceivedByDay(hariPaymentsWithMethod, businessTimezone), [hariPaymentsWithMethod, businessTimezone]);
+  const hariMethodByDay = useMemo(() => buildPaymentMethodByDay(hariPaymentsWithMethod, businessTimezone), [hariPaymentsWithMethod, businessTimezone]);
+  const hariForfeitByDay = useMemo(() => buildCancelForfeitByDay(hariCancelForfeits, businessTimezone), [hariCancelForfeits, businessTimezone]);
+
+  const dailyRows = useMemo(
+    () =>
+      buildDailyReport(
+        hariBookings.filter((b) => b.status !== 'dibatalkan'),
+        hariYear,
+        hariMonth,
+        hariCashByDay,
+        hariSalesSelesai,
+        hariForfeitByDay,
+        businessTimezone,
+        hariMethodByDay,
+      ),
+    [hariBookings, hariYear, hariMonth, hariCashByDay, hariSalesSelesai, hariForfeitByDay, businessTimezone, hariMethodByDay],
+  );
+
+  useEffect(() => {
+    if (tampilan !== 'hari' || hariLoading) return;
+    setDailyRowsForExport(dailyRows);
+    setDailyMonthLabelForExport(`${MONTH_NAMES_FULL[hariMonth - 1]} ${hariYear}`);
+  }, [tampilan, hariLoading, dailyRows, hariMonth, hariYear]);
+
+  const hasBarangJualDataHarian = dailyRows.some((r) => r.pendapatanBarang + r.pendapatanJasa > 0);
+  const hasJasaDataHarian = dailyRows.some((r) => r.pendapatanJasa > 0);
+  const hasBiayaLainDataHarian = dailyRows.some((r) => r.biayaLain > 0);
+  const hasDiscountDataHarian = dailyRows.some((r) => r.diskon > 0);
+  const hasVoucherDataHarian = dailyRows.some((r) => r.voucher > 0);
+  const hasManualDiscountDataHarian = dailyRows.some((r) => r.potongan > 0);
+  const hasManualDiscountPenjualanHarian = dailyRows.some((r) => r.potonganPenjualan > 0);
+  const hasWaivedFeeDataHarian = dailyRows.some((r) => r.dendaDibebaskanJumlah > 0);
+  const hasPembatalanHangusDataHarian = dailyRows.some((r) => r.pembatalanHangus > 0);
+  const hasPenjualanDataHarian = dailyRows.some((r) => r.jumlahPenjualan > 0);
+  const hariTotalPemasukan = dailyRows.reduce((sum, r) => sum + r.totalPemasukan, 0);
+  const hariTotalUangDiterima = dailyRows.reduce((sum, r) => sum + r.uangDiterima, 0);
+  const [expandedDays, setExpandedDays] = useState<Set<string>>(new Set());
+  function toggleDay(date: string) {
+    setExpandedDays((prev) => {
+      const next = new Set(prev);
+      if (next.has(date)) next.delete(date);
+      else next.add(date);
+      return next;
+    });
+  }
+  function formatMethodBreakdownLine(b: DailyReportRow['diterimaPerMethod']): string {
+    const parts: string[] = [];
+    if (b.tunai > 0) parts.push(`Tunai ${formatIDR(b.tunai)}`);
+    if (b.transfer > 0) parts.push(`Transfer ${formatIDR(b.transfer)}`);
+    if (b.qris > 0) parts.push(`QRIS ${formatIDR(b.qris)}`);
+    if (b.tidakTercatat > 0) parts.push(`Tidak tercatat ${formatIDR(b.tidakTercatat)}`);
+    return parts.join(' · ');
+  }
 
   // ---------------- B. Laporan per alat ----------------
   type PeriodMode = 'bulan' | 'tahun' | 'rentang';
@@ -265,7 +395,16 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
   async function handleExport() {
     setExporting(true);
     try {
-      await downloadLaporanExcel({ year, monthlyRows, periodStart, periodEnd, perAlatResult, barangJualRows });
+      await downloadLaporanExcel({
+        year,
+        monthlyRows,
+        periodStart,
+        periodEnd,
+        perAlatResult,
+        barangJualRows,
+        dailyRows: dailyRowsForExport,
+        dailyMonthLabel: dailyMonthLabelForExport,
+      });
     } finally {
       setExporting(false);
     }
@@ -298,6 +437,23 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
 
       {reportTab === 'bulanan' ? (
         <div className="space-y-4">
+          {/* Pilihan tampilan Per Bulan/Per Hari (brief 2 Jan 2027, poin 1). */}
+          <div className="flex gap-2">
+            {(['bulan', 'hari'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTampilan(t)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                  tampilan === t ? 'bg-[#2B4739] text-[#FBFAF4] shadow-xs' : 'bg-[#F1EEE2] text-[#26302B] border border-[#DBD5C1] hover:bg-[#E6E1D2]'
+                }`}
+              >
+                {t === 'bulan' ? 'Per Bulan' : 'Per Hari'}
+              </button>
+            ))}
+          </div>
+
+          {tampilan === 'bulan' && (
           <div className="flex flex-wrap items-end gap-3 bg-[#FBFAF4] p-4 rounded-2xl border border-[#DBD5C1]">
             <label className="flex flex-col gap-1 text-xs text-[#6E6853]">
               Tahun
@@ -321,8 +477,9 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
               <span>{exporting ? 'Menyiapkan...' : 'Unduh Excel'}</span>
             </button>
           </div>
+          )}
 
-          {monthlyLoading ? (
+          {tampilan === 'bulan' && (monthlyLoading ? (
             <p className="text-sm text-[#6E6853]">Memuat...</p>
           ) : (
             <>
@@ -486,6 +643,192 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                 </table>
               </div>
             </>
+          ))}
+
+          {tampilan === 'hari' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-end gap-3 bg-[#FBFAF4] p-4 rounded-2xl border border-[#DBD5C1]">
+                <label className="flex flex-col gap-1 text-xs text-[#6E6853]">
+                  Bulan
+                  <select
+                    value={hariMonth}
+                    onChange={(e) => setHariMonth(Number(e.target.value))}
+                    className="px-3 py-1.5 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-xs font-bold"
+                  >
+                    {MONTH_NAMES_FULL.map((m, i) => (
+                      <option key={m} value={i + 1}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-xs text-[#6E6853]">
+                  Tahun
+                  <input
+                    type="number"
+                    value={hariYear}
+                    onChange={(e) => setHariYear(Number(e.target.value) || now2.getFullYear())}
+                    className="w-24 px-3 py-1.5 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-xs font-bold"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={handleExport}
+                  disabled={exporting || hariLoading || perAlatLoading}
+                  className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white text-[#2B4739] border border-[#2B4739] hover:bg-[#E8EFEA] font-bold text-xs transition disabled:opacity-50 shrink-0 ml-auto"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>{exporting ? 'Menyiapkan...' : 'Unduh Excel'}</span>
+                </button>
+              </div>
+
+              {hariLoading ? (
+                <p className="text-sm text-[#6E6853]">Memuat...</p>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                      <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Total Pemasukan — {MONTH_NAMES_FULL[hariMonth - 1]} {hariYear}</p>
+                      <p className="text-sm font-bold text-[#26302B]">{formatIDR(hariTotalPemasukan)}</p>
+                    </div>
+                    <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                      <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Uang Diterima (kas)</p>
+                      <p className="text-sm font-bold text-[#2B4739]">{formatIDR(hariTotalUangDiterima)}</p>
+                    </div>
+                  </div>
+
+                  <p className="text-[10px] text-[#6E6853] italic">
+                    Hari tanpa transaksi maupun uang masuk disembunyikan, terbaru di atas. Nilai sewa/denda/biaya
+                    lain/diskon/voucher mengikuti Mulai Sewa, Penjualan Barang/Jasa mengikuti tanggal dicatat, "Uang
+                    Diterima" (termasuk rincian cara bayar di bawah, untuk mencocokkan laci/QRIS) mengikuti tanggal
+                    pembayaran BENAR-BENAR dicatat — dua basis ini tidak harus sama, sama seperti catatan Per Bulan
+                    di atas.
+                  </p>
+
+                  {dailyRows.length === 0 ? (
+                    <p className="text-sm text-[#6E6853] italic">Tidak ada transaksi maupun uang masuk di bulan ini.</p>
+                  ) : (
+                    <>
+                      {/* Tampilan HP: kartu per hari yang bisa dibuka/ditutup (brief poin 5). */}
+                      <div className="sm:hidden space-y-2">
+                        {dailyRows.map((row) => {
+                          const isOpen = expandedDays.has(row.date);
+                          const methodLine = formatMethodBreakdownLine(row.diterimaPerMethod);
+                          return (
+                            <div key={row.date} className="bg-[#FBFAF4] rounded-2xl border border-[#DBD5C1] overflow-hidden">
+                              <button
+                                type="button"
+                                onClick={() => toggleDay(row.date)}
+                                className="w-full text-left p-3 flex flex-col gap-1"
+                              >
+                                <span className="text-xs font-bold text-[#26302B]">{formatDateIndo(row.date, true)}</span>
+                                <span className="text-sm font-bold text-[#26302B]">Total Pemasukan: {formatIDR(row.totalPemasukan)}</span>
+                                <span className="text-xs font-bold text-[#2B4739]">Uang Diterima: {formatIDR(row.uangDiterima)}</span>
+                                {methodLine && <span className="text-[10px] text-[#6E6853]">{methodLine}</span>}
+                              </button>
+                              {isOpen && (
+                                <div className="px-3 pb-3 space-y-1 text-xs border-t border-[#E6E1D2] pt-2">
+                                  <div className="flex justify-between"><span className="text-[#6E6853]">Pendapatan Sewa</span><span>{formatIDR(row.pendapatanSewa)}</span></div>
+                                  {hasBarangJualDataHarian && <div className="flex justify-between"><span className="text-[#6E6853]">Penjualan Barang</span><span>{formatIDR(row.pendapatanBarang)}</span></div>}
+                                  {hasJasaDataHarian && <div className="flex justify-between"><span className="text-[#6E6853]">Pendapatan Jasa</span><span>{formatIDR(row.pendapatanJasa)}</span></div>}
+                                  {hasDiscountDataHarian && <div className="flex justify-between"><span className="text-[#6E6853]">Diskon</span><span className="text-[#A65C2A]">{formatIDR(row.diskon)}</span></div>}
+                                  {hasVoucherDataHarian && <div className="flex justify-between"><span className="text-[#6E6853]">Voucher</span><span className="text-[#A65C2A]">{formatIDR(row.voucher)}</span></div>}
+                                  {hasManualDiscountDataHarian && <div className="flex justify-between"><span className="text-[#6E6853]">Potongan</span><span className="text-[#A65C2A]">{formatIDR(row.potongan)}</span></div>}
+                                  {hasManualDiscountPenjualanHarian && <div className="flex justify-between"><span className="text-[#6E6853]">Potongan Penjualan</span><span className="text-[#A65C2A]">{formatIDR(row.potonganPenjualan)}</span></div>}
+                                  <div className="flex justify-between"><span className="text-[#6E6853]">Denda Telat</span><span>{formatIDR(row.dendaTelat)}</span></div>
+                                  <div className="flex justify-between"><span className="text-[#6E6853]">Denda Rusak/Hilang</span><span>{formatIDR(row.dendaKerusakan)}</span></div>
+                                  {hasBiayaLainDataHarian && <div className="flex justify-between"><span className="text-[#6E6853]">Biaya Lain</span><span>{formatIDR(row.biayaLain)}</span></div>}
+                                  {hasPembatalanHangusDataHarian && <div className="flex justify-between"><span className="text-[#6E6853]">Pendapatan dari Pembatalan</span><span>{formatIDR(row.pembatalanHangus)}</span></div>}
+                                  {hasWaivedFeeDataHarian && (
+                                    <div className="flex justify-between">
+                                      <span className="text-[#6E6853]">Denda Dibebaskan</span>
+                                      <span className="text-[#A65C2A]">{row.dendaDibebaskanJumlah > 0 ? `${row.dendaDibebaskanJumlah}x (${formatIDR(row.dendaDibebaskanNilai)})` : '-'}</span>
+                                    </div>
+                                  )}
+                                  <div className="flex justify-between font-bold"><span className="text-[#26302B]">Sudah Diterima</span><span>{formatIDR(row.sudahDiterima)}</span></div>
+                                  <div className="flex justify-between"><span className="text-[#6E6853]">Belum Lunas</span><span>{formatIDR(row.piutang)}</span></div>
+                                  <div className="flex justify-between"><span className="text-[#6E6853]">Jumlah Transaksi</span><span>{row.jumlahTransaksi}</span></div>
+                                  {hasPenjualanDataHarian && <div className="flex justify-between"><span className="text-[#6E6853]">Jumlah Penjualan</span><span>{row.jumlahPenjualan}</span></div>}
+                                  <div className="flex justify-between"><span className="text-[#6E6853]">Rata-rata</span><span>{row.rataRata == null ? '-' : formatIDR(row.rataRata)}</span></div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Tampilan desktop: tabel penuh (brief poin 5). */}
+                      <div className="hidden sm:block bg-[#FBFAF4] rounded-2xl border border-[#DBD5C1] overflow-x-auto">
+                        <table className="w-full text-xs min-w-[900px]">
+                          <thead>
+                            <tr className="border-b border-[#DBD5C1] text-left text-[#6E6853]">
+                              <th className="p-2.5 font-semibold">Tanggal</th>
+                              <th className="p-2.5 font-semibold text-right">Pendapatan Sewa</th>
+                              {hasBarangJualDataHarian && <th className="p-2.5 font-semibold text-right">Penjualan Barang</th>}
+                              {hasJasaDataHarian && <th className="p-2.5 font-semibold text-right">Pendapatan Jasa</th>}
+                              {hasDiscountDataHarian && <th className="p-2.5 font-semibold text-right">Diskon</th>}
+                              {hasVoucherDataHarian && <th className="p-2.5 font-semibold text-right">Voucher</th>}
+                              {hasManualDiscountDataHarian && <th className="p-2.5 font-semibold text-right">Potongan</th>}
+                              {hasManualDiscountPenjualanHarian && <th className="p-2.5 font-semibold text-right">Potongan Penjualan</th>}
+                              <th className="p-2.5 font-semibold text-right">Denda Telat</th>
+                              <th className="p-2.5 font-semibold text-right">Denda Rusak/Hilang</th>
+                              {hasBiayaLainDataHarian && <th className="p-2.5 font-semibold text-right">Biaya Lain</th>}
+                              {hasPembatalanHangusDataHarian && <th className="p-2.5 font-semibold text-right">Pendapatan dari Pembatalan</th>}
+                              {hasWaivedFeeDataHarian && <th className="p-2.5 font-semibold text-right">Denda Dibebaskan</th>}
+                              <th className="p-2.5 font-semibold text-right">Total Pemasukan</th>
+                              <th className="p-2.5 font-semibold text-right">Sudah Diterima</th>
+                              <th className="p-2.5 font-semibold text-right">Belum Lunas</th>
+                              <th className="p-2.5 font-semibold text-right">Uang Diterima</th>
+                              <th className="p-2.5 font-semibold text-right">Tunai</th>
+                              <th className="p-2.5 font-semibold text-right">Transfer</th>
+                              <th className="p-2.5 font-semibold text-right">QRIS</th>
+                              <th className="p-2.5 font-semibold text-right">Tidak Tercatat</th>
+                              <th className="p-2.5 font-semibold text-right">Jumlah Transaksi</th>
+                              <th className="p-2.5 font-semibold text-right">Rata-rata</th>
+                              {hasPenjualanDataHarian && <th className="p-2.5 font-semibold text-right">Jumlah Penjualan</th>}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {dailyRows.map((row) => (
+                              <tr key={row.date} className="border-b border-[#E6E1D2] last:border-0">
+                                <td className="p-2.5 font-bold text-[#26302B] whitespace-nowrap">{formatDateIndo(row.date, true)}</td>
+                                <td className="p-2.5 text-right">{formatIDR(row.pendapatanSewa)}</td>
+                                {hasBarangJualDataHarian && <td className="p-2.5 text-right">{formatIDR(row.pendapatanBarang)}</td>}
+                                {hasJasaDataHarian && <td className="p-2.5 text-right">{formatIDR(row.pendapatanJasa)}</td>}
+                                {hasDiscountDataHarian && <td className="p-2.5 text-right text-[#A65C2A]">{formatIDR(row.diskon)}</td>}
+                                {hasVoucherDataHarian && <td className="p-2.5 text-right text-[#A65C2A]">{formatIDR(row.voucher)}</td>}
+                                {hasManualDiscountDataHarian && <td className="p-2.5 text-right text-[#A65C2A]">{formatIDR(row.potongan)}</td>}
+                                {hasManualDiscountPenjualanHarian && <td className="p-2.5 text-right text-[#A65C2A]">{formatIDR(row.potonganPenjualan)}</td>}
+                                <td className="p-2.5 text-right">{formatIDR(row.dendaTelat)}</td>
+                                <td className="p-2.5 text-right">{formatIDR(row.dendaKerusakan)}</td>
+                                {hasBiayaLainDataHarian && <td className="p-2.5 text-right">{formatIDR(row.biayaLain)}</td>}
+                                {hasPembatalanHangusDataHarian && <td className="p-2.5 text-right">{formatIDR(row.pembatalanHangus)}</td>}
+                                {hasWaivedFeeDataHarian && (
+                                  <td className="p-2.5 text-right text-[#A65C2A]">
+                                    {row.dendaDibebaskanJumlah > 0 ? `${row.dendaDibebaskanJumlah}x (${formatIDR(row.dendaDibebaskanNilai)})` : '-'}
+                                  </td>
+                                )}
+                                <td className="p-2.5 text-right font-bold text-[#26302B]">{formatIDR(row.totalPemasukan)}</td>
+                                <td className="p-2.5 text-right">{formatIDR(row.sudahDiterima)}</td>
+                                <td className="p-2.5 text-right">{formatIDR(row.piutang)}</td>
+                                <td className="p-2.5 text-right font-bold text-[#2B4739]">{formatIDR(row.uangDiterima)}</td>
+                                <td className="p-2.5 text-right">{row.diterimaPerMethod.tunai > 0 ? formatIDR(row.diterimaPerMethod.tunai) : '-'}</td>
+                                <td className="p-2.5 text-right">{row.diterimaPerMethod.transfer > 0 ? formatIDR(row.diterimaPerMethod.transfer) : '-'}</td>
+                                <td className="p-2.5 text-right">{row.diterimaPerMethod.qris > 0 ? formatIDR(row.diterimaPerMethod.qris) : '-'}</td>
+                                <td className="p-2.5 text-right">{row.diterimaPerMethod.tidakTercatat > 0 ? formatIDR(row.diterimaPerMethod.tidakTercatat) : '-'}</td>
+                                <td className="p-2.5 text-right">{row.jumlahTransaksi}</td>
+                                <td className="p-2.5 text-right">{row.rataRata == null ? '-' : formatIDR(row.rataRata)}</td>
+                                {hasPenjualanDataHarian && <td className="p-2.5 text-right">{row.jumlahPenjualan}</td>}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+            </div>
           )}
         </div>
       ) : (

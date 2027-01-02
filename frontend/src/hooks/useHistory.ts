@@ -329,28 +329,27 @@ export async function fetchHistoryBookings(
 // -- itu sudah benar secara aritmatika (refund pada booking yang
 // dibatalkan menetralkan payment aslinya di bulan yang sama), tidak perlu
 // join ke `bookings.status` untuk itu.
-export async function fetchPaymentsInYear(
+// Diekstrak (brief Laporan per hari, 2 Jan 2027) supaya fetchPaymentsInYear
+// (tahun) dan fetchPaymentsInMonth (bulan, baru, dipakai Laporan Per Hari)
+// berbagi pagination/logika yang SAMA PERSIS -- cuma rentang [fromTs,toTs]
+// yang beda, bukan rumus kedua. `method` ditambahkan ke select (sebelumnya
+// tidak diambil sama sekali -- tidak dibutuhkan Laporan Bulanan) untuk
+// rincian "Uang Diterima per cara bayar" yang HANYA tampil di Per Hari.
+async function fetchBookingPaymentsInRange(
   businessId: string,
-  year: number,
-  // Perbaikan bug tanggal dari timestamp UTC (brief 18 Des 2026) --
-  // batas tahun SEKARANG disertai offset zona RENTAL (mis. "+07:00"),
-  // bukan naive timestamp yang dibaca Postgres sebagai UTC. Opsional,
-  // default 'Asia/Jakarta' (WIB) -- regresi aman untuk pemanggil lama.
-  timezone?: string | null,
-): Promise<{ rows: { amount: number; paid_at: string }[]; error: string | null }> {
+  fromTs: string,
+  toTs: string,
+): Promise<{ rows: { amount: number; paid_at: string; method: string | null }[]; error: string | null }> {
   if (!supabase) return { rows: [], error: null };
 
   const PAGE_SIZE = 1000;
-  const tzOffset = tzOffsetSuffix(timezone);
-  const from = `${year}-01-01T00:00:00${tzOffset}`;
-  const to = `${year}-12-31T23:59:59.999${tzOffset}`;
 
   const { count, error: countError } = await supabase
     .from('booking_payments')
     .select('id', { count: 'exact', head: true })
     .eq('business_id', businessId)
-    .gte('paid_at', from)
-    .lte('paid_at', to);
+    .gte('paid_at', fromTs)
+    .lte('paid_at', toTs);
   if (countError) return { rows: [], error: countError.message };
 
   const totalPages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE));
@@ -359,10 +358,10 @@ export async function fetchPaymentsInYear(
       const offset = pageIndex * PAGE_SIZE;
       return supabase!
         .from('booking_payments')
-        .select('amount, paid_at, id')
+        .select('amount, paid_at, method, id')
         .eq('business_id', businessId)
-        .gte('paid_at', from)
-        .lte('paid_at', to)
+        .gte('paid_at', fromTs)
+        .lte('paid_at', toTs)
         .order('paid_at', { ascending: true })
         .order('id', { ascending: true })
         .range(offset, offset + PAGE_SIZE - 1);
@@ -372,8 +371,42 @@ export async function fetchPaymentsInYear(
   const firstError = pageResults.find((r) => r.error)?.error;
   if (firstError) return { rows: [], error: firstError.message };
 
-  const rows = pageResults.flatMap((r) => (r.data ?? []) as { amount: number; paid_at: string }[]);
+  const rows = pageResults.flatMap((r) => (r.data ?? []) as { amount: number; paid_at: string; method: string | null }[]);
   return { rows, error: null };
+}
+
+export async function fetchPaymentsInYear(
+  businessId: string,
+  year: number,
+  // Perbaikan bug tanggal dari timestamp UTC (brief 18 Des 2026) --
+  // batas tahun SEKARANG disertai offset zona RENTAL (mis. "+07:00"),
+  // bukan naive timestamp yang dibaca Postgres sebagai UTC. Opsional,
+  // default 'Asia/Jakarta' (WIB) -- regresi aman untuk pemanggil lama.
+  timezone?: string | null,
+): Promise<{ rows: { amount: number; paid_at: string; method: string | null }[]; error: string | null }> {
+  const tzOffset = tzOffsetSuffix(timezone);
+  const from = `${year}-01-01T00:00:00${tzOffset}`;
+  const to = `${year}-12-31T23:59:59.999${tzOffset}`;
+  return fetchBookingPaymentsInRange(businessId, from, to);
+}
+
+// Laporan Per Hari (brief 2 Jan 2027, keputusan
+// research/keputusan/2026-12-20-laporan-per-hari-januari.md, peminta
+// Varisha) -- pola PERSIS fetchPaymentsInYear di atas, cuma rentang satu
+// BULAN (month 1-12) bukan satu tahun, supaya fetch-nya tidak perlu
+// menarik data setahun penuh hanya untuk menampilkan satu bulan.
+export async function fetchPaymentsInMonth(
+  businessId: string,
+  year: number,
+  month: number,
+  timezone?: string | null,
+): Promise<{ rows: { amount: number; paid_at: string; method: string | null }[]; error: string | null }> {
+  const tzOffset = tzOffsetSuffix(timezone);
+  const monthStr = String(month).padStart(2, '0');
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const from = `${year}-${monthStr}-01T00:00:00${tzOffset}`;
+  const to = `${year}-${monthStr}-${String(lastDay).padStart(2, '0')}T23:59:59.999${tzOffset}`;
+  return fetchBookingPaymentsInRange(businessId, from, to);
 }
 
 // DP hangus saat batal (Bagian B Gelombang 3, migration 088) -- basis
@@ -381,27 +414,25 @@ export async function fetchPaymentsInYear(
 // cancelled_at -- pola persis fetchPaymentsInYear di atas, booking yang
 // forfeit-nya diputuskan beda bulan/tahun dari start_date-nya tetap
 // terhitung di bulan keputusan.
-export async function fetchCancelForfeitsInYear(
+// Diekstrak (brief Laporan per hari, 2 Jan 2027) -- pola sama
+// fetchBookingPaymentsInRange di atas, dipakai fetchCancelForfeitsInYear
+// (tahun) dan fetchCancelForfeitsInMonth (bulan, baru).
+async function fetchCancelForfeitsInRange(
   businessId: string,
-  year: number,
-  // Perbaikan bug tanggal dari timestamp UTC (brief 18 Des 2026) -- lihat
-  // catatan fetchPaymentsInYear di atas.
-  timezone?: string | null,
+  fromTs: string,
+  toTs: string,
 ): Promise<{ rows: { amount: number; cancel_forfeit_at: string }[]; error: string | null }> {
   if (!supabase) return { rows: [], error: null };
 
   const PAGE_SIZE = 1000;
-  const tzOffset = tzOffsetSuffix(timezone);
-  const from = `${year}-01-01T00:00:00${tzOffset}`;
-  const to = `${year}-12-31T23:59:59.999${tzOffset}`;
 
   const { count, error: countError } = await supabase
     .from('bookings')
     .select('id', { count: 'exact', head: true })
     .eq('business_id', businessId)
     .gt('cancel_forfeit_amount', 0)
-    .gte('cancel_forfeit_at', from)
-    .lte('cancel_forfeit_at', to);
+    .gte('cancel_forfeit_at', fromTs)
+    .lte('cancel_forfeit_at', toTs);
   if (countError) return { rows: [], error: countError.message };
 
   const totalPages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE));
@@ -413,8 +444,8 @@ export async function fetchCancelForfeitsInYear(
         .select('id, cancel_forfeit_amount, cancel_forfeit_at')
         .eq('business_id', businessId)
         .gt('cancel_forfeit_amount', 0)
-        .gte('cancel_forfeit_at', from)
-        .lte('cancel_forfeit_at', to)
+        .gte('cancel_forfeit_at', fromTs)
+        .lte('cancel_forfeit_at', toTs)
         .order('cancel_forfeit_at', { ascending: true })
         .order('id', { ascending: true })
         .range(offset, offset + PAGE_SIZE - 1);
@@ -428,6 +459,34 @@ export async function fetchCancelForfeitsInYear(
     (r) => (r.data ?? []) as { cancel_forfeit_amount: number; cancel_forfeit_at: string }[],
   ).map((row) => ({ amount: row.cancel_forfeit_amount, cancel_forfeit_at: row.cancel_forfeit_at }));
   return { rows, error: null };
+}
+
+export async function fetchCancelForfeitsInYear(
+  businessId: string,
+  year: number,
+  // Perbaikan bug tanggal dari timestamp UTC (brief 18 Des 2026) -- lihat
+  // catatan fetchPaymentsInYear di atas.
+  timezone?: string | null,
+): Promise<{ rows: { amount: number; cancel_forfeit_at: string }[]; error: string | null }> {
+  const tzOffset = tzOffsetSuffix(timezone);
+  const from = `${year}-01-01T00:00:00${tzOffset}`;
+  const to = `${year}-12-31T23:59:59.999${tzOffset}`;
+  return fetchCancelForfeitsInRange(businessId, from, to);
+}
+
+// Laporan Per Hari (brief 2 Jan 2027) -- pola sama fetchPaymentsInMonth.
+export async function fetchCancelForfeitsInMonth(
+  businessId: string,
+  year: number,
+  month: number,
+  timezone?: string | null,
+): Promise<{ rows: { amount: number; cancel_forfeit_at: string }[]; error: string | null }> {
+  const tzOffset = tzOffsetSuffix(timezone);
+  const monthStr = String(month).padStart(2, '0');
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const from = `${year}-${monthStr}-01T00:00:00${tzOffset}`;
+  const to = `${year}-${monthStr}-${String(lastDay).padStart(2, '0')}T23:59:59.999${tzOffset}`;
+  return fetchCancelForfeitsInRange(businessId, from, to);
 }
 
 export type HistoryDepositRow = { type: string; amount: number | null; status: string };
