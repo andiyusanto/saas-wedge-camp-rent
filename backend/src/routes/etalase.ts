@@ -945,6 +945,7 @@ export function renderStatusPage(data: BookingRequestStatus, req: import('expres
 <meta name="theme-color" content="#2B4739" />
 <meta name="referrer" content="no-referrer" />
 <meta name="robots" content="noindex,nofollow" />
+<link rel="canonical" href="${escapeHtml(statusPageUrl)}" />
 <title>Status Pesanan — Sewalog</title>
 <link rel="icon" href="${escapeHtml(faviconUrl(data.logo_url))}" />
 <meta property="og:type" content="website" />
