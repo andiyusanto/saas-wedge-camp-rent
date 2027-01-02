@@ -347,7 +347,9 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           Lupa password? Tekan <Ui>Lupa Password?</Ui> di halaman login, isi email, lalu tekan <Ui>Kirim Link</Ui>.
           Cek inbox (termasuk folder spam) untuk link reset. Belum masuk dalam 5 menit? Pastikan emailnya sama
           dengan yang dipakai saat daftar, tekan <Ui>Kirim Ulang</Ui>, atau hubungi kami via WhatsApp lewat tautan di
-          layar yang sama. Klik link resetnya untuk masuk ke layar <Ui>Buat Password Baru</Ui>, isi password baru,
+          layar yang sama. Tombol <Ui>Kirim Ulang</Ui> ini (sama juga untuk kirim ulang email konfirmasi saat daftar)
+          nonaktif selama 60 detik setelah email terkirim — hitungan mundurnya tampil di tombolnya sendiri, dan
+          tetap berjalan walau halaman di-refresh. Klik link resetnya untuk masuk ke layar <Ui>Buat Password Baru</Ui>, isi password baru,
           dan langsung masuk memakainya. Berlaku sama untuk pemilik maupun karyawan — password itu urusan akun login,
           bukan peran usaha. Ikon mata di kolom password (Masuk, Daftar, dan Buat Password Baru) menampilkan
           sementara ketikan password kalau ditekan.
