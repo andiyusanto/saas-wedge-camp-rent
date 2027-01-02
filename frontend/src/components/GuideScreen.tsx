@@ -1290,6 +1290,15 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           lihat transaksi berdasarkan kapan STAFF MENCATATNYA ke sistem — berguna misalnya untuk mencocokkan ke kas
           hari ini (semua yang dicatat hari ini, apa pun tanggal mulai sewanya).
         </p>
+        <Note>
+          Ketik <Ui>kode transaksi</Ui> (mis. <Ui>SWL-20261220-12</Ui> atau <Ui>JL-20261220-3</Ui>) di kotak{' '}
+          <Ui>Cari</Ui> dan hasilnya langsung tampil di section <Ui>Hasil cari nomor (di luar filter tanggal)</Ui>{' '}
+          di atas tabel — pencarian ini mengabaikan rentang Dari/Sampai, Jenis, Status, dan{' '}
+          <Ui>Tampilkan dibatalkan</Ui> sepenuhnya, jadi transaksi yang tanggalnya di luar rentang atau sudah
+          dibatalkan tetap ketemu. Tombol <Ui>Nota</Ui>/<Ui>Detail</Ui> di situ sama seperti di tabel biasa. Cari
+          pakai nama pelanggan atau nomor WA TIDAK berubah — tetap mengikuti filter seperti biasa di tabel di
+          bawahnya.
+        </Note>
         <FieldsTable
           rows={[
             {
