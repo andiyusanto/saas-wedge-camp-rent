@@ -1430,6 +1430,14 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           Ekspor <Ui>Unduh Excel</Ui> menambahkan sheet <Ui>Per Hari</Ui> kalau kamu sempat membuka tampilan ini.
         </Note>
         <Note>
+          Grafik di <Ui>Per Bulan</Ui> dan <Ui>Per Hari</Ui> berwarna sesuai jenis pemasukan — Sewa (hijau), Barang
+          (cokelat), Jasa (biru keabu-abuan), Denda (merah, telat + rusak/hilang digabung), Lainnya (abu-abu kecokelatan,
+          biaya lain + pendapatan dari pembatalan digabung) — warna yang tidak ada datanya di periode itu tidak
+          ditampilkan di legenda. Arahkan atau ketuk salah satu batang untuk melihat rincian tiap warna; di grafik{' '}
+          <Ui>Per Hari</Ui>, label tanggal di HP cuma tampil untuk tanggal 1/5/10/15/20/25/akhir bulan supaya tidak
+          penuh, tapi SEMUA hari tetap ada batangnya (hari kosong tampil sebagai batang kosong, bukan hilang).
+        </Note>
+        <Note>
           Kolom <Ui>Penjualan Barang</Ui> dan <Ui>Pendapatan Jasa</Ui> di <Ui>Pemasukan per Bulan</Ui> dipisah dua
           kolom berbeda (Pendapatan Jasa cuma muncul kalau usahamu punya Order Jasa) — masing-masing cuma tampil
           kalau pernah ada datanya di tahun itu. Di <Ui>Laporan per Alat</Ui>, ringkasan Penjualan Barang juga ikut
