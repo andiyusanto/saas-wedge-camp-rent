@@ -142,6 +142,9 @@ keluhan dapat disampaikan ke WhatsApp 0896-4945-4000 atau support@sewalog.com.
 
 *Berlaku sejak: 25 Oktober 2026 — terakhir diperbarui: 2 Januari 2027*
 
+Di halaman ini, "kamu" berarti pemilik atau pengelola rental yang memakai Sewalog. Penyewa (pelanggan
+rental) selalu kami sebut "penyewa".
+
 ## 1. Siapa kami
 
 Sewalog dikelola oleh PT MARKABAM NOTODESUN DIGITAL.
@@ -237,7 +240,7 @@ memperpanjang layanan, data disimpan paling lama **3 bulan** sejak itu,
 lalu dihapus permanen. Kamu juga dapat meminta
 penghapusan lebih cepat (lihat Bagian 7).
 
-## 7. Hak kamu
+## 7. Hak kamu (pemilik rental)
 
 Kamu dapat meminta untuk melihat, memperbaiki, menyalin, atau menghapus
 data usaha kamu dengan menghubungi kami. Penyewa yang datanya dicatat oleh
