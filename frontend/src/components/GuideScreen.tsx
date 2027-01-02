@@ -479,6 +479,12 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           Foto yang sudah ada sebelumnya tidak hilang kalau kamu tidak memilih foto baru.
         </Note>
         <Note>
+          Lupa memotret saat barang diambil? Kartu transaksi di <Ui>Transaksi Aktif</Ui> (untuk transaksi yang belum
+          selesai/belum dibatalkan) selalu punya tombol <Ui>+ Tambah foto penyewa</Ui> atau <Ui>Ganti foto</Ui> —
+          pemilik maupun karyawan boleh memakainya kapan saja, tidak harus tepat saat barang diambil. Foto lama yang
+          diganti tidak bisa dikembalikan lagi lewat aplikasi.
+        </Note>
+        <Note>
           Denda keterlambatan dan denda kerusakan/kehilangan sengaja ditampilkan sebagai dua angka terpisah, tidak
           digabung. Pemilik usaha bisa langsung tahu penyebabnya tanpa membuka rincian lebih dulu.
         </Note>
