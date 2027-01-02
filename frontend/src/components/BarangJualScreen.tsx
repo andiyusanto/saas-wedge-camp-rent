@@ -11,6 +11,7 @@ import { apiFetch } from '../lib/api';
 import { matchesSearchQuery } from '../utils/search';
 import { MoneyInput } from './MoneyInput';
 import { numberToCanonicalDigits } from '../utils/money';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 // Barang Jual (habis pakai), v1 (brief 16 Nov 2026, migration 066) --
 // usulan Campease Outdoor: baterai, jas hujan, hand warmer, dkk, dijual
@@ -71,7 +72,8 @@ function SaleItemFormModal({
       });
       set('image_url', body.url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mengunggah gambar.');
+      console.error('BarangJualScreen handleUploadImage', err);
+      setError(toFriendlyErrorMessage(err, 'save'));
     } finally {
       setUploadingImage(false);
     }

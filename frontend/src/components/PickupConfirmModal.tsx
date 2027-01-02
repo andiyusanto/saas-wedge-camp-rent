@@ -7,7 +7,7 @@ import { depositLabel, computeRemainingBalance, formatDateIndo, formatIDR, today
 import { MoneyInput } from './MoneyInput';
 import { numberToCanonicalDigits } from '../utils/money';
 import { uploadCustomerPhoto } from '../utils/customerPhotoUpload';
-import { translateNetworkError } from '../utils/retryableError';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 type DepositType = '' | 'ktp' | 'sim' | 'stnk' | 'paspor' | 'uang' | 'lainnya';
 
@@ -129,7 +129,7 @@ export function PickupConfirmModal({
       setCustomerPhotoPreview(previewDataUrl);
     } catch (err) {
       if (photoUploadForBookingId.current !== uploadingForId || booking?.id !== uploadingForId) return;
-      { const message = err instanceof Error ? err.message : 'Gagal mengunggah foto.'; setPhotoUploadError(translateNetworkError({ message }, 'save') ?? message); }
+      { console.error('PickupConfirmModal upload foto', err); setPhotoUploadError(toFriendlyErrorMessage(err, 'save')); }
     } finally {
       if (photoUploadForBookingId.current === uploadingForId) setUploadingPhoto(false);
     }

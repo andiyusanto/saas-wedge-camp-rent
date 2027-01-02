@@ -13,6 +13,7 @@ import { resizeImageToDataUrl } from '../utils/imageResize';
 import { apiFetch } from '../lib/api';
 import { matchesSearchQuery } from '../utils/search';
 import { MoneyInput } from './MoneyInput';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 import { numberToCanonicalDigits } from '../utils/money';
 
 // Paket Alat Tahap 1 (brief 15 Nov 2026, migration 064) — Katalog Paket.
@@ -118,7 +119,8 @@ function BundleFormModal({
       });
       setForm((p) => ({ ...p, image_url: body.url }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mengunggah gambar.');
+      console.error('BundlesScreen handleUploadImage', err);
+      setError(toFriendlyErrorMessage(err, 'save'));
     } finally {
       setUploadingImage(false);
     }

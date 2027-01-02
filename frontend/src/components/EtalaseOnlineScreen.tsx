@@ -19,6 +19,7 @@ import { snapshotFromPage, snapshotForNewPage, serializeEtalaseSnapshot } from '
 import type { EtalaseSnapshot } from '../utils/etalaseSnapshot';
 import { UnsavedChangesBar } from './UnsavedChangesBar';
 import { registerUnsavedChangesGuard } from '../lib/unsavedChangesGuard';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -278,7 +279,8 @@ export function EtalaseOnlineScreen({
       });
       setQrisImageUrl(body.url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mengunggah gambar QRIS.');
+      console.error('EtalaseOnlineScreen handleUploadQris', err);
+      setError(toFriendlyErrorMessage(err, 'save'));
     } finally {
       setUploadingQris(false);
     }

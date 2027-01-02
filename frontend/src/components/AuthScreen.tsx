@@ -8,6 +8,7 @@ import { isDemoAccountEmail } from '../utils/demo';
 import { suggestEmailDomain } from '../utils/emailTypo';
 import { PasswordInput } from './PasswordInput';
 import { useResendCooldown } from '../hooks/useResendCooldown';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 import {
   translateAuthError,
   isEmailNotConfirmedError,
@@ -317,8 +318,9 @@ function AuthForm({
       setMode('masuk');
       setMessage('Data demo sudah siap. Tekan Masuk untuk lihat.');
     } catch (err) {
+      console.error('AuthScreen reset demo', err);
       setMessage(null);
-      setError(`Reset data demo gagal: ${(err as Error).message}. Coba lagi sebentar lagi.`);
+      setError(`Reset data demo gagal: ${toFriendlyErrorMessage(err, 'save')}`);
     } finally {
       setResettingDemo(false);
     }

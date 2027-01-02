@@ -4,6 +4,7 @@ import type { Session } from '@supabase/supabase-js';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
 import { apiFetch } from '../lib/api';
 import { TRANSACTION_NOTE_MAX_LENGTH } from './NewBookingModal';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 // Catatan Transaksi (16 Des 2026, migration 095, peminta Varisha Outdoor)
 // -- ubah/hapus catatan setelah transaksi dicatat (mis. pelanggan ganti
@@ -55,7 +56,8 @@ export function NoteEditModal({
       await onSaved(res.note ?? null);
       onClose();
     } catch (err) {
-      setError((err as Error).message || 'Gagal menyimpan catatan');
+      console.error('NoteEditModal submit', err);
+      setError(toFriendlyErrorMessage(err, 'save'));
       setSaving(false);
     }
   }

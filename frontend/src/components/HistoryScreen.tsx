@@ -19,6 +19,7 @@ import { apiFetch } from '../lib/api';
 import { NoteEditModal } from './NoteEditModal';
 import { supabase } from '../lib/supabaseClient';
 import type { HistoryBooking, HistorySale } from '../hooks/useHistory';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 function firstDayOfMonthStr(): string {
   const d = new Date();
@@ -1104,7 +1105,8 @@ export function HistoryScreen({
             await refresh();
             return { error: null };
           } catch (err) {
-            return { error: (err as Error).message };
+            console.error('HistoryScreen PaymentModal onSubmit', err);
+            return { error: toFriendlyErrorMessage(err, 'save') };
           }
         }}
       />
@@ -1185,7 +1187,8 @@ function VoidSaleModal({
       setReason('');
       onDone();
     } catch (err) {
-      setError((err as Error).message);
+      console.error('VoidSaleModal submit', err);
+      setError(toFriendlyErrorMessage(err, 'save'));
     }
     setSaving(false);
   }
@@ -1300,7 +1303,8 @@ function VoidModal({
       });
       setStep(dpPaid > 0 ? 'settle' : 'done');
     } catch (err) {
-      setError((err as Error).message);
+      console.error('VoidModal submit', err);
+      setError(toFriendlyErrorMessage(err, 'save'));
     }
     setSaving(false);
   }
@@ -1333,7 +1337,8 @@ function VoidModal({
       setFinalForfeitAmount(remainder);
       setStep('done');
     } catch (err) {
-      setError((err as Error).message);
+      console.error('VoidModal handleSettle', err);
+      setError(toFriendlyErrorMessage(err, 'save'));
     }
     setSaving(false);
   }

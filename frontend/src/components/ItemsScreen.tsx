@@ -18,6 +18,7 @@ import {
   tierColumnStatusText,
 } from '../utils/formatters';
 import { resizeImageToDataUrl } from '../utils/imageResize';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 import { matchesSearchQuery } from '../utils/search';
 import { ScrollableRow } from './ScrollableRow';
 import { MoneyInput } from './MoneyInput';
@@ -214,7 +215,8 @@ function ItemFormModal({
 
       set('image_url', body.url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mengunggah gambar.');
+      console.error('ItemsScreen handleUploadImage', err);
+      setError(toFriendlyErrorMessage(err, 'save'));
     } finally {
       setUploadingImage(false);
     }

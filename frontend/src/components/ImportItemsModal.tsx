@@ -5,6 +5,7 @@ import { apiFetch } from '../lib/api';
 import { formatIDR, computeItemRentalPrice, buildTierAnomalyMessage } from '../utils/formatters';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
 import { isSuspiciouslySmallAmount } from '../utils/money';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 type PreviewRowData = {
   code: string | null;
@@ -181,7 +182,8 @@ export function ImportItemsModal({
       const base64 = await readFileAsBase64(selected);
       setFileBase64(base64);
     } catch (err) {
-      setError((err as Error).message);
+      console.error('ImportItemsModal handleFileChange', err);
+      setError(toFriendlyErrorMessage(err, 'load'));
     }
   }
 
@@ -202,7 +204,8 @@ export function ImportItemsModal({
       setAcknowledgedWarning(false);
       setStep('pratinjau');
     } catch (err) {
-      setError((err as Error).message);
+      console.error('ImportItemsModal handlePreview', err);
+      setError(toFriendlyErrorMessage(err, 'load'));
     } finally {
       setLoading(false);
     }
@@ -231,7 +234,8 @@ export function ImportItemsModal({
       setStep('laporan');
       onImported();
     } catch (err) {
-      setError((err as Error).message);
+      console.error('ImportItemsModal handleCommit', err);
+      setError(toFriendlyErrorMessage(err, 'save'));
     } finally {
       setLoading(false);
     }

@@ -1,7 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { apiFetch } from '../lib/api';
 import { useApiResource } from './useApiResource';
-import { translateNetworkError } from '../utils/retryableError';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 import type { DurationLabelStyle, ReceiptData, RentalDayMode } from '../utils/formatters';
 
 export type TrackingBooking = {
@@ -283,7 +283,7 @@ export function useTrackings(session: Session | null) {
       await refresh();
       return { error: null, data };
     } catch (err) {
-      { const message = (err as Error).message; return { error: translateNetworkError({ message }, 'save') ?? message, data: null }; }
+      { console.error('useTrackings', err); return { error: toFriendlyErrorMessage(err, 'save'), data: null }; }
     }
   }
 
@@ -332,7 +332,7 @@ export function useTrackings(session: Session | null) {
       await refresh();
       return { error: null };
     } catch (err) {
-      { const message = (err as Error).message; return { error: translateNetworkError({ message }, 'save') ?? message }; }
+      { console.error('useTrackings', err); return { error: toFriendlyErrorMessage(err, 'save') }; }
     }
   }
 
@@ -348,7 +348,7 @@ export function useTrackings(session: Session | null) {
       await refresh();
       return { error: null };
     } catch (err) {
-      { const message = (err as Error).message; return { error: translateNetworkError({ message }, 'save') ?? message }; }
+      { console.error('useTrackings', err); return { error: toFriendlyErrorMessage(err, 'save') }; }
     }
   }
 
@@ -363,7 +363,7 @@ export function useTrackings(session: Session | null) {
       await refresh();
       return { error: null };
     } catch (err) {
-      { const message = (err as Error).message; return { error: translateNetworkError({ message }, 'save') ?? message }; }
+      { console.error('useTrackings', err); return { error: toFriendlyErrorMessage(err, 'save') }; }
     }
   }
 
@@ -374,7 +374,7 @@ export function useTrackings(session: Session | null) {
       await refresh();
       return { error: null };
     } catch (err) {
-      { const message = (err as Error).message; return { error: translateNetworkError({ message }, 'save') ?? message }; }
+      { console.error('useTrackings', err); return { error: toFriendlyErrorMessage(err, 'save') }; }
     }
   }
 
@@ -390,7 +390,7 @@ export function useTrackings(session: Session | null) {
       await refresh();
       return { error: null };
     } catch (err) {
-      { const message = (err as Error).message; return { error: translateNetworkError({ message }, 'save') ?? message }; }
+      { console.error('useTrackings', err); return { error: toFriendlyErrorMessage(err, 'save') }; }
     }
   }
 
@@ -413,7 +413,7 @@ export function useTrackings(session: Session | null) {
       await refresh();
       return { error: null, data: result };
     } catch (err) {
-      { const message = (err as Error).message; return { error: translateNetworkError({ message }, 'save') ?? message, data: null }; }
+      { console.error('useTrackings', err); return { error: toFriendlyErrorMessage(err, 'save'), data: null }; }
     }
   }
 
@@ -428,7 +428,7 @@ export function useTrackings(session: Session | null) {
       await refresh();
       return { error: null, data: result };
     } catch (err) {
-      { const message = (err as Error).message; return { error: translateNetworkError({ message }, 'save') ?? message, data: null }; }
+      { console.error('useTrackings', err); return { error: toFriendlyErrorMessage(err, 'save'), data: null }; }
     }
   }
 
@@ -465,7 +465,7 @@ export function useTrackings(session: Session | null) {
       await refresh();
       return { error: null, data: result };
     } catch (err) {
-      { const message = (err as Error).message; return { error: translateNetworkError({ message }, 'save') ?? message, data: null }; }
+      { console.error('useTrackings', err); return { error: toFriendlyErrorMessage(err, 'save'), data: null }; }
     }
   }
 

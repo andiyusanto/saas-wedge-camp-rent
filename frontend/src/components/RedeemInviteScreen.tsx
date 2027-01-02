@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { UserPlus } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { API_BASE_URL } from '../lib/api';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 const ROLE_LABEL: Record<'owner' | 'karyawan', string> = {
   owner: 'Pemilik (co-owner)',
@@ -77,8 +78,9 @@ export function InviteConfirmScreen({
     try {
       await apiFetch(session, '/api/team/invites/redeem', { method: 'POST', body: JSON.stringify({ code }) });
     } catch (err) {
+      console.error('RedeemInviteScreen handleJoin', err);
       setSubmitting(false);
-      setError((err as Error).message);
+      setError(toFriendlyErrorMessage(err, 'save'));
       return;
     }
     setSubmitting(false);

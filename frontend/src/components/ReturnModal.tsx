@@ -6,7 +6,7 @@ import { MoneyInput } from './MoneyInput';
 import { numberToCanonicalDigits } from '../utils/money';
 import type { TrackingBooking } from '../hooks/useTrackings';
 import { apiFetch } from '../lib/api';
-import { translateNetworkError } from '../utils/retryableError';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 import {
   formatDateIndo,
   depositLabel,
@@ -184,10 +184,11 @@ export function ReturnModal({
       });
     } catch (err) {
       setSubmitting(false);
-      const message = (err as Error).message;
+      console.error('ReturnModal submit', err);
       // Pesan browser mentah diganti kalimat Indonesia (brief lanjutan 28
-      // Des 2026) -- data isian tidak hilang, cuma teks error yang diganti.
-      setError(translateNetworkError({ message }, 'save') ?? message);
+      // Des 2026, diperluas C#24 2 Jan 2027) -- data isian tidak hilang,
+      // cuma teks error yang diganti.
+      setError(toFriendlyErrorMessage(err, 'save'));
       return;
     }
     setSubmitting(false);

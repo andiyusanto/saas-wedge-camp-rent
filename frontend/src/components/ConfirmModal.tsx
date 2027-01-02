@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 // Konfirmasi bergaya modal, cuma untuk aksi destruktif (hapus/batalkan/
 // keluarkan) — aksi simpan/tambah SENGAJA tidak lewat ini, supaya alur
@@ -33,7 +34,13 @@ export function ConfirmModal({
       await onConfirm();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memproses, coba lagi.');
+      // onConfirm() semua caller saat ini meneruskan pesan mentah dari
+      // hook (mis. `throw new Error(err)` dari {error} RPC/Supabase) --
+      // toFriendlyErrorMessage() TETAP meneruskan apa adanya kalau itu
+      // sudah kalimat Indonesia kustom (lihat utils/friendlyError.ts),
+      // jadi tidak menelan pesan yang sudah ramah dari pemanggil.
+      console.error('ConfirmModal', err);
+      setError(toFriendlyErrorMessage(err, 'save'));
     } finally {
       setSubmitting(false);
     }

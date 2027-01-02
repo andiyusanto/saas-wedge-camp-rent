@@ -13,6 +13,7 @@ import {
 } from '../utils/rentalScheme';
 import { computePackageTierRates, formatIDR, tierAfterPackageDays, formatItemDetails } from '../utils/formatters';
 import { matchesSearchQuery } from '../utils/search';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 // B2 (brief denda Rp0, 30 Nov 2026) -- "Sengaja Rp0, sembunyikan" per
 // alat, PER PERANGKAT (localStorage, pola sama usePrinterSettings.ts --
@@ -343,7 +344,8 @@ export function RentalSchemeCard({
     })) ?? { error: { message: 'Belum terhubung' } };
     setPriceApplying(false);
     if (rpcError) {
-      setPriceApplyError(rpcError.message);
+      console.error('RentalSchemeCard handleApplyPackagePricing', rpcError);
+      setPriceApplyError(toFriendlyErrorMessage(rpcError, 'save'));
       return;
     }
     setPriceApplied(true);

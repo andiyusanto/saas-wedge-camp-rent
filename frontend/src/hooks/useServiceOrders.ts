@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabaseClient';
 import { apiFetch } from '../lib/api';
-import { translateNetworkError } from '../utils/retryableError';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 // Order Jasa (laundry & reparasi, brief Gelombang 3, migration 085) --
 // dibangun DI ATAS Jual Cepat/sales. Hook ini CUMA untuk daftar "Order
@@ -128,7 +128,8 @@ export function useServiceOrders(session: Session, businessId: string) {
       await refresh();
       return { error: null };
     } catch (err) {
-      { const message = err instanceof Error ? err.message : 'Gagal mengubah harga.'; return { error: translateNetworkError({ message }, 'save') ?? message }; }
+      console.error('useServiceOrders updateLinePrice', err);
+      return { error: toFriendlyErrorMessage(err, 'save') };
     }
   }
 
@@ -145,7 +146,8 @@ export function useServiceOrders(session: Session, businessId: string) {
       await refresh();
       return { error: null };
     } catch (err) {
-      { const message = err instanceof Error ? err.message : 'Gagal mengubah status.'; return { error: translateNetworkError({ message }, 'save') ?? message }; }
+      console.error('useServiceOrders advance', err);
+      return { error: toFriendlyErrorMessage(err, 'save') };
     }
   }
 
@@ -163,7 +165,8 @@ export function useServiceOrders(session: Session, businessId: string) {
       await refresh();
       return { error: null };
     } catch (err) {
-      { const message = err instanceof Error ? err.message : 'Gagal membatalkan order.'; return { error: translateNetworkError({ message }, 'save') ?? message }; }
+      console.error('useServiceOrders cancelOrder', err);
+      return { error: toFriendlyErrorMessage(err, 'save') };
     }
   }
 

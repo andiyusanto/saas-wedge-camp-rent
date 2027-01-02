@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { Store } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { API_BASE_URL } from '../lib/api';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 // Ajak Rental Lain (brief 24 Nov 2026) -- validasi "ringan" cuma
 // menampilkan nama rental pengajak, lewat endpoint publik (TANPA login,
@@ -90,8 +91,9 @@ export function OnboardingScreen({
     });
 
     if (insertError) {
+      console.error('OnboardingScreen insert business', insertError);
       setSubmitting(false);
-      setError(insertError.message);
+      setError(toFriendlyErrorMessage(insertError, 'save'));
       return;
     }
 
@@ -106,8 +108,9 @@ export function OnboardingScreen({
     });
 
     if (memberError) {
+      console.error('OnboardingScreen insert business_members', memberError);
       setSubmitting(false);
-      setError(memberError.message);
+      setError(toFriendlyErrorMessage(memberError, 'save'));
       return;
     }
 

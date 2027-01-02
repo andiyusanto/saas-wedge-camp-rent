@@ -7,6 +7,7 @@ import { MoneyInput } from './MoneyInput';
 import type { TrackingBooking } from '../hooks/useTrackings';
 import { apiFetch } from '../lib/api';
 import { formatItemDetails } from '../utils/formatters';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 function itemOptionLabel(name: string, variant: string | null | undefined, size: string | null | undefined, color: string | null | undefined): string {
   const detail = formatItemDetails(variant, size, color);
@@ -81,8 +82,9 @@ export function AddFineModal({
         }),
       });
     } catch (err) {
+      console.error('AddFineModal submit', err);
       setSubmitting(false);
-      setError((err as Error).message);
+      setError(toFriendlyErrorMessage(err, 'save'));
       return;
     }
     setSubmitting(false);

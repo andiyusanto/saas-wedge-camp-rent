@@ -50,6 +50,7 @@ import {
 import { useCustomerVouchers } from '../hooks/useCustomerVouchers';
 import { mapBookingSubmitError } from '../utils/bookingSubmitErrors';
 import { translateNetworkError } from '../utils/retryableError';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 // Paket Alat Tahap 1 (brief 15 Nov 2026, migration 064) — satu paket
 // "dipecah" jadi booking_items per komponen TEPAT di sini (sebelum POST
@@ -1375,7 +1376,8 @@ export function NewBookingModal({
       setCustomerPhotoKey(key);
       setCustomerPhotoPreview(previewDataUrl);
     } catch (err) {
-      { const message = err instanceof Error ? err.message : 'Gagal mengunggah foto.'; setError(translateNetworkError({ message }, 'save') ?? message); }
+      console.error('NewBookingModal handleUploadCustomerPhoto', err);
+      setError(toFriendlyErrorMessage(err, 'save'));
     } finally {
       setUploadingPhoto(false);
     }

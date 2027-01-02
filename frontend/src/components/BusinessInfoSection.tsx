@@ -17,6 +17,7 @@ import { MoneyInput } from './MoneyInput';
 import { numberToCanonicalDigits } from '../utils/money';
 import { buildDueAtExampleSentence } from '../utils/lateFeeExample';
 import { validateIntegerSetting, validateCustomLateFeeTiers, type CustomTierRow } from '../utils/businessSettingsValidation';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 // Preset mode "Atur sendiri" (migration 084, brief Gelombang 2 Bagian C)
 // -- tiga pola dari wawancara, "Kosong" sendiri jadi tombol terpisah di
@@ -148,7 +149,8 @@ export function BusinessInfoSection({
       });
       setLogoUrl(body.url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mengunggah logo.');
+      console.error('BusinessInfoSection handleUploadLogo', err);
+      setError(toFriendlyErrorMessage(err, 'save'));
     } finally {
       setUploadingLogo(false);
     }

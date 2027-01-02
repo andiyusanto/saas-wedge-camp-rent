@@ -71,6 +71,7 @@ import type { ServiceOrderLine, ServiceOrderRow } from '../hooks/useServiceOrder
 import { sortAndGroupActiveBookings } from '../utils/activeBookingsSort';
 import type { ActiveBookingSortMode } from '../utils/activeBookingsSort';
 import { useActiveBookingsSortMode } from '../hooks/useActiveBookingsSortMode';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 export type StatusFilter = 'all' | 'overdue' | 'active' | 'pending_pickup';
 
@@ -2219,7 +2220,8 @@ function ServiceOrderPriceEditModal({
       await onSave(newPrice, reason.trim() || null);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mengubah harga.');
+      console.error('TrackingScreen handlePriceChange', err);
+      setError(toFriendlyErrorMessage(err, 'save'));
     } finally {
       setSaving(false);
     }
@@ -2295,7 +2297,8 @@ function ServiceOrderPickupPaymentModal({
       await onConfirm(method);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memproses pelunasan.');
+      console.error('TrackingScreen handleConfirm pelunasan', err);
+      setError(toFriendlyErrorMessage(err, 'save'));
     } finally {
       setSaving(false);
     }
@@ -2383,7 +2386,8 @@ function ServiceOrderCancelModal({
       await onConfirm(reason.trim(), refundKind, refundKind === 'sebagian' ? Number(refundAmount) || null : null);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal membatalkan order.');
+      console.error('TrackingScreen handleConfirm cancel order', err);
+      setError(toFriendlyErrorMessage(err, 'save'));
     } finally {
       setSaving(false);
     }
