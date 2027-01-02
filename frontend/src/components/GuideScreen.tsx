@@ -1697,6 +1697,11 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           bukan cuma hari pertama.
         </p>
         <Note>
+          Supaya Etalase-mu muncul di pencarian Google, isi minimal satu alat, paket, atau barang jual aktif —
+          halaman yang masih kosong ("Katalog alat belum ditambahkan") sengaja ditandai agar tidak diindeks
+          Google, karena belum ada isi yang berguna bagi pencari.
+        </Note>
+        <Note>
           Paket yang kamu buat di <Ui>Katalog &amp; Stok Alat</Ui> (<SectionLink id="g-katalog">bagian 5</SectionLink>) otomatis tampil di katalog sebagai
           kategori <Ui>📦 Paket</Ui> tersendiri di pill filter (langsung setelah <Ui>Semua</Ui>) — cuma kalau paketnya
           aktif DAN semua alat di dalamnya juga aktif. Di filter <Ui>Semua</Ui>, kartu paket tampil lebih dulu
