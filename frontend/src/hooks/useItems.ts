@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
-import { getCatalogCache, setCatalogCache, subscribeCatalogCache, fetchCatalogDeduped } from '../lib/catalogCache';
+import { getCatalogCache, subscribeCatalogCache, fetchCatalogDeduped } from '../lib/catalogCache';
 
 export type Item = {
   id: string;
@@ -67,7 +67,7 @@ export function useItems(businessId: string | undefined) {
     () => !!businessId && getCatalogCache<Item[]>(cacheKeyFor(businessId)) === null,
   );
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (options?: { force?: boolean }) => {
     if (!supabase || !businessId) {
       setAllItems([]);
       setLoading(false);
@@ -76,11 +76,25 @@ export function useItems(businessId: string | undefined) {
 
     const client = supabase;
     const key = cacheKeyFor(businessId);
-    const data = await fetchCatalogDeduped(key, async () => {
-      const { data } = await client.from('items').select(SELECT_FIELDS).order('name');
-      return data ?? [];
-    });
-    setCatalogCache(key, data);
+    try {
+      await fetchCatalogDeduped(
+        key,
+        async () => {
+          const { data, error } = await client.from('items').select(SELECT_FIELDS).order('name');
+          if (error) throw error;
+          return data ?? [];
+        },
+        options,
+      );
+    } catch {
+      // Error sudah ditangani di catalogCache.ts (cache lama TIDAK ditimpa
+      // kosong) -- di sini cukup diamkan, data lama tetap tampil.
+    }
+    // Baca ulang dari cache (bukan percaya hasil fetch mentah) -- kalau
+    // fetch ini KALAH race (generasi lebih baru sudah menang duluan),
+    // instance ini tetap menampilkan data TERBARU dari cache, bukan data
+    // basi dari fetch-nya sendiri (review koordinator 2 Jan 2027).
+    setAllItems(getCatalogCache<Item[]>(key) ?? []);
     setLoading(false);
   }, [businessId]);
 
@@ -110,7 +124,10 @@ export function useItems(businessId: string | undefined) {
 
     const { error } = await supabase.from('items').insert({ business_id: businessId, ...input });
 
-    if (!error) await refresh();
+    // force: true -- refresh setelah tulis TIDAK BOLEH menumpang fetch
+    // in-flight lama yang sudah berjalan sejak sebelum mutasi ini (akan
+    // membawa data lama, menimpa balik perubahan yang baru disimpan).
+    if (!error) await refresh({ force: true });
 
     return { error: error?.message ?? null };
   }
@@ -120,7 +137,7 @@ export function useItems(businessId: string | undefined) {
 
     const { error } = await supabase.from('items').update(input).eq('id', id);
 
-    if (!error) await refresh();
+    if (!error) await refresh({ force: true });
 
     return { error: error?.message ?? null };
   }
@@ -133,7 +150,7 @@ export function useItems(businessId: string | undefined) {
       .update({ deactivated_at: active ? null : new Date().toISOString() })
       .eq('id', id);
 
-    if (!error) await refresh();
+    if (!error) await refresh({ force: true });
 
     return { error: error?.message ?? null };
   }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
-import { getCatalogCache, setCatalogCache, subscribeCatalogCache, fetchCatalogDeduped } from '../lib/catalogCache';
+import { getCatalogCache, subscribeCatalogCache, fetchCatalogDeduped } from '../lib/catalogCache';
 
 // Paket Alat ("resep"), Tahap 1 (brief 15 Nov 2026, migration 064) --
 // CRUD katalog paket lewat Supabase langsung dari frontend (RLS owner-
@@ -79,7 +79,7 @@ export function useBundles(businessId: string | undefined) {
     () => !!businessId && getCatalogCache<Bundle[]>(cacheKeyFor(businessId)) === null,
   );
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (options?: { force?: boolean }) => {
     if (!supabase || !businessId) {
       setAllBundles([]);
       setLoading(false);
@@ -88,21 +88,31 @@ export function useBundles(businessId: string | undefined) {
 
     const client = supabase;
     const key = cacheKeyFor(businessId);
-    const data = await fetchCatalogDeduped(key, async () => {
-      // Urutan komponen (item_id) WAJIB deterministik dan SAMA DI SEMUA
-      // RUNTIME (Etalase/get_public_page, Express bookingRequests.ts, dan
-      // prefill Konfirmasi) -- allocateBundlePrice() melempar sisa
-      // pembulatan rupiah ke komponen PERTAMA, jadi urutan yang beda bisa
-      // menghasilkan alokasi beda walau totalnya sama (catatan koordinator
-      // 16 Nov 2026, Paket Alat Tahap 2).
-      const { data } = await client
-        .from('bundles')
-        .select(SELECT_FIELDS)
-        .order('name')
-        .order('item_id', { foreignTable: 'bundle_items' });
-      return (data as unknown as Bundle[]) ?? [];
-    });
-    setCatalogCache(key, data);
+    try {
+      await fetchCatalogDeduped(
+        key,
+        async () => {
+          // Urutan komponen (item_id) WAJIB deterministik dan SAMA DI SEMUA
+          // RUNTIME (Etalase/get_public_page, Express bookingRequests.ts, dan
+          // prefill Konfirmasi) -- allocateBundlePrice() melempar sisa
+          // pembulatan rupiah ke komponen PERTAMA, jadi urutan yang beda bisa
+          // menghasilkan alokasi beda walau totalnya sama (catatan koordinator
+          // 16 Nov 2026, Paket Alat Tahap 2).
+          const { data, error } = await client
+            .from('bundles')
+            .select(SELECT_FIELDS)
+            .order('name')
+            .order('item_id', { foreignTable: 'bundle_items' });
+          if (error) throw error;
+          return (data as unknown as Bundle[]) ?? [];
+        },
+        options,
+      );
+    } catch {
+      // Cache lama (sudah ditangani di catalogCache.ts) tetap dipakai --
+      // lihat catatan di useItems.ts.
+    }
+    setAllBundles(getCatalogCache<Bundle[]>(key) ?? []);
     setLoading(false);
   }, [businessId]);
 
@@ -148,7 +158,7 @@ export function useBundles(businessId: string | undefined) {
       return { error: itemsError.message };
     }
 
-    await refresh();
+    await refresh({ force: true });
     return { error: null };
   }
 
@@ -174,7 +184,7 @@ export function useBundles(businessId: string | undefined) {
       .insert(components.map((c) => ({ bundle_id: id, business_id: businessId, item_id: c.item_id, quantity: c.quantity })));
     if (itemsError) return { error: itemsError.message };
 
-    await refresh();
+    await refresh({ force: true });
     return { error: null };
   }
 
@@ -186,7 +196,7 @@ export function useBundles(businessId: string | undefined) {
       .update({ deactivated_at: active ? null : new Date().toISOString() })
       .eq('id', id);
 
-    if (!error) await refresh();
+    if (!error) await refresh({ force: true });
 
     return { error: error?.message ?? null };
   }

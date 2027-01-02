@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
-import { getCatalogCache, setCatalogCache, subscribeCatalogCache, fetchCatalogDeduped } from '../lib/catalogCache';
+import { getCatalogCache, subscribeCatalogCache, fetchCatalogDeduped } from '../lib/catalogCache';
 
 // Barang Jual (habis pakai), v1 (brief 16 Nov 2026, migration 066) --
 // CRUD katalog barang jual lewat Supabase langsung dari frontend (RLS
@@ -64,7 +64,7 @@ export function useSaleItems(businessId: string | undefined) {
     () => !!businessId && getCatalogCache<SaleItem[]>(cacheKeyFor(businessId)) === null,
   );
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (options?: { force?: boolean }) => {
     if (!supabase || !businessId) {
       setAllSaleItems([]);
       setLoading(false);
@@ -73,11 +73,20 @@ export function useSaleItems(businessId: string | undefined) {
 
     const client = supabase;
     const key = cacheKeyFor(businessId);
-    const data = await fetchCatalogDeduped(key, async () => {
-      const { data } = await client.from('sale_items').select(SELECT_FIELDS).order('name');
-      return (data as unknown as SaleItem[]) ?? [];
-    });
-    setCatalogCache(key, data);
+    try {
+      await fetchCatalogDeduped(
+        key,
+        async () => {
+          const { data, error } = await client.from('sale_items').select(SELECT_FIELDS).order('name');
+          if (error) throw error;
+          return (data as unknown as SaleItem[]) ?? [];
+        },
+        options,
+      );
+    } catch {
+      // Cache lama tetap dipakai -- lihat catatan di useItems.ts.
+    }
+    setAllSaleItems(getCatalogCache<SaleItem[]>(key) ?? []);
     setLoading(false);
   }, [businessId]);
 
@@ -103,7 +112,7 @@ export function useSaleItems(businessId: string | undefined) {
     if (!supabase || !businessId) return { error: 'Belum ada usaha' };
     const { error } = await supabase.from('sale_items').insert({ business_id: businessId, ...input });
     if (error) return { error: error.message };
-    await refresh();
+    await refresh({ force: true });
     return { error: null };
   }
 
@@ -111,7 +120,7 @@ export function useSaleItems(businessId: string | undefined) {
     if (!supabase) return { error: 'Belum ada usaha' };
     const { error } = await supabase.from('sale_items').update(input).eq('id', id);
     if (error) return { error: error.message };
-    await refresh();
+    await refresh({ force: true });
     return { error: null };
   }
 
@@ -122,7 +131,7 @@ export function useSaleItems(businessId: string | undefined) {
       .update({ deactivated_at: active ? null : new Date().toISOString() })
       .eq('id', id);
     if (!error) {
-      await refresh();
+      await refresh({ force: true });
     }
     return { error: error?.message ?? null };
   }
@@ -133,7 +142,7 @@ export function useSaleItems(businessId: string | undefined) {
     if (!supabase) return { error: 'Belum ada usaha' };
     const { error } = await supabase.rpc('add_sale_item_stock', { p_sale_item_id: id, p_qty: qty });
     if (error) return { error: error.message };
-    await refresh();
+    await refresh({ force: true });
     return { error: null };
   }
 
