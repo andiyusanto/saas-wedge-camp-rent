@@ -1460,7 +1460,8 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           kartu <Ui>Rincian Keringanan</Ui> (cuma muncul kalau ada datanya) untuk periode yang sedang dilihat —
           per tahun di tampilan <Ui>Per Bulan</Ui>, per bulan di tampilan <Ui>Per Hari</Ui>: rincian per{' '}
           <Ui>Jenis Pelanggan</Ui> (dari Jenis Pelanggan yang tersimpan saat transaksi dibuat, tanpa jenis masuk
-          "Umum"; potongan di Jual Cepat selalu masuk "Umum" karena penjualan tidak menyimpan jenis pelanggan), dan
+          "Umum"; potongan di Jual Cepat masuk bucket terpisah "Penjualan (tanpa jenis pelanggan)" — BUKAN "Umum" —
+          karena penjualan tidak menyimpan jenis pelanggan sama sekali), dan
           dua rincian per staf: <Ui>Potongan Manual per Staf</Ui> dan <Ui>Denda Telat Dibebaskan per Staf</Ui>{' '}
           (nama staf yang tercatat saat itu; kalau tidak tercatat, masuk "Tidak tercatat"). Ekspor <Ui>Unduh Excel</Ui>{' '}
           menambahkan sheet <Ui>Keringanan</Ui> berisi ketiga rincian ini kalau ada datanya.

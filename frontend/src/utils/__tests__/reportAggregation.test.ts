@@ -1010,11 +1010,12 @@ test('buildKeringananByCustomerType: dikelompokkan per discount_type_name snapsh
   assert.deepEqual(rows.map((r) => r.label), ['Member', 'Mitra', 'Umum']);
 });
 
-test('buildKeringananByCustomerType: potongan Jual Cepat (sales) SELALU masuk bucket Umum (sales tidak punya snapshot jenis pelanggan)', () => {
+test('buildKeringananByCustomerType: potongan Jual Cepat (sales) masuk bucket TERPISAH dari Umum (sales tidak punya snapshot jenis pelanggan)', () => {
   const sales = [sale({ id: 's1', manual_discount_amount: 4_000 })];
   const rows = buildKeringananByCustomerType([], sales);
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].label, 'Umum');
+  assert.equal(rows[0].label, 'Penjualan (tanpa jenis pelanggan)');
+  assert.notEqual(rows[0].label, 'Umum');
   assert.equal(rows[0].potonganPenjualan, 4_000);
 });
 

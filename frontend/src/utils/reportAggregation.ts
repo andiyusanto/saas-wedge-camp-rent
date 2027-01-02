@@ -948,6 +948,13 @@ export type KeringananByCustomerTypeRow = {
 
 const UMUM_LABEL = 'Umum';
 const TIDAK_TERCATAT_LABEL = 'Tidak tercatat';
+// Potongan Jual Cepat (sales) tidak punya snapshot jenis pelanggan sama
+// sekali (tabel `sales` tidak menyimpan discount_type_name) -- bucket
+// TERPISAH dari "Umum" (koreksi koordinator 2 Jan: "Umum" berarti
+// pelanggan BERNAMA tanpa jenis, beda makna dari "datanya memang tidak
+// ada"). Sengaja TIDAK dipetakan ke jenis pelanggan lewat customer_id
+// (bukan snapshot, bisa salah kalau jenisnya diganti belakangan).
+const PENJUALAN_TANPA_JENIS_LABEL = 'Penjualan (tanpa jenis pelanggan)';
 
 export function buildKeringananByCustomerType(
   bookingsExcludingCancelled: HistoryBooking[],
@@ -965,9 +972,9 @@ export function buildKeringananByCustomerType(
   for (const s of salesExcludingCancelled) {
     const amount = s.manual_discount_amount ?? 0;
     if (amount === 0) continue;
-    const acc = map.get(UMUM_LABEL) ?? { diskon: 0, voucher: 0, potongan: 0, potonganPenjualan: 0 };
+    const acc = map.get(PENJUALAN_TANPA_JENIS_LABEL) ?? { diskon: 0, voucher: 0, potongan: 0, potonganPenjualan: 0 };
     acc.potonganPenjualan += amount;
-    map.set(UMUM_LABEL, acc);
+    map.set(PENJUALAN_TANPA_JENIS_LABEL, acc);
   }
   return [...map.entries()]
     .map(([label, v]) => ({ label, ...v, total: computeTotalKeringanan(v) }))
