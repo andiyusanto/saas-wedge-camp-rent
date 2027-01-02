@@ -1444,6 +1444,10 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           kasir atau mutasi QRIS harian — rincian ini TIDAK ada di tampilan <Ui>Per Bulan</Ui>. Di HP, tiap hari
           tampil sebagai kartu yang bisa diketuk untuk dibuka/ditutup; di layar lebar, tampil sebagai tabel penuh.
           Ekspor <Ui>Unduh Excel</Ui> menambahkan sheet <Ui>Per Hari</Ui> kalau kamu sempat membuka tampilan ini.
+          Urutan kartu ringkasan di <Ui>Per Hari</Ui> SAMA seperti <Ui>Per Bulan</Ui> (grafik dulu, baru kartu) — ketuk
+          salah satu batang hari untuk lihat rincian hari itu di kartu, ketuk lagi (atau tidak ada yang dipilih) untuk
+          kembali ke total sebulan. Di <Ui>Per Bulan</Ui>, saat satu bulan terpilih ada tombol{' '}
+          <Ui>Lihat per hari {'{Bulan}'} →</Ui> yang langsung pindah ke tampilan <Ui>Per Hari</Ui> dengan bulan itu.
         </Note>
         <Note>
           Grafik di <Ui>Per Bulan</Ui> dan <Ui>Per Hari</Ui> berwarna sesuai jenis pemasukan — Sewa (hijau), Barang
@@ -1468,19 +1472,19 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           karena tidak ada data bulan sebelumnya dalam tahun yang sama.
         </Note>
         <Note>
-          Kolom <Ui>Total Keringanan</Ui> (cuma muncul kalau pernah ada datanya) = Diskon Member + Voucher + Potongan
-          Sewa + Potongan Penjualan dijumlahkan jadi satu angka — murni informasi untuk melihat seberapa besar
-          keringanan harga yang sudah diberikan, <Ui>Total Pemasukan</Ui> TIDAK berkurang karenanya (masing-masing
-          komponennya sudah bersih di harga transaksi). <Ui>Denda Dibebaskan</Ui> TIDAK ikut dihitung di kolom ini,
-          tetap tampil terpisah seperti sebelumnya. Di bawah tabel <Ui>Pemasukan per Bulan</Ui>/<Ui>Per Hari</Ui> ada
-          kartu <Ui>Rincian Keringanan</Ui> (cuma muncul kalau ada datanya) untuk periode yang sedang dilihat —
-          per tahun di tampilan <Ui>Per Bulan</Ui>, per bulan di tampilan <Ui>Per Hari</Ui>: rincian per{' '}
-          <Ui>Jenis Pelanggan</Ui> (dari Jenis Pelanggan yang tersimpan saat transaksi dibuat, tanpa jenis masuk
-          "Umum"; potongan di Jual Cepat masuk bucket terpisah "Penjualan (tanpa jenis pelanggan)" — BUKAN "Umum" —
-          karena penjualan tidak menyimpan jenis pelanggan sama sekali), dan
+          Kolom <Ui>Total Diskon & Potongan</Ui> (cuma muncul kalau pernah ada datanya) = Diskon Member + Voucher +
+          Potongan Sewa + Potongan Penjualan dijumlahkan jadi satu angka — murni informasi untuk melihat seberapa
+          besar potongan harga yang sudah diberikan, <Ui>Total Pemasukan</Ui> TIDAK berkurang karenanya
+          (masing-masing komponennya sudah bersih di harga transaksi). <Ui>Denda Dibebaskan</Ui> TIDAK ikut dihitung
+          di kolom ini, tetap tampil terpisah seperti sebelumnya. Di bawah tabel <Ui>Pemasukan per Bulan</Ui>/
+          <Ui>Per Hari</Ui> ada kartu <Ui>Rincian Diskon & Potongan</Ui> (cuma muncul kalau ada datanya) untuk
+          periode yang sedang dilihat — per tahun di tampilan <Ui>Per Bulan</Ui>, per bulan di tampilan{' '}
+          <Ui>Per Hari</Ui>: rincian per <Ui>Jenis Pelanggan</Ui> (dari Jenis Pelanggan yang tersimpan saat transaksi
+          dibuat, tanpa jenis masuk "Umum"; potongan di Jual Cepat masuk bucket terpisah "Penjualan (tanpa jenis
+          pelanggan)" — BUKAN "Umum" — karena penjualan tidak menyimpan jenis pelanggan sama sekali), dan
           dua rincian per staf: <Ui>Potongan Manual per Staf</Ui> dan <Ui>Denda Telat Dibebaskan per Staf</Ui>{' '}
           (nama staf yang tercatat saat itu; kalau tidak tercatat, masuk "Tidak tercatat"). Ekspor <Ui>Unduh Excel</Ui>{' '}
-          menambahkan sheet <Ui>Keringanan</Ui> berisi ketiga rincian ini kalau ada datanya.
+          menambahkan sheet <Ui>Diskon & Potongan</Ui> berisi ketiga rincian ini kalau ada datanya.
         </Note>
         <Note>
           Keterpakaian dihitung dari hari KALENDER ambil s/d kembali yang jatuh DI DALAM periode yang dipilih —
