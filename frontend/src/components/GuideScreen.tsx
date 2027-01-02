@@ -157,6 +157,7 @@ const TOC: { id: string; num: string; title: string }[] = [
   { id: 'g-pelanggan', num: '4b', title: 'Pelanggan' },
   { id: 'g-katalog', num: '5', title: 'Katalog & Stok Alat' },
   { id: 'g-riwayat', num: '6', title: 'Riwayat Transaksi' },
+  { id: 'g-pengeluaran', num: '6b', title: 'Catat Pengeluaran' },
   { id: 'g-kelola-usaha', num: '7', title: 'Kelola Usaha' },
   { id: 'g-etalase', num: '8', title: 'Etalase & Pesanan Online' },
   { id: 'g-pesanan', num: '8b', title: 'Pesanan Online' },
@@ -1506,6 +1507,37 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           total transaksi yang tampil di tab Pemasukan per Bulan kalau vendor pernah mengubah total harga transaksi
           secara manual (mis. lewat diskon khusus yang tidak tercermin di harga per alat).
         </Note>
+        <Note>
+          Kalau kamu mencatat pengeluaran di tab <Ui>Catat Pengeluaran</Ui> (<SectionLink id="g-pengeluaran">bagian 6b</SectionLink>),
+          baris <Ui>Pengeluaran</Ui> dan <Ui>Sisa</Ui> (= Total Pemasukan − Pengeluaran) ikut muncul di kartu ringkasan dan
+          tabel <Ui>Per Bulan</Ui>/<Ui>Per Hari</Ui>, berdasarkan tanggal pengeluaran dicatat — murni informasi, tidak mengubah{' '}
+          <Ui>Total Pemasukan</Ui> sama sekali. Kalau <Ui>Sisa</Ui> negatif (pengeluaran lebih besar dari pemasukan periode
+          itu), angkanya tetap ditampilkan apa adanya, tidak disamakan dengan Rp0. Ekspor <Ui>Unduh Excel</Ui> menambahkan
+          sheet <Ui>Pengeluaran</Ui> (daftar tiap pengeluaran + total) kalau ada datanya di tahun yang dipilih.
+        </Note>
+      </Section>
+      <Section id="g-pengeluaran" num="6b" title="Catat Pengeluaran" kicker="Khusus pemilik — catatan sederhana uang keluar (cuci, perbaikan, beli alat, dll), bukan aplikasi akuntansi.">
+        <p>
+          Sewalog <strong>BUKAN</strong> aplikasi akuntansi — tab ini murni catatan tanggal, kategori, dan nominal uang
+          keluar, supaya kamu punya gambaran kasar pengeluaran di samping pemasukan di <Ui>Laporan</Ui>{' '}
+          (<SectionLink id="g-riwayat">bagian 6</SectionLink>). Tidak ada penyusutan, pajak, neraca, atau lampiran foto
+          nota.
+        </p>
+        <Steps
+          items={[
+            <>
+              Isi <Ui>Tanggal</Ui> (default hari ini), pilih salah satu <Ui>Kategori</Ui> (Cuci, Perbaikan, Beli Alat,
+              Lainnya), isi <Ui>Nominal</Ui>, dan catatan opsional (maks 200 karakter) — tekan{' '}
+              <Ui>Tambah Pengeluaran</Ui>.
+            </>,
+            <>
+              Daftar di bawah form menampilkan pengeluaran bulan yang sedang dipilih (ganti lewat dropdown bulan/tahun)
+              plus totalnya. Tekan ikon pensil untuk mengubah, atau ikon tempat sampah untuk menghapus (disembunyikan
+              dari daftar, bukan dihapus permanen dari database) — perlu konfirmasi dulu.
+            </>,
+          ]}
+        />
+        <Note>Sama seperti Riwayat Transaksi dan Laporan, tab ini cuma terlihat dan bisa diakses oleh pemilik.</Note>
       </Section>
       <Section id="g-kelola-usaha" num="7" title="Kelola Usaha" kicker="Info usaha dan kelola staf, digabung jadi satu tab karena sama-sama urusan admin sesekali, bukan dipakai harian.">
         <p className="font-bold text-xs">Skema Sewa Kamu</p>
