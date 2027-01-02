@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabaseClient';
 import { apiFetch } from '../lib/api';
 import { isDocumentVisible } from '../utils/visibility';
 import { subscribeToIdleChange } from '../utils/idle';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 // Penanda paket (migration 065, Paket Alat Tahap 2) -- null untuk alat
 // lepas, pola sama booking_items Tahap 1.
@@ -201,7 +202,8 @@ export function useBookingRequests(businessId: string | null, session: Session |
         setRequests((body.requests ?? []).map(mapRow));
         setError(null);
       } catch (err) {
-        setError((err as Error).message);
+        console.error('useBookingRequests refresh', err);
+        setError(toFriendlyErrorMessage(err, 'load'));
       }
       setLoading(false);
     },
@@ -292,7 +294,10 @@ export function useBookingRequests(businessId: string | null, session: Session |
       p_booking_request_id: requestId,
       p_booking_id: bookingId,
     });
-    if (err) return { error: err.message };
+    if (err) {
+      console.error('useBookingRequests confirmWithBooking', err);
+      return { error: toFriendlyErrorMessage(err, 'save') };
+    }
     await refresh();
     return { error: null };
   }
@@ -303,7 +308,10 @@ export function useBookingRequests(businessId: string | null, session: Session |
       p_booking_request_id: requestId,
       p_reason: reason || null,
     });
-    if (err) return { error: err.message };
+    if (err) {
+      console.error('useBookingRequests rejectRequest', err);
+      return { error: toFriendlyErrorMessage(err, 'save') };
+    }
     await refresh();
     return { error: null };
   }

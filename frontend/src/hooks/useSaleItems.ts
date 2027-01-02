@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { getCatalogCache, subscribeCatalogCache, fetchCatalogDeduped } from '../lib/catalogCache';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 // Barang Jual (habis pakai), v1 (brief 16 Nov 2026, migration 066) --
 // CRUD katalog barang jual lewat Supabase langsung dari frontend (RLS
@@ -111,7 +112,10 @@ export function useSaleItems(businessId: string | undefined) {
   async function addSaleItem(input: SaleItemInput) {
     if (!supabase || !businessId) return { error: 'Belum ada usaha' };
     const { error } = await supabase.from('sale_items').insert({ business_id: businessId, ...input });
-    if (error) return { error: error.message };
+    if (error) {
+      console.error('useSaleItems addSaleItem', error);
+      return { error: toFriendlyErrorMessage(error, 'save') };
+    }
     await refresh({ force: true });
     return { error: null };
   }
@@ -119,7 +123,10 @@ export function useSaleItems(businessId: string | undefined) {
   async function updateSaleItem(id: string, input: SaleItemInput) {
     if (!supabase) return { error: 'Belum ada usaha' };
     const { error } = await supabase.from('sale_items').update(input).eq('id', id);
-    if (error) return { error: error.message };
+    if (error) {
+      console.error('useSaleItems updateSaleItem', error);
+      return { error: toFriendlyErrorMessage(error, 'save') };
+    }
     await refresh({ force: true });
     return { error: null };
   }
@@ -130,10 +137,12 @@ export function useSaleItems(businessId: string | undefined) {
       .from('sale_items')
       .update({ deactivated_at: active ? null : new Date().toISOString() })
       .eq('id', id);
-    if (!error) {
-      await refresh({ force: true });
+    if (error) {
+      console.error('useSaleItems setSaleItemActive', error);
+      return { error: toFriendlyErrorMessage(error, 'save') };
     }
-    return { error: error?.message ?? null };
+    await refresh({ force: true });
+    return { error: null };
   }
 
   // "+ Tambah stok" -- RPC atomik (stock = stock + p_qty), bukan update
@@ -141,7 +150,10 @@ export function useSaleItems(businessId: string | undefined) {
   async function addStock(id: string, qty: number) {
     if (!supabase) return { error: 'Belum ada usaha' };
     const { error } = await supabase.rpc('add_sale_item_stock', { p_sale_item_id: id, p_qty: qty });
-    if (error) return { error: error.message };
+    if (error) {
+      console.error('useSaleItems addStock', error);
+      return { error: toFriendlyErrorMessage(error, 'save') };
+    }
     await refresh({ force: true });
     return { error: null };
   }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 // Sama dengan REFETCH_THROTTLE_MS di useSubscription.ts -- jaga jarak
 // minimal antar refetch (buka tab Langganan / tab browser jadi visible
@@ -78,8 +79,9 @@ export function useSubscriptionPayments(businessId: string | null) {
         if (!cancelled) setPayments(next);
       } catch (err) {
         if (!cancelled) {
+          console.error('useSubscriptionPayments load', err);
           setPayments([]);
-          setError(err instanceof Error ? err.message : String(err));
+          setError(toFriendlyErrorMessage(err, 'load'));
         }
       } finally {
         if (!cancelled) setLoading(false);

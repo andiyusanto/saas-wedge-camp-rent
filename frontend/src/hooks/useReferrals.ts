@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 export type ReferralStatus = 'terdaftar' | 'siap_diklaim' | 'diklaim' | 'melewati_batas';
 
@@ -29,7 +30,8 @@ export function useReferrals(businessId: string | undefined) {
     setError(null);
     const { data, error: err } = await supabase.rpc('list_my_referrals', { p_business_id: businessId });
     if (err) {
-      setError(err.message);
+      console.error('useReferrals refresh', err);
+      setError(toFriendlyErrorMessage(err, 'load'));
       setReferrals([]);
     } else {
       setReferrals((data ?? []) as ReferralRow[]);
@@ -46,7 +48,10 @@ export function useReferrals(businessId: string | undefined) {
   async function claimBonus(referralId: string): Promise<{ error: string | null }> {
     if (!supabase) return { error: 'Belum terhubung' };
     const { error: err } = await supabase.rpc('claim_referral_bonus', { p_referral_id: referralId });
-    if (err) return { error: err.message };
+    if (err) {
+      console.error('useReferrals claimBonus', err);
+      return { error: toFriendlyErrorMessage(err, 'save') };
+    }
     await refresh();
     return { error: null };
   }

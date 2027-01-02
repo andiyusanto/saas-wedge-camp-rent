@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { mapReviewCheckViolation } from '../utils/reviewErrors';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 export type ConsentType = 'named' | 'anonymized' | 'internal_only';
 
@@ -47,7 +48,8 @@ export function useBusinessReview(businessId: string | undefined) {
     ]);
 
     if (reviewRes.error) {
-      setError(reviewRes.error.message);
+      console.error('useBusinessReview refresh', reviewRes.error);
+      setError(toFriendlyErrorMessage(reviewRes.error, 'load'));
     } else {
       setReview({
         reviewText: reviewRes.data?.review_text ?? '',
@@ -87,8 +89,10 @@ export function useBusinessReview(businessId: string | undefined) {
       .upsert({ business_id: businessId, review_text: normalizedReviewText, rating, updated_by: userId });
 
     if (reviewError) {
+      console.error('useBusinessReview save review', reviewError);
       setSaving(false);
-      const friendly = reviewError.code === '23514' ? mapReviewCheckViolation(reviewError.message) : reviewError.message;
+      const friendly =
+        reviewError.code === '23514' ? mapReviewCheckViolation(reviewError.message) : toFriendlyErrorMessage(reviewError, 'save');
       setError(friendly);
       return { error: friendly };
     }
@@ -101,9 +105,11 @@ export function useBusinessReview(businessId: string | undefined) {
     });
 
     if (consentError) {
+      console.error('useBusinessReview save consent', consentError);
+      const friendly = toFriendlyErrorMessage(consentError, 'save');
       setSaving(false);
-      setError(consentError.message);
-      return { error: consentError.message };
+      setError(friendly);
+      return { error: friendly };
     }
 
     await refresh();

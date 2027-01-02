@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 // Jenis Pelanggan (Member/Mitra/dst), brief 23 Nov 2026, migration 073 --
 // CRUD lewat Supabase langsung dari frontend, pola sama useSaleItems.ts.
@@ -60,7 +61,10 @@ export function useCustomerTypes(businessId: string | undefined) {
   async function addCustomerType(input: CustomerTypeInput) {
     if (!supabase || !businessId) return { error: 'Belum ada usaha' };
     const { error } = await supabase.from('customer_types').insert({ business_id: businessId, ...input });
-    if (error) return { error: error.message };
+    if (error) {
+      console.error('useCustomerTypes addCustomerType', error);
+      return { error: toFriendlyErrorMessage(error, 'save') };
+    }
     await refresh();
     return { error: null };
   }
@@ -68,7 +72,10 @@ export function useCustomerTypes(businessId: string | undefined) {
   async function updateCustomerType(id: string, input: CustomerTypeInput) {
     if (!supabase) return { error: 'Belum ada usaha' };
     const { error } = await supabase.from('customer_types').update(input).eq('id', id);
-    if (error) return { error: error.message };
+    if (error) {
+      console.error('useCustomerTypes updateCustomerType', error);
+      return { error: toFriendlyErrorMessage(error, 'save') };
+    }
     await refresh();
     return { error: null };
   }
@@ -79,8 +86,12 @@ export function useCustomerTypes(businessId: string | undefined) {
       .from('customer_types')
       .update({ deactivated_at: active ? null : new Date().toISOString() })
       .eq('id', id);
-    if (!error) await refresh();
-    return { error: error?.message ?? null };
+    if (error) {
+      console.error('useCustomerTypes setCustomerTypeActive', error);
+      return { error: toFriendlyErrorMessage(error, 'save') };
+    }
+    await refresh();
+    return { error: null };
   }
 
   const customerTypes = useMemo(() => allTypes.filter((t) => !t.deactivated_at), [allTypes]);

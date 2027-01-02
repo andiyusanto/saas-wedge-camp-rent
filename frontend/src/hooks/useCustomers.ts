@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 // Menu "Pelanggan" (brief 23 Nov 2026, migration 073) -- daftar dari
 // tabel customers yang SUDAH ADA sejak awal, plus agregat (jumlah sewa
@@ -182,7 +183,10 @@ export function useCustomers(businessId: string | undefined) {
   ) {
     if (!supabase) return { error: 'Belum ada usaha' };
     const { error } = await supabase.from('customers').update(input).eq('id', id);
-    if (error) return { error: error.message };
+    if (error) {
+      console.error('useCustomers updateCustomer', error);
+      return { error: toFriendlyErrorMessage(error, 'save') };
+    }
     setCustomers((prev) => prev.map((c) => (c.id === id ? { ...c, ...input } : c)));
     return { error: null };
   }

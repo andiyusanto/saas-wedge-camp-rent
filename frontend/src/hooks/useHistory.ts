@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabaseClient';
 import { todayStr, tzOffsetSuffix } from '../utils/formatters';
 import type { RentalDayMode } from '../utils/formatters';
 import { isMoneyDepositHeld } from '../utils/depositSummary';
-import { translateNetworkError } from '../utils/retryableError';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 import type { TransactionNumberQuery } from '../utils/transactionNumberSearch';
 
 export type HistoryBookingItem = {
@@ -855,8 +855,14 @@ export async function searchTransactionByNumber(
     saleQuery ?? Promise.resolve({ data: [] as unknown[], error: null }),
   ]);
 
-  if (bookingResult.error) return { booking: null, sale: null, error: bookingResult.error.message };
-  if (saleResult.error) return { booking: null, sale: null, error: saleResult.error.message };
+  if (bookingResult.error) {
+    console.error('searchTransactionByNumber booking', bookingResult.error);
+    return { booking: null, sale: null, error: toFriendlyErrorMessage(bookingResult.error, 'load') };
+  }
+  if (saleResult.error) {
+    console.error('searchTransactionByNumber sale', saleResult.error);
+    return { booking: null, sale: null, error: toFriendlyErrorMessage(saleResult.error, 'load') };
+  }
 
   const bookingRow = (bookingResult.data as unknown as RawBooking[] | null)?.[0] ?? null;
   const saleRow = (saleResult.data as unknown as RawSale[] | null)?.[0] ?? null;
@@ -913,9 +919,13 @@ export function useHistory(
 
     if (pageError || saleError) {
       const message = pageError ?? saleError ?? '';
+      console.error('useHistory fetch', message);
       // Pesan browser mentah diganti kalimat Indonesia (brief lanjutan 28
-      // Des 2026) -- error lain (mis. RLS/constraint) tetap apa adanya.
-      setError(translateNetworkError({ message }, 'load') ?? message);
+      // Des 2026, diperluas C#24 2 Jan 2027) -- friendlyError.ts sudah
+      // mencakup jaringan/timeout (reuse translateApiError) SEKALIGUS
+      // kasus lain (izin/RLS, teknis mentah), jadi tidak perlu lagi
+      // memanggil translateNetworkError terpisah di sini.
+      setError(toFriendlyErrorMessage(message, 'load'));
       setLoading(false);
       return;
     }

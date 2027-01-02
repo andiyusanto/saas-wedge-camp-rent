@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { apiFetch } from '../lib/api';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 export type TeamMember = {
   id: string;
@@ -47,7 +48,8 @@ export function useTeam(session: Session | null, businessId: string | undefined)
     if (membersResult.status === 'fulfilled') {
       setMembers(membersResult.value.members);
     } else {
-      setError(membersResult.reason.message);
+      console.error('useTeam refresh members', membersResult.reason);
+      setError(toFriendlyErrorMessage(membersResult.reason, 'load'));
     }
 
     // Gagal ambil invites (mis. bukan owner) bukan error fatal — cukup
@@ -72,7 +74,8 @@ export function useTeam(session: Session | null, businessId: string | undefined)
       await refresh();
       return { error: null };
     } catch (err) {
-      return { error: (err as Error).message };
+      console.error('useTeam createInvite', err);
+      return { error: toFriendlyErrorMessage(err, 'save') };
     }
   }
 
@@ -83,7 +86,8 @@ export function useTeam(session: Session | null, businessId: string | undefined)
       await refresh();
       return { error: null };
     } catch (err) {
-      return { error: (err as Error).message };
+      console.error('useTeam revokeInvite', err);
+      return { error: toFriendlyErrorMessage(err, 'save') };
     }
   }
 
@@ -94,7 +98,8 @@ export function useTeam(session: Session | null, businessId: string | undefined)
       await refresh();
       return { error: null };
     } catch (err) {
-      return { error: (err as Error).message };
+      console.error('useTeam removeMember', err);
+      return { error: toFriendlyErrorMessage(err, 'save') };
     }
   }
 

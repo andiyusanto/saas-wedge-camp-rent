@@ -5,6 +5,7 @@ import type { DurationLabelStyle, RentalDayMode } from '../utils/formatters';
 import type { BusinessTimezone } from './useRegencies';
 import { mapBusinessCheckViolation } from '../utils/businessCheckErrors';
 import { fetchWithRetry } from '../utils/retryableError';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 // Error yang disurfacing ke UI (App.tsx) -- bukan cuma string pesan mentah,
 // supaya layar "Gagal Memuat Usaha" bisa menampilkan kode singkat non-teknis
@@ -338,7 +339,10 @@ export function useBusiness(session: Session | null, authLoading: boolean) {
     if (error && error.code === '23514') {
       return { error: mapBusinessCheckViolation(error.message) };
     }
-    if (error) return { error: error.message };
+    if (error) {
+      console.error('useBusiness updateBusiness', error);
+      return { error: toFriendlyErrorMessage(error, 'save') };
+    }
     await refresh();
     return { error: null };
   }

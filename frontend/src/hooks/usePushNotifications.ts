@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { apiFetch, API_BASE_URL } from '../lib/api';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 // Notifikasi push: Pesanan Online baru (v1) — research/brief-notifikasi-push-2026-11.md.
 // Kartu UI-nya di TrackingScreen.tsx dekat "Pesanan masuk".
@@ -157,7 +158,8 @@ export function usePushNotifications(session: Session, businessId: string) {
       });
       setSubscribed(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mengaktifkan notifikasi');
+      console.error('usePushNotifications enable', err);
+      setError(toFriendlyErrorMessage(err, 'save'));
     } finally {
       setEnabling(false);
     }
@@ -178,7 +180,8 @@ export function usePushNotifications(session: Session, businessId: string) {
       }
       setSubscribed(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menonaktifkan notifikasi');
+      console.error('usePushNotifications disable', err);
+      setError(toFriendlyErrorMessage(err, 'save'));
     } finally {
       setDisabling(false);
     }
@@ -191,7 +194,8 @@ export function usePushNotifications(session: Session, businessId: string) {
       await apiFetch(session, '/api/push/test-send', { method: 'POST' });
       setTestResult('Notifikasi uji dikirim — cek perangkat ini.');
     } catch (err) {
-      setTestResult(err instanceof Error ? err.message : 'Gagal mengirim notifikasi uji');
+      console.error('usePushNotifications sendTest', err);
+      setTestResult(toFriendlyErrorMessage(err, 'save'));
     } finally {
       setTestSending(false);
     }

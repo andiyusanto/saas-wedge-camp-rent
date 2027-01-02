@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { mapPublicPageCheckViolation } from '../utils/publicPageErrors';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 // Rencana 2.8/2.8b (tahap 4) — kolom pesanan online + cara bayar/DP,
 // migration 037. Semuanya owner-only untuk DIUBAH (RLS sudah membatasi
@@ -168,7 +169,8 @@ export function usePublicPage(businessId: string | null) {
       if (error.code === '23514') {
         return { error: mapPublicPageCheckViolation(error.message) };
       }
-      return { error: error.message };
+      console.error('usePublicPage savePublicPage', error);
+      return { error: toFriendlyErrorMessage(error, 'save') };
     }
 
     await refresh();
@@ -185,7 +187,10 @@ export function usePublicPage(businessId: string | null) {
   async function checkSlugAvailable(slug: string): Promise<{ available: boolean | null; error: string | null }> {
     if (!supabase || !businessId) return { available: null, error: 'Belum login' };
     const { data, error } = await supabase.rpc('is_slug_available', { p_slug: slug, p_business_id: businessId });
-    if (error) return { available: null, error: error.message };
+    if (error) {
+      console.error('usePublicPage checkSlugAvailable', error);
+      return { available: null, error: toFriendlyErrorMessage(error, 'load') };
+    }
     return { available: data as boolean, error: null };
   }
 
@@ -242,7 +247,10 @@ export function usePublicPage(businessId: string | null) {
   async function saveRentalTerms(content: string): Promise<{ error: string | null }> {
     if (!supabase || !businessId) return { error: 'Belum login' };
     const { error } = await supabase.rpc('set_rental_terms', { p_business_id: businessId, p_content: content || null });
-    if (error) return { error: error.message };
+    if (error) {
+      console.error('usePublicPage saveRentalTerms', error);
+      return { error: toFriendlyErrorMessage(error, 'save') };
+    }
     await refresh();
     return { error: null };
   }

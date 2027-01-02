@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { mapClaimGiftError } from '../utils/giftErrors';
+import { toFriendlyErrorMessage } from '../utils/friendlyError';
 
 export type SubscriptionGift = {
   id: string;
@@ -37,7 +38,8 @@ export function useSubscriptionGifts(businessId: string | undefined) {
       .is('claimed_at', null)
       .order('created_at', { ascending: true });
     if (err) {
-      setError(err.message);
+      console.error('useSubscriptionGifts refresh', err);
+      setError(toFriendlyErrorMessage(err, 'load'));
       setGifts([]);
     } else {
       setGifts((data ?? []) as SubscriptionGift[]);
