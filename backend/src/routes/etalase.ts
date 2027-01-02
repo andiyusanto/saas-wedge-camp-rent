@@ -275,6 +275,25 @@ router.get('/toko/:slug', async (req, res) => {
   await handleTokoRequest(req, res, req.params.slug);
 });
 
+// robots.txt + sitemap.xml (brief SEO 2 Jan 2027, poin 3) — HARUS
+// didaftarkan SEBELUM catch-all "/:slug" di bawah, karena Express
+// mencocokkan route berurutan: tanpa ini, "/robots.txt"/"sitemap.xml" di
+// host toko.sewalog.com akan ketangkap "/:slug" (slug="robots.txt") lebih
+// dulu. Digerbangi TOKO_PUBLIC_HOST sama seperti "/:slug" di bawah — di
+// host lain (api.sewalog.com, localhost dev) route ini tidak aktif sama
+// sekali (next() ke 404 biasa), konsisten pola gating yang sudah ada.
+router.get('/robots.txt', (req, res, next) => {
+  if (!TOKO_PUBLIC_HOST || req.hostname !== TOKO_PUBLIC_HOST) {
+    next();
+    return;
+  }
+  res.type('text/plain').send(
+    ['User-agent: *', 'Allow: /', 'Disallow: /pesanan/', `Sitemap: https://${TOKO_PUBLIC_HOST}/sitemap.xml`, ''].join(
+      '\n',
+    ),
+  );
+});
+
 // Jalur publik utama produksi: root path di custom domain toko.sewalog.com
 // (mis. "toko.sewalog.com/jawa-timur-outdoor"). Digerbangi ketat oleh host
 // supaya TIDAK aktif di api.sewalog.com/domain lain — request root-path
