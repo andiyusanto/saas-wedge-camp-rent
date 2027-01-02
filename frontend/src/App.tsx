@@ -31,6 +31,7 @@ import { useSaleItems } from './hooks/useSaleItems';
 import { listBookingDrafts, clearAllBookingDraftsOnLogout } from './hooks/useBookingDrafts';
 import { clearCustomerPhotoCache } from './lib/customerPhotoCache';
 import { clearCatalogCache } from './lib/catalogCache';
+import { confirmDiscardUnsavedChanges } from './lib/unsavedChangesGuard';
 import { TrackingScreen } from './components/TrackingScreen';
 import type { StatusFilter } from './components/TrackingScreen';
 import { TeamScreen } from './components/TeamScreen';
@@ -771,11 +772,24 @@ function App() {
     setIsNewBookingOpen(true);
   }
 
+  // Bar-perubahan-belum-disimpan (brief 2 Jan 2027, poin b) -- layar yang
+  // sedang punya form belum disimpan (SAAT INI cuma EtalaseOnlineScreen)
+  // mendaftarkan guard lewat registerUnsavedChangesGuard(); di sini cuma
+  // satu titik yang WAJIB memanggil confirmDiscardUnsavedChanges() dulu
+  // sebelum tab benar-benar berganti -- klik nav Navbar. Sumber setTab()
+  // PROGRAMATIK lain (logout, banner "lihat pesanan masuk", link Panduan)
+  // SENGAJA tidak dibungkus -- itu bukan "pindah tab manual sambil ada
+  // form terbuka" yang brief ini soroti.
+  function handleSetTabFromNavbar(next: Tab) {
+    if (!confirmDiscardUnsavedChanges()) return;
+    setTab(next);
+  }
+
   return (
     <div className="min-h-screen bg-[#F1EEE2] text-[#26302B] flex flex-col">
       <Navbar
         activeTab={tab}
-        setActiveTab={setTab}
+        setActiveTab={handleSetTabFromNavbar}
         onOpenNewBooking={() => openNewBooking()}
         businessName={business.name}
         role={role}

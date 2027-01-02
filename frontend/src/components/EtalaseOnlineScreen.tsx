@@ -15,6 +15,10 @@ import { MoneyInput } from './MoneyInput';
 import { numberToCanonicalDigits } from '../utils/money';
 import { normalizeSocialUsername, normalizeSocialOtherUrl } from '../utils/socialLinks';
 import { validateMapsUrl, extractMapsEmbedSrc } from '../utils/mapsLink';
+import { snapshotFromPage, snapshotForNewPage, serializeEtalaseSnapshot } from '../utils/etalaseSnapshot';
+import type { EtalaseSnapshot } from '../utils/etalaseSnapshot';
+import { UnsavedChangesBar } from './UnsavedChangesBar';
+import { registerUnsavedChangesGuard } from '../lib/unsavedChangesGuard';
 
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -139,6 +143,16 @@ export function EtalaseOnlineScreen({
   const [showMapsOnReceipt, setShowMapsOnReceipt] = useState(false);
   const [mapsErrors, setMapsErrors] = useState<Record<string, string>>({});
 
+  // Bar-perubahan-belum-disimpan (brief 2 Jan 2027, opsi b) -- potret
+  // SERIALIZED data tersimpan terakhir (dari `page`, atau default kalau
+  // belum pernah disimpan), diperbarui tiap kali efek sinkron di bawah
+  // jalan (termasuk SETELAH Simpan sukses -- savePublicPage() me-refresh()
+  // `page`, yang memicu efek ini lagi dengan data baru). `isDirty`
+  // dibandingkan terhadap ref ini di RENDER TIME (lihat di bawah return),
+  // bukan disimpan sebagai state terpisah -- supaya tidak perlu
+  // setState tambahan tiap kali field form berubah.
+  const savedSnapshotRef = useRef<string>('');
+
   // Sinkron field dari data tersimpan begitu selesai dimuat — kalau belum
   // pernah disimpan sama sekali (page === null), pre-isi slug dari nama
   // usaha, dan alamat/nomor WA publik dari Info Usaha, supaya vendor tidak
@@ -180,10 +194,14 @@ export function EtalaseOnlineScreen({
       setMapsUrl(page.maps_url ?? '');
       setMapsEmbedSrc(page.maps_embed_src ?? null);
       setShowMapsOnReceipt(page.show_maps_on_receipt);
+      savedSnapshotRef.current = serializeEtalaseSnapshot(snapshotFromPage(page));
     } else {
       setSlug(slugify(businessName));
       setAddress(businessAddress ?? '');
       setPublicPhone(businessPhone ?? '');
+      savedSnapshotRef.current = serializeEtalaseSnapshot(
+        snapshotForNewPage({ businessName, businessAddress, businessPhone, slugify }),
+      );
     }
     setSlugStatus('idle');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -498,6 +516,79 @@ export function EtalaseOnlineScreen({
     setTimeout(() => setSaved(false), 2500);
   }
 
+  // Potret LIVE dari state form sekarang -- dibangun field-demi-field
+  // PERSIS sama seperti snapshotFromPage()/snapshotForNewPage() (lihat
+  // utils/etalaseSnapshot.ts), supaya perbandingan di bawah valid.
+  const liveSnapshot: EtalaseSnapshot = {
+    published,
+    slug,
+    description,
+    address,
+    regencyId,
+    districtId,
+    operatingHours,
+    publicPhone,
+    acceptOnlineOrders,
+    confirmationMessage,
+    payTransferEnabled,
+    bankAccounts,
+    payQrisEnabled,
+    qrisImageUrl,
+    payCashEnabled,
+    dpMode,
+    dpValue,
+    confirmationDeadlineHours,
+    orderAdminPhone1,
+    orderAdminPhone2,
+    orderAdminPhone3,
+    socialInstagram,
+    socialTiktok,
+    socialFacebook,
+    socialThreads,
+    socialYoutube,
+    socialOtherUrl,
+    mapsUrl,
+    mapsEmbedSrc,
+    showMapsOnReceipt,
+  };
+  // Dirty-check SUNGGUHAN (bukan flag "pernah disentuh" sekali pakai) --
+  // field APA PUN termasuk toggle "Aktifkan Etalase Online" ikut dicek,
+  // dan bar hilang sendiri begitu form kembali PERSIS sama dengan data
+  // tersimpan (mis. toggle di-ON lalu di-OFF lagi), bukan cuma karena
+  // field pernah disentuh sekali. `embedPasteRaw` bukan field public_pages
+  // (buffer tempel sementara, lihat utils/etalaseSnapshot.ts), jadi dicek
+  // terpisah di luar snapshot -- isinya apa pun berarti ada kode Sematkan
+  // yang belum diekstrak+disimpan, akan hilang percuma kalau pindah tanpa
+  // Simpan.
+  const isDirty =
+    !loading && (serializeEtalaseSnapshot(liveSnapshot) !== savedSnapshotRef.current || embedPasteRaw.trim() !== '');
+
+  // (b) Konfirmasi sebelum benar-benar menutup/reload halaman kalau masih
+  // ada perubahan belum disimpan.
+  useEffect(() => {
+    if (!isDirty) return;
+    function handleBeforeUnload(e: BeforeUnloadEvent) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty]);
+
+  // (b) Konfirmasi sebelum pindah tab internal (App.tsx memanggil
+  // confirmDiscardUnsavedChanges() sebelum benar-benar mengganti tab
+  // lewat Navbar) -- lihat lib/unsavedChangesGuard.ts.
+  useEffect(() => {
+    if (!isDirty) {
+      registerUnsavedChangesGuard(null);
+      return;
+    }
+    registerUnsavedChangesGuard(() =>
+      window.confirm('Ada perubahan yang belum disimpan di Etalase Online. Tetap pindah tanpa menyimpan?'),
+    );
+    return () => registerUnsavedChangesGuard(null);
+  }, [isDirty]);
+
   if (loading) return <p className="text-sm text-[#6E6853]">Memuat...</p>;
 
   return (
@@ -523,6 +614,19 @@ export function EtalaseOnlineScreen({
               className="w-5 h-5 accent-[#2B4739]"
             />
           </label>
+
+          {/* Hint "saved-but-inactive" (brief bar-perubahan-belum-disimpan,
+              poin d, 2 Jan 2027, research/keputusan/2026-12-21-saklar-
+              etalase-langsung-simpan-januari.md) -- sengaja baca `page`
+              (data TERSIMPAN), bukan `published` (state form yang sedang
+              diedit) -- supaya hint ini soal apa yang SUNGGUHAN aktif di
+              server sekarang, independen dari toggle yang belum di-Simpan. */}
+          {page?.slug && !page.published && (
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-[#A65C2A] bg-[#FAF0EE] border border-[#A65C2A]/30 rounded-lg px-2.5 py-2">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              Etalase belum aktif — pelanggan belum bisa membuka link ini.
+            </p>
+          )}
 
           <label className="flex flex-col gap-1.5 text-sm text-[#6E6853]">
             Slug (bagian akhir link)
@@ -1180,6 +1284,8 @@ export function EtalaseOnlineScreen({
           </p>
         </div>
       )}
+
+      <UnsavedChangesBar visible={isDirty} saving={submitting} type="submit" />
     </form>
   );
 }
