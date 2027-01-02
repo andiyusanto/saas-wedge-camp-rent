@@ -13,6 +13,7 @@ import type { ReceiptData, SaleReceiptData } from '../utils/formatters';
 import { InvoiceModal } from './InvoiceModal';
 import { SaleInvoiceModal } from './SaleInvoiceModal';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
+import { computeVisibleRows, shouldResetVisibleLimit, LOAD_MORE_STEP } from '../utils/loadMore';
 
 // Menu "Pelanggan" (brief 23 Nov 2026, migration 073) -- owner & karyawan
 // boleh melihat + memberi label; total belanja (Rp) HANYA owner (pola
@@ -168,6 +169,15 @@ function CustomerDetailModal({
   const [history, setHistory] = useState<HistoryRow[] | null>(null);
   const [invoiceData, setInvoiceData] = useState<ReceiptData | null>(null);
   const [salesHistory, setSalesHistory] = useState<SaleHistoryRow[] | null>(null);
+  // Tombol "Tampilkan 50 lagi" (keputusan
+  // research/keputusan/2027-01-02-muat-lebih-banyak-riwayat.md) -- cuma
+  // riwayat sewa (history), seksi Jual Cepat terpisah tidak disentuh.
+  const [visibleHistoryLimit, setVisibleHistoryLimit] = useState(LOAD_MORE_STEP);
+  const [prevHistoryResetToken, setPrevHistoryResetToken] = useState(customer.id);
+  if (shouldResetVisibleLimit(prevHistoryResetToken, customer.id)) {
+    setPrevHistoryResetToken(customer.id);
+    setVisibleHistoryLimit(LOAD_MORE_STEP);
+  }
   const [saleInvoiceData, setSaleInvoiceData] = useState<SaleReceiptData | null>(null);
   // Voucher Pelanggan Setia (migration 090) -- progres dimuat terpisah
   // (bukan lewat loadHistory, tidak tergantung tab Riwayat dibuka).
@@ -355,7 +365,7 @@ function CustomerDetailModal({
             </button>
             {history !== null && (
               <div className="mt-2 space-y-1.5 max-h-56 overflow-y-auto">
-                {history.map((h) => (
+                {computeVisibleRows(history, visibleHistoryLimit).visible.map((h) => (
                   <div key={h.id} className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#F1EEE2] border border-[#DBD5C1] text-xs">
                     <div className="min-w-0">
                       <p className="font-semibold text-[#26302B]">{h.booking_number ?? '-'}</p>
@@ -366,6 +376,15 @@ function CustomerDetailModal({
                     </button>
                   </div>
                 ))}
+                {computeVisibleRows(history, visibleHistoryLimit).hasMore && (
+                  <button
+                    type="button"
+                    onClick={() => setVisibleHistoryLimit((l) => l + LOAD_MORE_STEP)}
+                    className="w-full py-2 rounded-xl bg-white border border-[#DBD5C1] text-xs font-semibold text-[#2B4739]"
+                  >
+                    Tampilkan {LOAD_MORE_STEP} lagi (sisa {computeVisibleRows(history, visibleHistoryLimit).remaining})
+                  </button>
+                )}
                 {history.length === 0 && salesHistory !== null && salesHistory.length === 0 && (
                   <p className="text-xs text-[#6E6853] italic">Belum ada transaksi.</p>
                 )}

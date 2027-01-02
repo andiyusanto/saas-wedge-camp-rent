@@ -20,6 +20,7 @@ import { NoteEditModal } from './NoteEditModal';
 import { supabase } from '../lib/supabaseClient';
 import type { HistoryBooking, HistorySale } from '../hooks/useHistory';
 import { toFriendlyErrorMessage } from '../utils/friendlyError';
+import { computeVisibleRows, shouldResetVisibleLimit, LOAD_MORE_STEP } from '../utils/loadMore';
 
 function firstDayOfMonthStr(): string {
   const d = new Date();
@@ -137,6 +138,18 @@ export function HistoryScreen({
   // 'start_date', regresi aman. Dropdown opsional di bawah: hanya 2
   // pilihan yang relevan untuk Riwayat ('overlap' khusus Laporan).
   const [dateMode, setDateMode] = useState<'start_date' | 'created_at'>('start_date');
+  // Tombol "Tampilkan 50 lagi" (keputusan
+  // research/keputusan/2027-01-02-muat-lebih-banyak-riwayat.md) -- cuma
+  // memotong BARIS YANG TERLIHAT di tabel Transaksi. Total, kartu
+  // ringkasan, ekspor Excel, dan hasil cari nomor tetap menghitung
+  // `filtered`/`bookings` utuh, tidak disentuh sama sekali di sini.
+  const [visibleLimit, setVisibleLimit] = useState(LOAD_MORE_STEP);
+  const visibleLimitResetToken = `${from}|${to}|${dateMode}|${statusFilter}|${typeFilter}|${searchQuery}|${showCancelled}`;
+  const [prevVisibleLimitResetToken, setPrevVisibleLimitResetToken] = useState(visibleLimitResetToken);
+  if (shouldResetVisibleLimit(prevVisibleLimitResetToken, visibleLimitResetToken)) {
+    setPrevVisibleLimitResetToken(visibleLimitResetToken);
+    setVisibleLimit(LOAD_MORE_STEP);
+  }
 
   const { bookings, sales, dueTodayCount, loading, error, refresh } = useHistory(businessId, from, to, businessTimezone, dateMode);
 
@@ -801,7 +814,7 @@ export function HistoryScreen({
               </tr>
             </thead>
             <tbody>
-              {filtered.map((b) => {
+              {computeVisibleRows(filtered, visibleLimit).visible.map((b) => {
                 const totalFines = b.penalties.reduce((sum, p) => sum + p.amount, 0);
                 const extraChargesTotal = b.extra_charges.reduce((sum, c) => sum + c.amount, 0);
                 const remaining = computeRemainingBalance(b.total_price, totalFines, b.dp_paid, extraChargesTotal);
@@ -992,6 +1005,17 @@ export function HistoryScreen({
               })}
             </tbody>
           </table>
+          {computeVisibleRows(filtered, visibleLimit).hasMore && (
+            <div className="p-3 border-t border-[#DBD5C1]">
+              <button
+                type="button"
+                onClick={() => setVisibleLimit((l) => l + LOAD_MORE_STEP)}
+                className="w-full py-2 rounded-xl bg-white border border-[#DBD5C1] text-sm font-semibold text-[#2B4739]"
+              >
+                Tampilkan {LOAD_MORE_STEP} lagi (sisa {computeVisibleRows(filtered, visibleLimit).remaining})
+              </button>
+            </div>
+          )}
         </div>
       ) : null}
 

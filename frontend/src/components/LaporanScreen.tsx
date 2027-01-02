@@ -15,6 +15,7 @@ import type { ExpenseCategory } from '../hooks/useExpenses';
 import { useItems } from '../hooks/useItems';
 import { formatIDR, formatItemDetails, formatDateIndo } from '../utils/formatters';
 import { DateHint } from './DateHint';
+import { computeVisibleRows, shouldResetVisibleLimit, LOAD_MORE_STEP } from '../utils/loadMore';
 import {
   buildMonthlyReport,
   buildCashReceivedByMonth,
@@ -510,6 +511,19 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
     else rows.sort((a, b) => b.jumlahTransaksi - a.jumlahTransaksi);
     return rows;
   }, [perAlatResult.rows, sortBy]);
+
+  // Tombol "Tampilkan 50 lagi" (keputusan
+  // research/keputusan/2027-01-02-muat-lebih-banyak-riwayat.md) -- cuma
+  // memotong baris yang TERLIHAT di tabel Laporan per Alat. Ringkasan alat
+  // tidak pernah disewa, ringkasan per paket, dan ekspor Excel tetap
+  // menghitung semua baris.
+  const [visiblePerAlatLimit, setVisiblePerAlatLimit] = useState(LOAD_MORE_STEP);
+  const perAlatResetToken = `${periodStart}|${periodEnd}|${sortBy}`;
+  const [prevPerAlatResetToken, setPrevPerAlatResetToken] = useState(perAlatResetToken);
+  if (shouldResetVisibleLimit(prevPerAlatResetToken, perAlatResetToken)) {
+    setPrevPerAlatResetToken(perAlatResetToken);
+    setVisiblePerAlatLimit(LOAD_MORE_STEP);
+  }
 
   // Satu tombol unduh untuk SELURUH tab Laporan (kedua sheet sekaligus,
   // koordinator 16 Nov 2026) -- kedua dataset (bulanan & per alat) SELALU
@@ -1341,7 +1355,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                     </tr>
                   </thead>
                   <tbody>
-                    {sortedRows.map((row) => (
+                    {computeVisibleRows(sortedRows, visiblePerAlatLimit).visible.map((row) => (
                       <tr key={row.itemId} className="border-b border-[#E6E1D2] last:border-0">
                         <td className="p-2.5 text-[#6E6853]">{row.category}</td>
                         <td className="p-2.5 font-semibold text-[#26302B]">
@@ -1367,6 +1381,17 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                     )}
                   </tbody>
                 </table>
+                {computeVisibleRows(sortedRows, visiblePerAlatLimit).hasMore && (
+                  <div className="p-3 border-t border-[#DBD5C1]">
+                    <button
+                      type="button"
+                      onClick={() => setVisiblePerAlatLimit((l) => l + LOAD_MORE_STEP)}
+                      className="w-full py-2 rounded-xl bg-white border border-[#DBD5C1] text-sm font-semibold text-[#2B4739]"
+                    >
+                      Tampilkan {LOAD_MORE_STEP} lagi (sisa {computeVisibleRows(sortedRows, visiblePerAlatLimit).remaining})
+                    </button>
+                  </div>
+                )}
               </div>
 
               {perAlatResult.itemsNeverRented.length > 0 && (
