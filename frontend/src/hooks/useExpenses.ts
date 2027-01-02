@@ -3,13 +3,16 @@ import { supabase } from '../lib/supabaseClient';
 
 // Catat Pengeluaran sederhana (brief D#21, 2 Jan 2027, migration 106) --
 // Sewalog TETAP bukan aplikasi akuntansi, v1 SENGAJA tanpa penyusutan/
-// pajak/neraca/lampiran foto nota. RLS OWNER-ONLY (is_owner_of) untuk
-// select/insert/update -- data keuangan pemilik, bukan member-readable
-// seperti items/customers -- insert/update juga digerbang
-// business_is_writable -- lihat migrations/106_expenses.sql. Menu di UI
-// (ExpensesScreen.tsx) juga owner-only, pola Riwayat/Laporan, konsisten
-// dengan penegakan di RLS. Soft-delete lewat UPDATE deleted_at (TANPA
-// DELETE SQL sama sekali, tidak ada policy untuk itu).
+// pajak/neraca/lampiran foto nota. Sejak migration 107 (2 Jan 2027):
+// pemilik tetap lihat/ubah/hapus semua tanpa batas -- karyawan cuma
+// boleh lihat dan ubah/hapus punya SENDIRI, dan cuma di HARI YANG SAMA
+// saat dibuat (RLS expense_editable_today(), zona waktu rental). Laporan
+// (fetchExpensesInRange dkk di bawah) TETAP dipanggil hanya dari layar
+// owner-only (LaporanScreen.tsx), tidak berubah. created_by_name SEKARANG
+// diisi server-side oleh trigger (pemilik -> nama usaha, karyawan ->
+// email akunnya) -- TIDAK dikirim dari sini lagi, supaya tidak bisa
+// dipalsukan. Soft-delete lewat UPDATE deleted_at (TANPA DELETE SQL sama
+// sekali, tidak ada policy untuk itu) -- lihat migrations/107_expenses_employee_access.sql.
 
 export type ExpenseCategory = 'cuci' | 'perbaikan' | 'beli_alat' | 'lainnya';
 
@@ -26,11 +29,12 @@ export type Expense = {
   category: ExpenseCategory;
   amount: number;
   note: string | null;
+  created_by: string;
   created_by_name: string | null;
   created_at: string;
 };
 
-const SELECT_FIELDS = 'id, expense_date, category, amount, note, created_by_name, created_at';
+const SELECT_FIELDS = 'id, expense_date, category, amount, note, created_by, created_by_name, created_at';
 
 export function useExpenses(businessId: string, year: number, month: number) {
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -70,7 +74,6 @@ export function useExpenses(businessId: string, year: number, month: number) {
     category: ExpenseCategory;
     amount: number;
     note: string | null;
-    created_by_name: string;
   }): Promise<{ error: string | null }> {
     if (!supabase) return { error: 'Supabase tidak tersedia' };
     const { error: err } = await supabase.from('expenses').insert({
@@ -79,19 +82,20 @@ export function useExpenses(businessId: string, year: number, month: number) {
       category: input.category,
       amount: input.amount,
       note: input.note,
-      created_by_name: input.created_by_name,
     });
     if (err) return { error: err.message };
     await refresh();
     return { error: null };
   }
 
+  const NOT_ALLOWED_MESSAGE = 'Catatan ini sudah tidak bisa diubah lagi (punya orang lain, atau bukan hari ini).';
+
   async function updateExpense(
     id: string,
     input: { expense_date: string; category: ExpenseCategory; amount: number; note: string | null },
   ): Promise<{ error: string | null }> {
     if (!supabase) return { error: 'Supabase tidak tersedia' };
-    const { error: err } = await supabase
+    const { data, error: err } = await supabase
       .from('expenses')
       .update({
         expense_date: input.expense_date,
@@ -99,16 +103,23 @@ export function useExpenses(businessId: string, year: number, month: number) {
         amount: input.amount,
         note: input.note,
       })
-      .eq('id', id);
+      .eq('id', id)
+      .select('id');
     if (err) return { error: err.message };
+    if (!data || data.length === 0) return { error: NOT_ALLOWED_MESSAGE };
     await refresh();
     return { error: null };
   }
 
   async function softDeleteExpense(id: string): Promise<{ error: string | null }> {
     if (!supabase) return { error: 'Supabase tidak tersedia' };
-    const { error: err } = await supabase.from('expenses').update({ deleted_at: new Date().toISOString() }).eq('id', id);
+    const { data, error: err } = await supabase
+      .from('expenses')
+      .update({ deleted_at: new Date().toISOString() })
+      .eq('id', id)
+      .select('id');
     if (err) return { error: err.message };
+    if (!data || data.length === 0) return { error: NOT_ALLOWED_MESSAGE };
     await refresh();
     return { error: null };
   }

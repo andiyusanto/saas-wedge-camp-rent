@@ -26,11 +26,12 @@ const TABS: { id: Tab; label: string; icon: typeof Calendar; ownerOnly?: boolean
   { id: 'pelanggan', label: 'Pelanggan', icon: Contact },
   { id: 'riwayat', label: 'Riwayat Transaksi', icon: History, ownerOnly: true },
   // Catat Pengeluaran (brief D#21, 2 Jan 2027, kandidat disetujui sebagai
-  // pengecualian freeze, peminta Benteng Outdoor) -- owner-only (data
-  // keuangan pemilik, pola RLS is_owner_of migration 106, sama seperti
-  // Riwayat/Laporan), ditaruh setelah Riwayat karena sama-sama soal
-  // keuangan rental.
-  { id: 'pengeluaran', label: 'Catat Pengeluaran', icon: BanknoteArrowDown, ownerOnly: true },
+  // pengecualian freeze, peminta Benteng Outdoor) -- ditaruh setelah
+  // Riwayat karena sama-sama soal keuangan rental. Sejak migration 107
+  // (2 Jan 2027) karyawan juga boleh memakai tab ini, cuma melihat dan
+  // mengubah/menghapus catatannya sendiri -- TIDAK ownerOnly lagi,
+  // beda dari Riwayat/Laporan yang tetap owner-only.
+  { id: 'pengeluaran', label: 'Catat Pengeluaran', icon: BanknoteArrowDown },
   { id: 'tim', label: 'Kelola Usaha', icon: Users, ownerOnly: true },
   // Dua tab ini SENGAJA dipisah, bukan digabung — "Etalase" (lihat-lihat,
   // sudah bisa dipakai sekarang, gratis) vs "Toko" (transaksi sungguhan,

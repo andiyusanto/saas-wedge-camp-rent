@@ -445,7 +445,7 @@ function App() {
   // sungguhan sempat termuat.
   useEffect(() => {
     if (
-      (tab === 'tim' || tab === 'riwayat' || tab === 'pengeluaran' || tab === 'etalase-online' || tab === 'toko-online' || tab === 'langganan') &&
+      (tab === 'tim' || tab === 'riwayat' || tab === 'etalase-online' || tab === 'toko-online' || tab === 'langganan') &&
       role !== null &&
       role !== 'owner'
     ) {
@@ -902,7 +902,14 @@ function App() {
             receiptFooterNote={business.receipt_footer_note}
           />
         )}
-        {tab === 'pengeluaran' && role === 'owner' && <ExpensesScreen businessId={business.id} ownerName={business.owner_name} />}
+        {tab === 'pengeluaran' && (
+          <ExpensesScreen
+            businessId={business.id}
+            businessTimezone={business.timezone}
+            role={role}
+            currentUserId={session.user.id}
+          />
+        )}
         {tab === 'etalase-online' && role === 'owner' && (
           <EtalaseOnlineScreen
             session={session}

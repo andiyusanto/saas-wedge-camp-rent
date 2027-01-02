@@ -4,15 +4,20 @@ import { useExpenses, EXPENSE_CATEGORY_LABEL } from '../hooks/useExpenses';
 import type { Expense, ExpenseCategory } from '../hooks/useExpenses';
 import { MoneyInput } from './MoneyInput';
 import { numberToCanonicalDigits } from '../utils/money';
-import { formatIDR, formatDateIndo, todayStr } from '../utils/formatters';
+import { formatIDR, formatDateIndo, todayStr, toDateStrInTz } from '../utils/formatters';
 
 // Catat Pengeluaran sederhana (brief D#21, 2 Jan 2027, keputusan
 // research/keputusan/2026-12-31-catat-pengeluaran-sederhana-kandidat.md,
 // peminta Benteng Outdoor). Sewalog TETAP BUKAN aplikasi akuntansi --
 // v1 SENGAJA tanpa penyusutan/pajak/neraca/lampiran foto nota, murni
-// catatan tanggal+kategori+nominal+catatan. Owner-only (pola Riwayat/
-// Laporan) -- RLS is_owner_of di migration 106 menegakkan ini di
-// database, menu ini di UI konsisten dengan itu.
+// catatan tanggal+kategori+nominal+catatan. Sejak migration 107 (2 Jan
+// 2027, research/keputusan/2027-01-02-pengeluaran-akses-karyawan.md):
+// karyawan juga boleh memakai menu ini, tapi cuma melihat dan mengubah/
+// menghapus catatannya sendiri, dan cuma di hari yang sama saat dibuat
+// (zona waktu rental) -- tombol Ubah/Hapus disembunyikan kalau bukan
+// haknya, RLS tetap jadi penegak sungguhan kalau ada yang mencoba lewat
+// jalur lain. Pemilik tetap lihat/ubah/hapus semua tanpa batas. Laporan
+// (baris Pengeluaran/Sisa) TETAP owner-only, tidak dibuka di sini.
 
 const CATEGORIES: ExpenseCategory[] = ['cuci', 'perbaikan', 'beli_alat', 'lainnya'];
 
@@ -28,7 +33,18 @@ function emptyForm(): FormState {
   return { id: null, expense_date: todayStr(), category: 'lainnya', amountDigits: '', note: '' };
 }
 
-export function ExpensesScreen({ businessId, ownerName }: { businessId: string; ownerName?: string | null }) {
+export function ExpensesScreen({
+  businessId,
+  businessTimezone,
+  role,
+  currentUserId,
+}: {
+  businessId: string;
+  businessTimezone?: string | null;
+  role: string | null;
+  currentUserId: string;
+}) {
+  const isOwner = role === 'owner';
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
@@ -46,6 +62,12 @@ export function ExpensesScreen({ businessId, ownerName }: { businessId: string; 
     for (let y = now.getFullYear(); y >= now.getFullYear() - 3; y--) arr.push(y);
     return arr;
   }, [now]);
+
+  function canEditExpense(e: Expense): boolean {
+    if (isOwner) return true;
+    if (e.created_by !== currentUserId) return false;
+    return toDateStrInTz(new Date().toISOString(), businessTimezone) === toDateStrInTz(e.created_at, businessTimezone);
+  }
 
   function startEdit(e: Expense) {
     setForm({ id: e.id, expense_date: e.expense_date, category: e.category, amountDigits: numberToCanonicalDigits(e.amount), note: e.note ?? '' });
@@ -81,7 +103,6 @@ export function ExpensesScreen({ businessId, ownerName }: { businessId: string; 
           category: form.category,
           amount,
           note,
-          created_by_name: ownerName ?? 'Pemilik usaha',
         });
     setSaving(false);
     if (result.error) {
@@ -106,6 +127,11 @@ export function ExpensesScreen({ businessId, ownerName }: { businessId: string; 
         <p className="text-xs text-[#6E6853]">
           Sewalog bukan aplikasi akuntansi — ini cuma catatan uang keluar (cuci, perbaikan, beli alat, dll), tanpa penyusutan, pajak, atau neraca.
         </p>
+        {!isOwner && (
+          <p className="text-xs text-[#6E6853]">
+            Kamu cuma bisa melihat catatanmu sendiri. Catatan bisa diubah atau dihapus hanya di hari yang sama saat dibuat.
+          </p>
+        )}
       </div>
 
       <div className="bg-[#FBFAF4] p-4 rounded-2xl border border-[#DBD5C1] shadow-xs space-y-3">
@@ -234,24 +260,26 @@ export function ExpensesScreen({ businessId, ownerName }: { businessId: string; 
                     {e.created_by_name ? ` · oleh ${e.created_by_name}` : ''}
                   </div>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => startEdit(e)}
-                    aria-label={`Ubah pengeluaran ${formatIDR(e.amount)}`}
-                    className="p-2 rounded-lg text-[#2B4739] hover:bg-[#F1EEE2]"
-                  >
-                    <Pencil className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteId(e.id)}
-                    aria-label={`Hapus pengeluaran ${formatIDR(e.amount)}`}
-                    className="p-2 rounded-lg text-[#A8412E] hover:bg-[#F1EEE2]"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
+                {canEditExpense(e) && (
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => startEdit(e)}
+                      aria-label={`Ubah pengeluaran ${formatIDR(e.amount)}`}
+                      className="p-2 rounded-lg text-[#2B4739] hover:bg-[#F1EEE2]"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(e.id)}
+                      aria-label={`Hapus pengeluaran ${formatIDR(e.amount)}`}
+                      className="p-2 rounded-lg text-[#A8412E] hover:bg-[#F1EEE2]"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
           </div>
