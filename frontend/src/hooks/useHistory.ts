@@ -4,6 +4,7 @@ import { todayStr, tzOffsetSuffix } from '../utils/formatters';
 import type { RentalDayMode } from '../utils/formatters';
 import { isMoneyDepositHeld } from '../utils/depositSummary';
 import { translateNetworkError } from '../utils/retryableError';
+import type { TransactionNumberQuery } from '../utils/transactionNumberSearch';
 
 export type HistoryBookingItem = {
   item_id: string | null;
@@ -751,6 +752,61 @@ export async function fetchSalesInYear(
 
   const rows = pageResults.flatMap((r) => (r.data ?? []) as { amount: number; paid_at: string }[]);
   return { rows, error: null };
+}
+
+// Cari nomor transaksi di Riwayat tanpa terikat rentang tanggal (brief 2
+// Jan 2027, research/keputusan/2026-12-21-riwayat-cari-nomor-tanpa-
+// rentang-januari.md) -- query LANGSUNG ke `bookings`/`sales`, HANYA
+// difilter `business_id` (RLS masih berlaku di atasnya) -- SENGAJA tidak
+// ikut filter rentang tanggal/status/jenis/"Tampilkan dibatalkan" yang
+// berlaku di Riwayat, supaya transaksi dibatalkan atau di luar rentang
+// (kasus nyata Varisha: SWL-20261220-12 dibatalkan DAN mulai sewa di luar
+// rentang bawaan) tetap ketemu. `kind === 'booking'`/`'sale'` (nomor
+// lengkap berawalan SWL-/JL-) pakai exact match (`.eq`, presisi penuh);
+// `kind === 'ambiguous'` (potongan tanpa awalan, mis. "20261220-12") pakai
+// `ilike` "berakhiran dengan ..." di KEDUA tabel sekaligus -- aman dari
+// false-positive karena satu-satunya tanda hubung di ekor booking_number/
+// sale_number (format PREFIX-8digit-urutan, urutan murni digit tanpa
+// tanda hubung) selalu persis di titik yang sama, jadi "berakhiran
+// DATE-URUTAN" tidak bisa salah cocok dengan nomor tanggal/urutan lain.
+export async function searchTransactionByNumber(
+  businessId: string,
+  query: TransactionNumberQuery,
+): Promise<{ booking: HistoryBooking | null; sale: HistorySale | null; error: string | null }> {
+  if (!supabase) return { booking: null, sale: null, error: null };
+
+  const bookingBase = supabase.from('bookings').select(SELECT_FIELDS).eq('business_id', businessId);
+  const bookingQuery =
+    query.kind === 'sale'
+      ? null
+      : (query.kind === 'booking' ? bookingBase.eq('booking_number', query.normalized) : bookingBase.ilike('booking_number', `%${query.normalized}`))
+          .order('id', { ascending: false })
+          .limit(1);
+
+  const saleBase = supabase.from('sales').select(SALES_SELECT_FIELDS).eq('business_id', businessId);
+  const saleQuery =
+    query.kind === 'booking'
+      ? null
+      : (query.kind === 'sale' ? saleBase.eq('sale_number', query.normalized) : saleBase.ilike('sale_number', `%${query.normalized}`))
+          .order('id', { ascending: false })
+          .limit(1);
+
+  const [bookingResult, saleResult] = await Promise.all([
+    bookingQuery ?? Promise.resolve({ data: [] as unknown[], error: null }),
+    saleQuery ?? Promise.resolve({ data: [] as unknown[], error: null }),
+  ]);
+
+  if (bookingResult.error) return { booking: null, sale: null, error: bookingResult.error.message };
+  if (saleResult.error) return { booking: null, sale: null, error: saleResult.error.message };
+
+  const bookingRow = (bookingResult.data as unknown as RawBooking[] | null)?.[0] ?? null;
+  const saleRow = (saleResult.data as unknown as RawSale[] | null)?.[0] ?? null;
+
+  return {
+    booking: bookingRow ? mapBooking(bookingRow) : null,
+    sale: saleRow ? mapSale(saleRow) : null,
+    error: null,
+  };
 }
 
 // Riwayat cuma butuh data tersimpan (transaksi yang range tanggalnya sudah

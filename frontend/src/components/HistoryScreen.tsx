@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { History, Receipt, Wallet, AlertCircle, CalendarClock, Download, Search, Package, ChevronDown, ChevronUp, X, MoreVertical } from 'lucide-react';
 import { ModalBackdrop, ModalPanel } from './ModalShell';
-import { useHistory, fetchDepositsForBookings } from '../hooks/useHistory';
+import { useHistory, fetchDepositsForBookings, searchTransactionByNumber } from '../hooks/useHistory';
+import { detectTransactionNumberQuery } from '../utils/transactionNumberSearch';
 import { StatCard } from './StatCard';
 import { formatDateIndo, formatIDR, bookingStatusLabel, computeRemainingBalance, buildCancellationMessage, getWhatsAppShareUrl, toDateStrInTz, formatItemDetails } from '../utils/formatters';
 import { MoneyInput } from './MoneyInput';
@@ -131,6 +132,50 @@ export function HistoryScreen({
   const [dateMode, setDateMode] = useState<'start_date' | 'created_at'>('start_date');
 
   const { bookings, sales, dueTodayCount, loading, error, refresh } = useHistory(businessId, from, to, businessTimezone, dateMode);
+
+  // Cari nomor transaksi tanpa rentang tanggal (keputusan
+  // 2026-12-21-riwayat-cari-nomor-tanpa-rentang-januari, peminta Varisha)
+  // -- SWL-20261220-12 yang statusnya dibatalkan DAN tanggal mulainya di
+  // luar rentang Dari/Sampai sebelumnya "hilang" sama sekali dari Riwayat,
+  // bahkan saat dicari dan "Tampilkan dibatalkan" dicentang. Deteksi pola
+  // nomor murni (detectTransactionNumberQuery) lalu query LANGSUNG ke
+  // bookings/sales (searchTransactionByNumber, cuma filter business_id,
+  // RLS tetap berlaku) -- tidak terikat from/to/statusFilter/showCancelled/
+  // typeFilter sama sekali. Hasil ditampilkan di section TERPISAH di atas
+  // tabel biasa (lihat JSX di bawah) -- tabel/KPI/ekspor yang sudah ada
+  // TIDAK disentuh, tetap mengikuti filter seperti sebelumnya.
+  const numberQuery = detectTransactionNumberQuery(searchQuery);
+  const [numberSearchResult, setNumberSearchResult] = useState<{ booking: HistoryBooking | null; sale: HistorySale | null } | null>(null);
+  const [numberSearchLoading, setNumberSearchLoading] = useState(false);
+  const [numberSearchError, setNumberSearchError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!numberQuery) {
+      setNumberSearchResult(null);
+      setNumberSearchLoading(false);
+      setNumberSearchError(null);
+      return;
+    }
+    let cancelled = false;
+    setNumberSearchLoading(true);
+    setNumberSearchError(null);
+    const timer = setTimeout(async () => {
+      const { booking, sale, error: searchError } = await searchTransactionByNumber(businessId, numberQuery);
+      if (cancelled) return;
+      setNumberSearchLoading(false);
+      if (searchError) {
+        setNumberSearchError(searchError);
+        setNumberSearchResult(null);
+      } else {
+        setNumberSearchResult({ booking, sale });
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [businessId, numberQuery?.kind, numberQuery?.normalized]);
 
   const filteredSales = sales.filter((s) => {
     const matchesCancelledVisibility = showCancelled || s.status !== 'dibatalkan';
@@ -573,6 +618,70 @@ export function HistoryScreen({
         </div>
         )}
       </div>
+
+      {screenTab === 'transaksi' && numberQuery && (
+        <div className="bg-[#FBFAF4] p-4 sm:p-5 rounded-2xl border border-[#2B4739]/30 shadow-xs space-y-3">
+          <h3 className="text-sm font-bold text-[#26302B]">Hasil cari nomor (di luar filter tanggal)</h3>
+          {numberSearchLoading && <p className="text-xs text-[#6E6853]">Mencari...</p>}
+          {!numberSearchLoading && numberSearchError && <p className="text-xs text-[#A8412E]">{numberSearchError}</p>}
+          {!numberSearchLoading && !numberSearchError && numberSearchResult && !numberSearchResult.booking && !numberSearchResult.sale && (
+            <p className="text-xs text-[#6E6853]">Nomor tidak ditemukan.</p>
+          )}
+          {!numberSearchLoading && !numberSearchError && numberSearchResult?.booking && (
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-[#DBD5C1] bg-white">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#26302B]">
+                  {numberSearchResult.booking.booking_number} — {numberSearchResult.booking.customer?.name ?? '-'}
+                </p>
+                <p className="text-[10px] text-[#6E6853]">
+                  {formatDateIndo(numberSearchResult.booking.start_date, false)} – {formatDateIndo(numberSearchResult.booking.end_date, false)} ·{' '}
+                  {formatIDR(numberSearchResult.booking.total_price)}
+                </p>
+                <span className={`inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold border ${STATUS_BADGE[numberSearchResult.booking.status] ?? ''}`}>
+                  {bookingStatusLabel(numberSearchResult.booking.status)}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openNota(numberSearchResult.booking!)}
+                  disabled={notaLoadingId === numberSearchResult.booking.id}
+                  className="text-[11px] font-bold text-[#2B4739] underline disabled:opacity-50"
+                >
+                  {notaLoadingId === numberSearchResult.booking.id ? '...' : 'Nota'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDetailTarget(numberSearchResult.booking!)}
+                  className="text-[11px] font-bold text-[#2B4739] underline"
+                >
+                  Detail
+                </button>
+              </div>
+            </div>
+          )}
+          {!numberSearchLoading && !numberSearchError && numberSearchResult?.sale && (
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-[#DBD5C1] bg-white">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#26302B]">
+                  {numberSearchResult.sale.sale_number} — {numberSearchResult.sale.customer_name ?? 'Pembeli umum'}
+                </p>
+                <p className="text-[10px] text-[#6E6853]">{formatIDR(numberSearchResult.sale.total_price)}</p>
+                <span className={`inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold border ${STATUS_BADGE[numberSearchResult.sale.status] ?? ''}`}>
+                  {numberSearchResult.sale.status === 'dibatalkan' ? 'Dibatalkan' : 'Selesai'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => openSaleNota(numberSearchResult.sale!)}
+                className="text-[11px] font-bold text-[#2B4739] underline shrink-0"
+              >
+                Nota
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {screenTab === 'laporan' ? (
         <LaporanScreen businessId={businessId} businessTimezone={businessTimezone} />
