@@ -137,6 +137,7 @@ function CustomerDetailModal({
   businessLogoUrl,
   businessPhone,
   businessTimezone,
+  receiptFooterNote,
   voucherEveryN,
   onClose,
   onSaved,
@@ -150,6 +151,8 @@ function CustomerDetailModal({
   // Logo + alamat + WA di struk thermal (brief 2 Jan 2027).
   businessPhone?: string | null;
   businessTimezone?: string | null;
+  // Catatan di bawah struk (brief D#23, 2 Jan 2027, migration 104).
+  receiptFooterNote?: string | null;
   voucherEveryN?: number | null;
   onClose: () => void;
   onSaved: (id: string, input: Partial<Customer>) => Promise<{ error: string | null }>;
@@ -200,6 +203,7 @@ function CustomerDetailModal({
       businessAddress,
       businessLogoUrl,
       businessPhone,
+      receiptFooterNote,
       createdAt: s.created_at,
       timezone: businessTimezone ?? null,
       serviceOrder: s.serviceOrder
@@ -256,6 +260,7 @@ function CustomerDetailModal({
       businessAddress,
       businessLogoUrl,
       businessPhone,
+      receiptFooterNote,
       rentalDayMode: extras.rentalDayMode,
       payments: extras.payments.map((p) => ({ amount: p.amount, method: p.method, kind: p.kind, note: p.note, paidAt: p.paid_at })),
       isReprint: true,
@@ -409,6 +414,7 @@ export function CustomersScreen({
   businessLogoUrl,
   businessPhone,
   businessTimezone,
+  receiptFooterNote,
   voucherEveryN,
 }: {
   session: Session;
@@ -420,6 +426,8 @@ export function CustomersScreen({
   // Logo + alamat + WA di struk thermal (brief 2 Jan 2027).
   businessPhone?: string | null;
   businessTimezone?: string | null;
+  // Catatan di bawah struk (brief D#23, 2 Jan 2027, migration 104).
+  receiptFooterNote?: string | null;
   // Voucher Pelanggan Setia (migration 090) -- null kalau fitur mati
   // atau every_n belum diatur, dipakai CustomerDetailModal menampilkan
   // progres "N/M sewa menuju voucher".
@@ -519,6 +527,7 @@ export function CustomersScreen({
           businessLogoUrl={businessLogoUrl}
           businessPhone={businessPhone}
           businessTimezone={businessTimezone}
+          receiptFooterNote={receiptFooterNote}
           voucherEveryN={voucherEveryN ?? null}
           onClose={() => setDetailTarget(null)}
           onSaved={updateCustomer}

@@ -74,6 +74,12 @@ export type Business = {
   // Ajak Rental Lain / referral (migration 074) — dibuat otomatis saat
   // business dibuat (trigger), tidak pernah null untuk business baru.
   referral_code: string;
+  // Catatan di bawah struk (migration 104, D#23 -- peminta Varisha)
+  // -- nullable, null/kosong = tidak tampil. Nilai TERKINI (bukan
+  // snapshot per transaksi, pola sama public_pages.maps_url migration
+  // 082) -- dibaca langsung dari sini saat struk WA/Nota A4/thermal/
+  // Bagikan Nota dirender.
+  receipt_footer_note: string | null;
   created_at: string;
 };
 
@@ -105,6 +111,7 @@ export type BusinessUpdateInput = {
   voucher_value: number | null;
   voucher_percent_cap: number | null;
   voucher_combine_with_member_discount: boolean;
+  receipt_footer_note: string | null;
 };
 
 export type CustomLateFeeTierInput = { after_hours: number; percent: number };
@@ -190,7 +197,7 @@ export function useBusiness(session: Session | null, authLoading: boolean) {
       async (signal) =>
         client
           .from('businesses')
-          .select('id, name, owner_name, phone, address, regency_id, district_id, late_tolerance_hours, logo_url, rental_day_mode, duration_label_style, timezone, min_rental_days, max_rental_days, reschedule_deadline_days, return_deadline_time, return_deadline_next_day, late_fee_mode, late_fee_per_hour, late_fee_per_hour_cap_enabled, late_fee_custom_tiers, voucher_enabled, voucher_every_n_rentals, voucher_min_rental_value, voucher_type, voucher_value, voucher_percent_cap, voucher_combine_with_member_discount, referral_code, created_at')
+          .select('id, name, owner_name, phone, address, regency_id, district_id, late_tolerance_hours, logo_url, rental_day_mode, duration_label_style, timezone, min_rental_days, max_rental_days, reschedule_deadline_days, return_deadline_time, return_deadline_next_day, late_fee_mode, late_fee_per_hour, late_fee_per_hour_cap_enabled, late_fee_custom_tiers, voucher_enabled, voucher_every_n_rentals, voucher_min_rental_value, voucher_type, voucher_value, voucher_percent_cap, voucher_combine_with_member_discount, referral_code, receipt_footer_note, created_at')
           .abortSignal(signal)
           .retry(false)
           .maybeSingle(),
@@ -328,6 +335,7 @@ export function useBusiness(session: Session | null, authLoading: boolean) {
         voucher_value: input.voucher_value,
         voucher_percent_cap: input.voucher_percent_cap,
         voucher_combine_with_member_discount: input.voucher_combine_with_member_discount,
+        receipt_footer_note: input.receipt_footer_note,
       })
       .eq('id', business.id);
 

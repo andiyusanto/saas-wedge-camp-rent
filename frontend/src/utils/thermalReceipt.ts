@@ -289,6 +289,25 @@ export function buildThermalReceiptDoc(
   addBlank();
   addText(`Terima kasih - ${data.businessName}`, { align: 'center' });
 
+  // Catatan di bawah struk (brief D#23, 2 Jan 2027, migration 104) --
+  // PALING BAWAH, kosong = tidak ada baris tambahan (regresi). Dipecah
+  // per baris baru dulu (pola sama Catatan Transaksi di atas -- baris
+  // baru yang diketik owner DIPERTAHANKAN), lalu addText() TANPA
+  // align:'center' supaya tiap baris ikut dibungkus ulang ke lebar kolom
+  // (32/58mm atau 48/80mm) lewat wrapText() kalau lebih panjang dari itu
+  // -- align:'center' di addText() SENGAJA tidak membungkus sama sekali
+  // (dipakai untuk baris pendek seperti nama/alamat usaha), jadi tidak
+  // cocok untuk catatan bebas yang bisa panjang.
+  const footerNoteText = data.receiptFooterNote?.trim();
+  if (footerNoteText) {
+    addBlank();
+    footerNoteText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .forEach((l) => addText(l));
+  }
+
   return { lines, textLines };
 }
 
@@ -362,6 +381,21 @@ export function buildThermalSaleReceiptDoc(
 
   addRule();
   addText(`Terima kasih - ${data.businessName}`, { align: 'center' });
+
+  // Catatan di bawah struk (brief D#23, 2 Jan 2027, migration 104) --
+  // berlaku juga untuk Jual Cepat/Tanda Terima Jasa, pola PERSIS
+  // buildThermalReceiptDoc di atas (addText TANPA align:'center' supaya
+  // tiap baris ikut dibungkus ulang lewat wrapText()).
+  const footerNoteText = data.receiptFooterNote?.trim();
+  if (footerNoteText) {
+    lines.push({ kind: 'text', text: '' });
+    textLines.push('');
+    footerNoteText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .forEach((l) => addText(l));
+  }
 
   return { lines, textLines };
 }

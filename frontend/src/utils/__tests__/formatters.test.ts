@@ -353,3 +353,17 @@ test('generateWhatsAppReceipt: tanpa jaminan sama sekali -> tidak ada blok JAMIN
   const text = generateWhatsAppReceipt(receipt({ depositType: null, depositAmount: null }));
   assert.doesNotMatch(text, /JAMINAN SEWA/);
 });
+
+test('generateWhatsAppReceipt: receiptFooterNote kosong -> tidak ada baris tambahan (regresi)', () => {
+  const withNote = generateWhatsAppReceipt(receipt({ receiptFooterNote: null }));
+  const withoutNote = generateWhatsAppReceipt(receipt({}));
+  assert.equal(withNote, withoutNote);
+});
+
+test('generateWhatsAppReceipt: receiptFooterNote diisi -> tampil di bagian bawah', () => {
+  const text = generateWhatsAppReceipt(receipt({ receiptFooterNote: 'Maks pengembalian 21.00.' }));
+  assert.match(text, /Maks pengembalian 21\.00\./);
+  const idxAlamat = text.indexOf('Alamat:');
+  const idxNote = text.indexOf('Maks pengembalian 21.00.');
+  assert.ok(idxNote > idxAlamat);
+});

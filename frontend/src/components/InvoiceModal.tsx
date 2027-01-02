@@ -474,6 +474,11 @@ export function InvoiceModal({
       <p className="text-center text-[10px] text-[#6E6853] mt-6 pt-3 border-t border-[#DBD5C1]">
         Terima kasih telah menyewa di {data.businessName}.
       </p>
+      {data.receiptFooterNote?.trim() && (
+        <p className="text-center text-[10px] text-[#6E6853] mt-2 whitespace-pre-line">
+          {data.receiptFooterNote.trim()}
+        </p>
+      )}
     </>
   );
 

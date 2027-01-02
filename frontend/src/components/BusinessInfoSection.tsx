@@ -93,6 +93,10 @@ export function BusinessInfoSection({
   const [customTiers, setCustomTiers] = useState<CustomTierRow[]>(
     (business.late_fee_custom_tiers ?? []).map((t) => ({ afterHours: String(t.after_hours), percent: String(t.percent) })),
   );
+  // Catatan di bawah struk (migration 104, D#23 -- peminta Varisha) --
+  // maks 300 karakter, bukan hanya spasi kalau diisi (ditegakkan juga
+  // di DB, lihat businessCheckErrors.ts untuk jaring pengaman KEDUA).
+  const [receiptFooterNote, setReceiptFooterNote] = useState(business.receipt_footer_note ?? '');
   const [logoUrl, setLogoUrl] = useState(business.logo_url ?? '');
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -131,6 +135,7 @@ export function BusinessInfoSection({
     setLateFeePerHourCapEnabled(business.late_fee_per_hour_cap_enabled);
     setCustomTiers((business.late_fee_custom_tiers ?? []).map((t) => ({ afterHours: String(t.after_hours), percent: String(t.percent) })));
     setLogoUrl(business.logo_url ?? '');
+    setReceiptFooterNote(business.receipt_footer_note ?? '');
   }, [business]);
 
   // Logo usaha (migration 035) — pola sama seperti upload foto alat di
@@ -176,6 +181,17 @@ export function BusinessInfoSection({
     if (minDaysResult.error) nextFieldErrors.minRentalDays = minDaysResult.error;
     const maxDaysResult = validateIntegerSetting(maxRentalDays, 'Maksimal hari sewa', 1);
     if (maxDaysResult.error) nextFieldErrors.maxRentalDays = maxDaysResult.error;
+    // Catatan di bawah struk (migration 104) -- dikirim trimmed (pola sama
+    // address/owner_name) atau null kalau kosong, jadi validasi panjang
+    // di sini memakai panjang TRIMMED yang sesungguhnya akan tersimpan.
+    // Jaring pengaman KEDUA tetap ada di DB (CHECK constraint,
+    // businessCheckErrors.ts).
+    const trimmedFooterNote = receiptFooterNote.trim();
+    if (receiptFooterNote.length > 0 && trimmedFooterNote.length === 0) {
+      nextFieldErrors.receiptFooterNote = 'Catatan tidak boleh hanya berisi spasi.';
+    } else if (trimmedFooterNote.length > 300) {
+      nextFieldErrors.receiptFooterNote = 'Catatan maksimal 300 karakter.';
+    }
     setFieldErrors(nextFieldErrors);
     if (Object.keys(nextFieldErrors).length > 0) {
       setError('Ada isian yang belum valid — periksa pesan di bawah tiap kolom.');
@@ -252,6 +268,7 @@ export function BusinessInfoSection({
       voucher_value: business.voucher_value,
       voucher_percent_cap: business.voucher_percent_cap,
       voucher_combine_with_member_discount: business.voucher_combine_with_member_discount,
+      receipt_footer_note: trimmedFooterNote || null,
     });
 
     setSubmitting(false);
@@ -387,6 +404,35 @@ export function BusinessInfoSection({
           <span className="text-[11px] text-[#6E6853]">
             Ikut tercetak di struk WhatsApp dan Nota Sewa cetak/PDF kalau diisi.
           </span>
+        </label>
+
+        <label className="flex flex-col gap-1.5 text-sm text-[#6E6853]">
+          Catatan di bawah struk
+          <textarea
+            value={receiptFooterNote}
+            onChange={(e) => {
+              setReceiptFooterNote(e.target.value);
+              if (fieldErrors.receiptFooterNote) setFieldErrors((prev) => ({ ...prev, receiptFooterNote: '' }));
+            }}
+            rows={2}
+            maxLength={400}
+            placeholder='Maks pengembalian 21.00. Lewat dari itu harap konfirmasi via WA.'
+            className={`px-3 py-2 rounded-lg bg-white border text-[#26302B] focus:outline-none focus:ring-1 focus:ring-[#2B4739] ${
+              fieldErrors.receiptFooterNote ? 'border-[#A8412E]' : 'border-[#DBD5C1]'
+            }`}
+          />
+          <span className="text-[11px] text-[#6E6853] flex items-center justify-between">
+            <span>
+              Kosong = tidak tampil. Ikut tercetak paling bawah di struk WhatsApp, Nota Sewa, struk thermal, dan
+              gambar Bagikan Nota — untuk transaksi Sewa maupun Jual Cepat/Tanda Terima Jasa.
+            </span>
+            <span className={receiptFooterNote.trim().length > 300 ? 'text-[#A8412E] font-semibold shrink-0 ml-2' : 'shrink-0 ml-2'}>
+              {receiptFooterNote.trim().length}/300
+            </span>
+          </span>
+          {fieldErrors.receiptFooterNote && (
+            <p className="text-[11px] text-[#A8412E] font-semibold">{fieldErrors.receiptFooterNote}</p>
+          )}
         </label>
 
         <AdvancedSettingsSection>

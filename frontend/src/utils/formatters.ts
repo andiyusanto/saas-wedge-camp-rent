@@ -855,6 +855,13 @@ export type ReceiptData = {
   // balik ke todayStr() lama (lihat formatReceiptPrintedDate) -- regresi
   // aman, bukan crash/blank.
   createdAt?: string | null;
+  // Catatan di bawah struk (brief D#23, 2 Jan 2027, peminta Varisha --
+  // migration 104). Nilai TERKINI dari businesses.receipt_footer_note
+  // (BUKAN snapshot per transaksi -- pola sama mapsUrl di atas). Opsional,
+  // kosong/undefined -> tidak ada baris tambahan apa pun (regresi:
+  // struk tanpa field ini PERSIS seperti sebelum fitur ini ada). Baris
+  // PALING BAWAH di struk WA/Nota A4/thermal/gambar Bagikan Nota.
+  receiptFooterNote?: string | null;
 };
 
 export type ReceiptExtraCharge = { name: string; amount: number };
@@ -912,6 +919,10 @@ export type SaleReceiptData = {
   // baris "Potongan: -Rp X" di struk, kosong/0 = tampilan persis
   // sebelum fitur ini (pola manualDiscountAmount ReceiptData sewa).
   manualDiscountAmount?: number;
+  // Catatan di bawah struk (brief D#23, 2 Jan 2027) -- lihat komentar di
+  // ReceiptData.receiptFooterNote, sama persis di sini (berlaku untuk
+  // Jual Cepat/Tanda Terima Jasa juga).
+  receiptFooterNote?: string | null;
 };
 
 const SALE_PAYMENT_METHOD_LABEL: Record<string, string> = {
@@ -956,7 +967,9 @@ ${linesText}
 ${data.manualDiscountAmount && data.manualDiscountAmount > 0 ? `Potongan: -${formatIDR(data.manualDiscountAmount)}\n` : ''}Cara Bayar: ${saleReceiptPaymentLabel(data)}
 *TOTAL: ${formatIDR(data.totalPrice)}*${data.status === 'dibatalkan' ? '\n\n*PENJUALAN INI SUDAH DIBATALKAN*' : ''}
 ---------------------------------------
-${data.businessName}${data.businessAddress ? `\n${data.businessAddress}` : ''}`;
+${data.businessName}${data.businessAddress ? `\n${data.businessAddress}` : ''}${
+    data.receiptFooterNote?.trim() ? `\n\n${data.receiptFooterNote.trim()}` : ''
+  }`;
 }
 
 // toDateStrInTzFrontend: versi ringan toDateStrInTz (backend/src/lib/
@@ -1450,7 +1463,9 @@ ${
 Status Sewa: *${BOOKING_STATUS_LABEL[data.status] ?? data.status}*
 
 Terima kasih telah menyewa di ${data.businessName}!
-${data.businessAddress ? `Alamat: ${data.businessAddress}` : ''}`;
+${data.businessAddress ? `Alamat: ${data.businessAddress}` : ''}${
+    data.receiptFooterNote?.trim() ? `\n\n${data.receiptFooterNote.trim()}` : ''
+  }`;
 }
 
 // Ingatkan via WhatsApp (brief 1 Des 2026, research/brief-ingatkan-via-

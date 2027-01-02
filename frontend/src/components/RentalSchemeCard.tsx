@@ -269,6 +269,8 @@ export function RentalSchemeCard({
       voucher_value: business.voucher_value,
       voucher_percent_cap: business.voucher_percent_cap,
       voucher_combine_with_member_discount: business.voucher_combine_with_member_discount,
+      // Kartu ini tidak pernah mengatur catatan struk (lihat BusinessInfoSection.tsx) -- apa adanya.
+      receipt_footer_note: business.receipt_footer_note,
     });
     setSaving(false);
     if (err) {

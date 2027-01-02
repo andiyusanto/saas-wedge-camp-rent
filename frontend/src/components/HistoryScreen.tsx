@@ -82,6 +82,7 @@ export function HistoryScreen({
   businessPhone,
   businessTimezone,
   receiptMapsUrl,
+  receiptFooterNote,
 }: {
   businessId: string;
   session: Session;
@@ -92,6 +93,8 @@ export function HistoryScreen({
   businessPhone?: string | null;
   businessTimezone?: string | null;
   receiptMapsUrl?: string | null;
+  // Catatan di bawah struk (brief D#23, 2 Jan 2027, migration 104).
+  receiptFooterNote?: string | null;
 }) {
   // Sub-tab "Laporan" (brief 16 Nov 2026) -- pemasukan per bulan + per
   // alat, cuma memakai data yang sudah tersimpan. Owner-only otomatis
@@ -202,6 +205,7 @@ export function HistoryScreen({
       businessAddress,
       businessLogoUrl,
       businessPhone,
+      receiptFooterNote,
       createdAt: s.created_at,
       timezone: businessTimezone ?? null,
       isReprint: true,
@@ -270,6 +274,7 @@ export function HistoryScreen({
       businessAddress,
       businessLogoUrl,
       businessPhone,
+      receiptFooterNote,
       rentalDayMode: b.rental_day_mode,
       returnDeadlineTime: extras?.returnDeadlineTime ?? null,
       returnDeadlineNextDay: extras?.returnDeadlineNextDay ?? null,

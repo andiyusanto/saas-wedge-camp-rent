@@ -33,6 +33,7 @@ export function RescheduleModal({
   businessAddress,
   businessLogoUrl,
   receiptMapsUrl,
+  receiptFooterNote,
   onDone,
 }: {
   isOpen: boolean;
@@ -49,6 +50,10 @@ export function RescheduleModal({
   businessAddress: string | null;
   businessLogoUrl: string | null;
   receiptMapsUrl?: string | null;
+  // Catatan di bawah struk (brief D#23, 2 Jan 2027, migration 104) --
+  // dipakai pesan WA "Kirim Jadwal Baru via WA" setelah Ubah Jadwal/
+  // Perpanjang, pola sama receiptMapsUrl di atas.
+  receiptFooterNote?: string | null;
   onDone: () => void;
 }) {
   const [startDate, setStartDate] = useState('');
@@ -134,7 +139,7 @@ export function RescheduleModal({
     if (!booking || !savedResult || !booking.customer?.phone) return;
     const updatedBooking = { ...booking, start_date: savedResult.start_date, end_date: savedResult.end_date, total_price: savedResult.total_price };
     const text = generateWhatsAppReceipt(
-      buildReceiptData(updatedBooking, businessName, businessAddress, businessLogoUrl, undefined, receiptMapsUrl),
+      buildReceiptData(updatedBooking, businessName, businessAddress, businessLogoUrl, undefined, receiptMapsUrl, undefined, receiptFooterNote),
     );
     window.open(getWhatsAppShareUrl(booking.customer.phone, text), '_blank');
   }

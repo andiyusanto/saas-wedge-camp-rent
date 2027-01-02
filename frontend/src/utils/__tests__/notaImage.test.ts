@@ -221,3 +221,18 @@ test('jaminan Uang tanpa amount -> tidak ada baris Jumlah (regresi)', () => {
   assert.ok(block);
   assert.ok(!block!.lines.some((l) => l.includes('Jumlah')));
 });
+
+test('buildNotaImageLines: receiptFooterNote kosong -> tidak ada footer-note (regresi)', () => {
+  const withNote = buildNotaImageLines(receipt({ receiptFooterNote: null }));
+  const withoutNote = buildNotaImageLines(receipt({}));
+  assert.deepEqual(withNote, withoutNote);
+  assert.ok(!withoutNote.lines.some((l) => l.kind === 'footer-note'));
+});
+
+test('buildNotaImageLines: receiptFooterNote diisi -> baris footer-note muncul paling bawah', () => {
+  const { lines } = buildNotaImageLines(receipt({ receiptFooterNote: 'Maks pengembalian 21.00.' }));
+  const footerNote = lines.find((l) => l.kind === 'footer-note');
+  assert.ok(footerNote);
+  if (footerNote?.kind === 'footer-note') assert.match(footerNote.text, /Maks pengembalian 21\.00\./);
+  assert.equal(lines[lines.length - 1]?.kind, 'footer-note');
+});

@@ -365,3 +365,34 @@ test('buildThermalReceiptDoc: logoRaster diisi -> satu ThermalLine kind raster P
   }
   assert.equal(doc.lines.filter((l) => l.kind === 'raster').length, 1);
 });
+
+test('buildThermalReceiptDoc: receiptFooterNote kosong -> tidak ada baris tambahan (regresi)', () => {
+  const withNote = buildThermalReceiptDoc(receipt({ receiptFooterNote: null }), 58);
+  const withoutNote = buildThermalReceiptDoc(receipt({}), 58);
+  assert.deepEqual(withNote.lines, withoutNote.lines);
+  assert.deepEqual(withNote.textLines, withoutNote.textLines);
+});
+
+test('buildThermalReceiptDoc: receiptFooterNote diisi -> tampil PALING BAWAH', () => {
+  const doc = buildThermalReceiptDoc(receipt({ receiptFooterNote: 'Maks pengembalian 21.00.' }), 58);
+  const lastNonEmpty = [...doc.textLines].reverse().find((l) => l.trim() !== '');
+  assert.ok(lastNonEmpty?.includes('Maks pengembalian 21.00.'));
+});
+
+test('buildThermalReceiptDoc: receiptFooterNote dengan baris baru -> baris baru dipertahankan', () => {
+  const doc = buildThermalReceiptDoc(receipt({ receiptFooterNote: 'Baris pertama\nBaris kedua' }), 58);
+  const joined = doc.textLines.join('\n');
+  assert.match(joined, /Baris pertama/);
+  assert.match(joined, /Baris kedua/);
+  const idxFirst = doc.textLines.findIndex((l) => l.includes('Baris pertama'));
+  const idxSecond = doc.textLines.findIndex((l) => l.includes('Baris kedua'));
+  assert.ok(idxFirst >= 0 && idxSecond > idxFirst);
+});
+
+test('buildThermalReceiptDoc: receiptFooterNote panjang -> dibungkus ulang sesuai lebar kolom (32 untuk 58mm)', () => {
+  const longNote = 'A'.repeat(80);
+  const doc = buildThermalReceiptDoc(receipt({ receiptFooterNote: longNote }), 58);
+  const noteLines = doc.textLines.filter((l) => l.includes('A'));
+  assert.ok(noteLines.length > 1, 'teks 80 karakter harus terbungkus jadi lebih dari satu baris di lebar 32');
+  for (const l of noteLines) assert.ok(l.length <= 32);
+});

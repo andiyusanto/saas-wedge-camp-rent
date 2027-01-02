@@ -261,3 +261,52 @@ test('buildThermalSaleReceiptDoc: logoRaster diisi -> ThermalLine raster muncul 
   const doc = buildThermalSaleReceiptDoc(sale({}), 58, raster);
   assert.equal(doc.lines[0]?.kind, 'raster');
 });
+
+test('generateSaleWhatsAppReceipt: receiptFooterNote kosong -> tidak ada baris tambahan (regresi)', () => {
+  const withNote = generateSaleWhatsAppReceipt(sale({ receiptFooterNote: null }));
+  const withoutNote = generateSaleWhatsAppReceipt(sale({}));
+  assert.equal(withNote, withoutNote);
+});
+
+test('generateSaleWhatsAppReceipt: receiptFooterNote diisi -> tampil di bagian bawah', () => {
+  const text = generateSaleWhatsAppReceipt(sale({ receiptFooterNote: 'Maks pengembalian 21.00.' }));
+  assert.match(text, /Maks pengembalian 21\.00\./);
+});
+
+test('buildThermalSaleReceiptDoc: receiptFooterNote kosong -> tidak ada baris tambahan (regresi)', () => {
+  const withNote = buildThermalSaleReceiptDoc(sale({ receiptFooterNote: null }), 58);
+  const withoutNote = buildThermalSaleReceiptDoc(sale({}), 58);
+  assert.deepEqual(withNote.lines, withoutNote.lines);
+  assert.deepEqual(withNote.textLines, withoutNote.textLines);
+});
+
+test('buildThermalSaleReceiptDoc: receiptFooterNote diisi -> tampil PALING BAWAH setelah alamat/WA', () => {
+  const doc = buildThermalSaleReceiptDoc(
+    sale({ businessAddress: 'Jl. Contoh No. 1', businessPhone: '081200000000', receiptFooterNote: 'Maks pengembalian 21.00.' }),
+    58,
+  );
+  const idxAddr = doc.textLines.findIndex((l) => l.includes('Jl. Contoh'));
+  const idxNote = doc.textLines.findIndex((l) => l.includes('Maks pengembalian 21.00.'));
+  assert.ok(idxAddr >= 0 && idxNote > idxAddr);
+});
+
+test('buildThermalSaleReceiptDoc: receiptFooterNote dengan baris baru -> dipertahankan', () => {
+  const doc = buildThermalSaleReceiptDoc(sale({ receiptFooterNote: 'Baris pertama\nBaris kedua' }), 58);
+  const idxFirst = doc.textLines.findIndex((l) => l.includes('Baris pertama'));
+  const idxSecond = doc.textLines.findIndex((l) => l.includes('Baris kedua'));
+  assert.ok(idxFirst >= 0 && idxSecond > idxFirst);
+});
+
+test('buildSaleNotaImageLines: receiptFooterNote kosong -> tidak ada footer-note (regresi)', () => {
+  const withNote = buildSaleNotaImageLines(sale({ receiptFooterNote: null }));
+  const withoutNote = buildSaleNotaImageLines(sale({}));
+  assert.deepEqual(withNote, withoutNote);
+  assert.ok(!withoutNote.lines.some((l) => l.kind === 'footer-note'));
+});
+
+test('buildSaleNotaImageLines: receiptFooterNote diisi -> baris footer-note muncul', () => {
+  const { lines } = buildSaleNotaImageLines(sale({ receiptFooterNote: 'Maks pengembalian 21.00.' }));
+  const footerNote = lines.find((l) => l.kind === 'footer-note');
+  assert.ok(footerNote);
+  if (footerNote?.kind === 'footer-note') assert.match(footerNote.text, /Maks pengembalian 21\.00\./);
+});

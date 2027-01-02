@@ -220,6 +220,9 @@ export function buildReceiptData(
   // AKHIR parameter (bukan disisipkan di tengah) supaya keempat caller
   // lama tidak perlu diubah urutan argumennya sama sekali.
   businessPhone?: string | null,
+  // Catatan di bawah struk (brief D#23, 2 Jan 2027, migration 104) --
+  // pola sama businessPhone di atas, ditambah di AKHIR.
+  receiptFooterNote?: string | null,
 ): ReceiptData {
   const activeDeposit = b.deposits.find((d) => d.status === 'ditahan') ?? b.deposits[0];
   return {
@@ -247,6 +250,7 @@ export function buildReceiptData(
     businessAddress,
     businessLogoUrl,
     businessPhone: businessPhone ?? null,
+    receiptFooterNote: receiptFooterNote ?? null,
     rentalDayMode: b.rental_day_mode,
     returnDeadlineTime: b.return_deadline_time,
     returnDeadlineNextDay: b.return_deadline_next_day,

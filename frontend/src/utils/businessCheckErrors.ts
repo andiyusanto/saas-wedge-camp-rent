@@ -12,6 +12,8 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
     'Mode "Atur sendiri" butuh minimal 1 tingkat denda yang valid (jam 1-24 naik, persen 1-100 tidak turun) sebelum bisa disimpan.',
   businesses_late_fee_per_hour_required_check: 'Mode "Per jam" butuh nominal Rp/jam lebih dari 0 sebelum bisa disimpan.',
   businesses_late_fee_mode_check: 'Cara hitung denda telat tidak valid.',
+  businesses_receipt_footer_note_check:
+    'Catatan di bawah struk maksimal 300 karakter dan tidak boleh hanya berisi spasi.',
 };
 
 export const GENERIC_BUSINESS_SAVE_ERROR = 'Isian tidak valid, periksa kembali.';

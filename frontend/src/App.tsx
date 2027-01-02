@@ -881,6 +881,7 @@ function App() {
             businessLogoUrl={business.logo_url}
             businessPhone={business.phone}
             businessTimezone={business.timezone}
+            receiptFooterNote={business.receipt_footer_note}
             voucherEveryN={business.voucher_enabled ? business.voucher_every_n_rentals : null}
           />
         )}
@@ -897,6 +898,7 @@ function App() {
             businessPhone={business.phone}
             businessTimezone={business.timezone}
             receiptMapsUrl={receiptMapsUrl}
+            receiptFooterNote={business.receipt_footer_note}
           />
         )}
         {tab === 'etalase-online' && role === 'owner' && (
@@ -970,6 +972,7 @@ function App() {
           businessLogoUrl={business.logo_url}
           businessPhone={business.phone}
           businessTimezone={business.timezone}
+          receiptFooterNote={business.receipt_footer_note}
           session={session}
           onClose={() => setIsQuickSaleOpen(false)}
           onSaved={(receipt) => {

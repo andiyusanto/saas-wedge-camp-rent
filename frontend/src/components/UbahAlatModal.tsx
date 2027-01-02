@@ -90,6 +90,7 @@ export function UbahAlatModal({
   businessAddress,
   businessLogoUrl,
   receiptMapsUrl,
+  receiptFooterNote,
   onDone,
 }: {
   isOpen: boolean;
@@ -109,6 +110,9 @@ export function UbahAlatModal({
   businessAddress: string | null;
   businessLogoUrl: string | null;
   receiptMapsUrl?: string | null;
+  // Catatan di bawah struk (brief D#23, 2 Jan 2027, migration 104) --
+  // dipakai pesan WA "Kirim Rincian Baru via WA" setelah Ubah Alat.
+  receiptFooterNote?: string | null;
   onDone: () => void;
 }) {
   const { items, inactiveItems } = useItems(businessId);
@@ -342,7 +346,7 @@ export function UbahAlatModal({
     if (!booking || !savedResult || !booking.customer?.phone) return;
     const updatedBooking = { ...booking, items: savedResult.items, sale_items: savedResult.sale_items, total_price: savedResult.total_price };
     const text = generateWhatsAppReceipt(
-      buildReceiptData(updatedBooking, businessName, businessAddress, businessLogoUrl, undefined, receiptMapsUrl),
+      buildReceiptData(updatedBooking, businessName, businessAddress, businessLogoUrl, undefined, receiptMapsUrl, undefined, receiptFooterNote),
     );
     window.open(getWhatsAppShareUrl(booking.customer.phone, text), '_blank');
   }

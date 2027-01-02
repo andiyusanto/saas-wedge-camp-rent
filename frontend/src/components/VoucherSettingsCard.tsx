@@ -77,6 +77,8 @@ export function VoucherSettingsCard({
       voucher_value: enabled ? Number(value) : business.voucher_value,
       voucher_percent_cap: type === 'percent_capped' && percentCap.trim() !== '' ? Number(percentCap) : null,
       voucher_combine_with_member_discount: combine,
+      // Kartu ini tidak pernah mengatur catatan struk (lihat BusinessInfoSection.tsx) -- apa adanya.
+      receipt_footer_note: business.receipt_footer_note,
     });
     setSaving(false);
     if (err) {

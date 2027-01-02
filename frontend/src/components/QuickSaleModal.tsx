@@ -40,6 +40,7 @@ export function QuickSaleModal({
   businessLogoUrl,
   businessPhone,
   businessTimezone,
+  receiptFooterNote,
   session,
   onClose,
   onSaved,
@@ -51,6 +52,8 @@ export function QuickSaleModal({
   // Logo + alamat + WA di struk thermal (brief 2 Jan 2027).
   businessPhone?: string | null;
   businessTimezone?: string | null;
+  // Catatan di bawah struk (brief D#23, 2 Jan 2027, migration 104).
+  receiptFooterNote?: string | null;
   session: Session;
   onClose: () => void;
   onSaved: (receipt: SaleReceiptData) => void;
@@ -210,6 +213,7 @@ export function QuickSaleModal({
         businessAddress,
         businessLogoUrl,
         businessPhone,
+        receiptFooterNote,
         createdAt: body.sale.created_at,
         timezone: businessTimezone ?? null,
         serviceOrder: wantsServiceOrder

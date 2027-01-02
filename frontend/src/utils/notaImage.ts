@@ -54,7 +54,8 @@ export type NotaImageLine =
   | { kind: 'payment-row'; text: string; amount: string }
   | { kind: 'deposit-block'; title: string; lines: string[] }
   | { kind: 'note-text'; text: string }
-  | { kind: 'footer'; text: string };
+  | { kind: 'footer'; text: string }
+  | { kind: 'footer-note'; text: string };
 
 export type NotaImageModel = {
   lines: NotaImageLine[];
@@ -246,6 +247,11 @@ export function buildNotaImageLines(data: ReceiptData): NotaImageModel {
   }
 
   lines.push({ kind: 'footer', text: `Terima kasih telah menyewa di ${data.businessName}.` });
+  // Catatan di bawah struk (brief D#23, 2 Jan 2027, migration 104) --
+  // PALING BAWAH, kosong = tidak ada baris tambahan (regresi).
+  if (data.receiptFooterNote?.trim()) {
+    lines.push({ kind: 'footer-note', text: data.receiptFooterNote.trim() });
+  }
 
   return { lines, hasLogo: !!data.businessLogoUrl };
 }
@@ -344,6 +350,11 @@ export function buildSaleNotaImageLines(data: SaleReceiptData): NotaImageModel {
     lines.push({ kind: 'summary-row', label: 'STATUS', value: 'DIBATALKAN', bold: true, accent: 'warning' });
   }
   lines.push({ kind: 'footer', text: `Terima kasih — ${data.businessName}` });
+  // Catatan di bawah struk (brief D#23, 2 Jan 2027) -- berlaku juga untuk
+  // Jual Cepat/Tanda Terima Jasa, pola PERSIS buildNotaImageLines di atas.
+  if (data.receiptFooterNote?.trim()) {
+    lines.push({ kind: 'footer-note', text: data.receiptFooterNote.trim() });
+  }
 
   return { lines, hasLogo: !!data.businessLogoUrl };
 }
@@ -576,6 +587,19 @@ function paintLines(ctx: CanvasRenderingContext2D, lines: NotaImageLine[], logo:
           ctx.stroke();
         }
         text(line.text, centerX, 18, { color: COLORS.muted, align: 'center' });
+        break;
+      case 'footer-note':
+        // Catatan di bawah struk (migration 104) -- multi-baris (pola
+        // sama note-text), tiap baris dibungkus ke lebar konten DAN
+        // dipusatkan (beda dari note-text yang rata kiri), supaya
+        // selaras dengan baris "Terima kasih" di atasnya.
+        for (const para of line.text.split(/\r?\n/)) {
+          const wrapped = para.trim() ? wrapToWidth(para.trim(), CONTENT_W, 18, false) : [];
+          for (const part of wrapped) {
+            y += 24;
+            text(part, centerX, 18, { color: COLORS.muted, align: 'center' });
+          }
+        }
         break;
     }
   }

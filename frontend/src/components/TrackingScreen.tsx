@@ -344,7 +344,9 @@ export function TrackingScreen({
 
   function handleShareWA(b: TrackingBooking) {
     if (!b.customer?.phone) return;
-    const text = generateWhatsAppReceipt(buildReceiptData(b, businessName, businessAddress, undefined, timezone, receiptMapsUrl));
+    const text = generateWhatsAppReceipt(
+      buildReceiptData(b, businessName, businessAddress, undefined, timezone, receiptMapsUrl, undefined, business.receipt_footer_note),
+    );
     window.open(getWhatsAppShareUrl(b.customer.phone, text), '_blank');
   }
 
@@ -376,7 +378,9 @@ export function TrackingScreen({
   }
 
   function handlePrintInvoice(b: TrackingBooking) {
-    setInvoiceData(buildReceiptData(b, businessName, businessAddress, businessLogoUrl, timezone, receiptMapsUrl, business.phone));
+    setInvoiceData(
+      buildReceiptData(b, businessName, businessAddress, businessLogoUrl, timezone, receiptMapsUrl, business.phone, business.receipt_footer_note),
+    );
   }
 
   // Review -c1 (tahap 4, poin 1a): precheck LANGSUNG dari DB tepat
@@ -943,6 +947,7 @@ export function TrackingScreen({
         businessAddress={businessAddress}
         businessLogoUrl={businessLogoUrl}
         receiptMapsUrl={receiptMapsUrl}
+        receiptFooterNote={business.receipt_footer_note}
         onDone={() => {
           setUbahAlatTarget(null);
           refresh();
@@ -974,6 +979,7 @@ export function TrackingScreen({
         businessAddress={businessAddress}
         businessLogoUrl={businessLogoUrl}
         receiptMapsUrl={receiptMapsUrl}
+        receiptFooterNote={business.receipt_footer_note}
         onDone={() => {
           setRescheduleTarget(null);
           refresh();
