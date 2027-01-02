@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { Calendar, ShieldAlert, Package, Plus, LogOut, Users, BookOpen, Store, History, Globe, ShieldCheck, CreditCard, Contact, ClipboardList, ShoppingBag } from 'lucide-react';
+import { Calendar, ShieldAlert, Package, Plus, LogOut, Users, BookOpen, Store, History, Globe, ShieldCheck, CreditCard, Contact, ClipboardList, ShoppingBag, BanknoteArrowDown } from 'lucide-react';
 import { ScrollableRow } from './ScrollableRow';
 import { InstallAppButton } from './InstallAppButton';
 import type { MemberRole } from '../hooks/useBusiness';
 
-export type Tab = 'kalender' | 'tracking' | 'alat' | 'pelanggan' | 'tim' | 'riwayat' | 'etalase-online' | 'toko-online' | 'panduan' | 'admin' | 'langganan';
+export type Tab = 'kalender' | 'tracking' | 'alat' | 'pelanggan' | 'tim' | 'riwayat' | 'pengeluaran' | 'etalase-online' | 'toko-online' | 'panduan' | 'admin' | 'langganan';
 
 // Disembunyikan dari Navbar sejak 2 Nov 2026 (permintaan Andi) — maknanya
 // sudah tumpang-tindih dengan Pesanan Online (bagian 6/8b CLAUDE.md), dan
@@ -25,6 +25,12 @@ const TABS: { id: Tab; label: string; icon: typeof Calendar; ownerOnly?: boolean
   // tidak memisah dua tab operasional harian (Kalender/Transaksi Aktif).
   { id: 'pelanggan', label: 'Pelanggan', icon: Contact },
   { id: 'riwayat', label: 'Riwayat Transaksi', icon: History, ownerOnly: true },
+  // Catat Pengeluaran (brief D#21, 2 Jan 2027, kandidat disetujui sebagai
+  // pengecualian freeze, peminta Benteng Outdoor) -- owner-only (data
+  // keuangan pemilik, pola RLS is_owner_of migration 106, sama seperti
+  // Riwayat/Laporan), ditaruh setelah Riwayat karena sama-sama soal
+  // keuangan rental.
+  { id: 'pengeluaran', label: 'Catat Pengeluaran', icon: BanknoteArrowDown, ownerOnly: true },
   { id: 'tim', label: 'Kelola Usaha', icon: Users, ownerOnly: true },
   // Dua tab ini SENGAJA dipisah, bukan digabung — "Etalase" (lihat-lihat,
   // sudah bisa dipakai sekarang, gratis) vs "Toko" (transaksi sungguhan,

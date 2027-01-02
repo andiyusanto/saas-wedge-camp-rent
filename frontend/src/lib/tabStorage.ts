@@ -18,6 +18,7 @@ const VALID_TABS: readonly Tab[] = [
   'alat',
   'tim',
   'riwayat',
+  'pengeluaran',
   'etalase-online',
   'toko-online',
   'panduan',

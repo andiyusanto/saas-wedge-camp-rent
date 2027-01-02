@@ -343,6 +343,8 @@ import type {
   WaivedFeeByStaffRow,
 } from './reportAggregation';
 import { buildBarangJualTotals } from './reportAggregation';
+import { EXPENSE_CATEGORY_LABEL } from '../hooks/useExpenses';
+import type { ExpenseCategory } from '../hooks/useExpenses';
 
 export async function downloadLaporanExcel(args: {
   year: number;
@@ -370,6 +372,13 @@ export async function downloadLaporanExcel(args: {
   keringananByStaff?: KeringananByStaffRow[];
   waivedFeeByStaff?: WaivedFeeByStaffRow[];
   keringananPeriodLabel?: string; // "Tahun 2027" atau "Januari 2027"
+  // Catat Pengeluaran (brief D#21, 2 Jan 2027, migration 106) -- opsional,
+  // sheet "Pengeluaran" di bawah cuma dibuat kalau ada data (pola sama
+  // Penjualan Barang/Per Hari/Diskon & Potongan di atas) -- rental tanpa
+  // pengeluaran tercatat sama sekali: tidak ada sheet tambahan, regresi
+  // aman. Daftar mentah (bukan agregat), basis TAHUN yang dipilih di
+  // Bagian A (args.year).
+  expensesInYear?: { expense_date: string; category: ExpenseCategory; amount: number; note: string | null }[];
 }): Promise<void> {
   const ExcelJS = (await import('exceljs')).default;
   const workbook = new ExcelJS.Workbook();
@@ -631,6 +640,43 @@ export async function downloadLaporanExcel(args: {
     ]);
     noteKeringanan.getCell(1).font = { italic: true, color: { argb: 'FFA65C2A' } };
     keringananSheet.mergeCells(noteKeringanan.number, 1, noteKeringanan.number, 6);
+  }
+
+  // Catat Pengeluaran (brief D#21, 2 Jan 2027) -- sheet TERPISAH, cuma
+  // dibuat kalau ada pengeluaran tercatat di tahun yang dipilih (pola
+  // sama Diskon & Potongan/Penjualan Barang di atas). Daftar mentah
+  // (bukan agregat per bulan) -- sesuai brief "sheet Pengeluaran", murni
+  // informasi, tidak ikut rumus Total Pemasukan di sheet mana pun.
+  if (args.expensesInYear && args.expensesInYear.length > 0) {
+    const pengeluaranSheet = workbook.addWorksheet('Pengeluaran');
+    pengeluaranSheet.columns = [
+      { header: 'Tanggal', key: 'date', width: 14 },
+      { header: 'Kategori', key: 'category', width: 16 },
+      { header: 'Nominal (Rp)', key: 'amount', width: 16 },
+      { header: 'Catatan', key: 'note', width: 30 },
+    ];
+    pengeluaranSheet.getRow(1).font = { bold: true };
+    const sortedExpenses = [...args.expensesInYear].sort((a, b) => a.expense_date.localeCompare(b.expense_date));
+    let totalPengeluaran = 0;
+    for (const e of sortedExpenses) {
+      totalPengeluaran += e.amount;
+      const r = pengeluaranSheet.addRow({
+        date: formatDateIndo(e.expense_date),
+        category: EXPENSE_CATEGORY_LABEL[e.category],
+        amount: e.amount,
+        note: e.note ?? '',
+      });
+      r.getCell('amount').numFmt = '#,##0';
+    }
+    pengeluaranSheet.addRow([]);
+    const totalRow = pengeluaranSheet.addRow({ date: '', category: 'Total', amount: totalPengeluaran, note: '' });
+    totalRow.font = { bold: true };
+    totalRow.getCell('amount').numFmt = '#,##0';
+    const notePengeluaran = pengeluaranSheet.addRow([
+      `Sheet ini untuk Tahun ${args.year}. Catat Pengeluaran murni informasi uang keluar (cuci/perbaikan/beli alat/lainnya) -- Sewalog tetap bukan aplikasi akuntansi, tanpa penyusutan/pajak/neraca.`,
+    ]);
+    notePengeluaran.getCell(1).font = { italic: true, color: { argb: 'FFA65C2A' } };
+    pengeluaranSheet.mergeCells(notePengeluaran.number, 1, notePengeluaran.number, 4);
   }
 
   const buffer = await workbook.xlsx.writeBuffer();

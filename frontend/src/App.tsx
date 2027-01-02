@@ -36,6 +36,7 @@ import { TrackingScreen } from './components/TrackingScreen';
 import type { StatusFilter } from './components/TrackingScreen';
 import { TeamScreen } from './components/TeamScreen';
 import { HistoryScreen } from './components/HistoryScreen';
+import { ExpensesScreen } from './components/ExpensesScreen';
 import { CustomersScreen } from './components/CustomersScreen';
 import { GuideScreen } from './components/GuideScreen';
 import { OnlineStoreScreen } from './components/OnlineStoreScreen';
@@ -444,7 +445,7 @@ function App() {
   // sungguhan sempat termuat.
   useEffect(() => {
     if (
-      (tab === 'tim' || tab === 'riwayat' || tab === 'etalase-online' || tab === 'toko-online' || tab === 'langganan') &&
+      (tab === 'tim' || tab === 'riwayat' || tab === 'pengeluaran' || tab === 'etalase-online' || tab === 'toko-online' || tab === 'langganan') &&
       role !== null &&
       role !== 'owner'
     ) {
@@ -901,6 +902,7 @@ function App() {
             receiptFooterNote={business.receipt_footer_note}
           />
         )}
+        {tab === 'pengeluaran' && role === 'owner' && <ExpensesScreen businessId={business.id} ownerName={business.owner_name} />}
         {tab === 'etalase-online' && role === 'owner' && (
           <EtalaseOnlineScreen
             session={session}

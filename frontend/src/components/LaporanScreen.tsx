@@ -10,6 +10,8 @@ import {
   fetchHeldMoneyDepositsTotal,
 } from '../hooks/useHistory';
 import type { HistoryBooking, HistorySale } from '../hooks/useHistory';
+import { fetchExpensesInYear, fetchExpensesInMonth } from '../hooks/useExpenses';
+import type { ExpenseCategory } from '../hooks/useExpenses';
 import { useItems } from '../hooks/useItems';
 import { formatIDR, formatItemDetails, formatDateIndo } from '../utils/formatters';
 import {
@@ -27,6 +29,9 @@ import {
   buildKeringananByCustomerType,
   buildKeringananByStaff,
   buildWaivedFeeByStaff,
+  buildExpensesByMonth,
+  buildExpensesByDay,
+  computeSisa,
 } from '../utils/reportAggregation';
 import type { MonthlyReportRow, DailyReportRow, PerAlatReportResult } from '../utils/reportAggregation';
 import { downloadLaporanExcel } from '../utils/historyExport';
@@ -91,6 +96,12 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
   // TERPISAH, basis cancel_forfeit_at (bukan start_date booking yang
   // dibatalkan), pola sama paymentsInYear.
   const [cancelForfeitsInYear, setCancelForfeitsInYear] = useState<{ amount: number; cancel_forfeit_at: string }[]>([]);
+  // Catat Pengeluaran (brief D#21, 2 Jan 2027, migration 106) -- fetch
+  // TERPISAH basis expense_date (kolom DATE, bukan timestamp -- tidak
+  // perlu konversi zona, lihat buildExpensesByMonth/Day di
+  // reportAggregation.ts), murni INFORMASI tambahan, TIDAK ikut rumus
+  // totalPemasukan apa pun.
+  const [expensesInYear, setExpensesInYear] = useState<{ expense_date: string; category: ExpenseCategory; amount: number; note: string | null }[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -100,12 +111,14 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
       fetchPaymentsInYear(businessId, year, businessTimezone),
       fetchHistorySales(businessId, `${year}-01-01`, `${year}-12-31`, businessTimezone),
       fetchCancelForfeitsInYear(businessId, year, businessTimezone),
-    ]).then(([bookingsRes, paymentsRes, salesRes, cancelForfeitsRes]) => {
+      fetchExpensesInYear(businessId, year),
+    ]).then(([bookingsRes, paymentsRes, salesRes, cancelForfeitsRes, expensesRes]) => {
       if (cancelled) return;
       setMonthlyBookings(bookingsRes.error ? [] : bookingsRes.rows);
       setPaymentsInYear(paymentsRes.error ? [] : paymentsRes.rows);
       setSalesInYear(salesRes.error ? [] : salesRes.rows);
       setCancelForfeitsInYear(cancelForfeitsRes.error ? [] : cancelForfeitsRes.rows);
+      setExpensesInYear(expensesRes.error ? [] : expensesRes.rows);
       setMonthlyLoading(false);
     });
     return () => {
@@ -141,6 +154,9 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
     () => buildCancelForfeitByMonth(cancelForfeitsInYear, businessTimezone),
     [cancelForfeitsInYear, businessTimezone],
   );
+
+  const expensesByMonth = useMemo(() => buildExpensesByMonth(expensesInYear), [expensesInYear]);
+  const hasExpenseDataMonthly = expensesInYear.length > 0;
 
   const monthlyRows = useMemo(
     () =>
@@ -241,6 +257,9 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
   const [hariSales, setHariSales] = useState<HistorySale[]>([]);
   const [hariPayments, setHariPayments] = useState<{ amount: number; paid_at: string; method: string | null }[]>([]);
   const [hariCancelForfeits, setHariCancelForfeits] = useState<{ amount: number; cancel_forfeit_at: string }[]>([]);
+  // Catat Pengeluaran (brief D#21, 2 Jan 2027) -- versi Per Hari dari
+  // expensesInYear di atas, basis expense_date bulan terpilih.
+  const [hariExpenses, setHariExpenses] = useState<{ amount: number; expense_date: string }[]>([]);
   const [hariLoading, setHariLoading] = useState(true);
   // Dipakai Unduh Excel (sheet "Per Hari") -- HANYA terisi setelah owner
   // sungguhan membuka tampilan Per Hari minimal sekali (poin 7 brief:
@@ -261,12 +280,14 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
       fetchHistorySales(businessId, from, to, businessTimezone),
       fetchPaymentsInMonth(businessId, hariYear, hariMonth, businessTimezone),
       fetchCancelForfeitsInMonth(businessId, hariYear, hariMonth, businessTimezone),
-    ]).then(([bookingsRes, salesRes, paymentsRes, cancelForfeitsRes]) => {
+      fetchExpensesInMonth(businessId, hariYear, hariMonth),
+    ]).then(([bookingsRes, salesRes, paymentsRes, cancelForfeitsRes, expensesRes]) => {
       if (cancelled) return;
       setHariBookings(bookingsRes.error ? [] : bookingsRes.rows);
       setHariSales(salesRes.error ? [] : salesRes.rows);
       setHariPayments(paymentsRes.error ? [] : paymentsRes.rows);
       setHariCancelForfeits(cancelForfeitsRes.error ? [] : cancelForfeitsRes.rows);
+      setHariExpenses(expensesRes.error ? [] : expensesRes.rows);
       setHariLoading(false);
     });
     return () => {
@@ -292,6 +313,8 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
   const hariCashByDay = useMemo(() => buildCashReceivedByDay(hariPaymentsWithMethod, businessTimezone), [hariPaymentsWithMethod, businessTimezone]);
   const hariMethodByDay = useMemo(() => buildPaymentMethodByDay(hariPaymentsWithMethod, businessTimezone), [hariPaymentsWithMethod, businessTimezone]);
   const hariForfeitByDay = useMemo(() => buildCancelForfeitByDay(hariCancelForfeits, businessTimezone), [hariCancelForfeits, businessTimezone]);
+  const hariExpensesByDay = useMemo(() => buildExpensesByDay(hariExpenses), [hariExpenses]);
+  const hasExpenseDataHarian = hariExpenses.length > 0;
 
   const dailyRows = useMemo(
     () =>
@@ -381,6 +404,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
   const hasPenjualanDataHarian = dailyRows.some((r) => r.jumlahPenjualan > 0);
   const hariTotalPemasukan = dailyRows.reduce((sum, r) => sum + r.totalPemasukan, 0);
   const hariTotalUangDiterima = dailyRows.reduce((sum, r) => sum + r.uangDiterima, 0);
+  const hariTotalPengeluaran = useMemo(() => Array.from(hariExpensesByDay.values()).reduce((sum, v) => sum + v, 0), [hariExpensesByDay]);
   const [expandedDays, setExpandedDays] = useState<Set<string>>(new Set());
   function toggleDay(date: string) {
     setExpandedDays((prev) => {
@@ -524,6 +548,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
         dailyRows: dailyRowsForExport,
         dailyMonthLabel: dailyMonthLabelForExport,
         ...keringanan,
+        expensesInYear,
       });
     } finally {
       setExporting(false);
@@ -733,6 +758,20 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                       <p className="text-sm font-bold text-[#A65C2A]">{formatIDR(highlightRow.totalKeringanan)}</p>
                     </div>
                   )}
+                  {hasExpenseDataMonthly && (
+                    <>
+                      <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                        <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Pengeluaran</p>
+                        <p className="text-sm font-bold text-[#A8412E]">{formatIDR(expensesByMonth.get(highlightRow.month) ?? 0)}</p>
+                      </div>
+                      <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                        <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Sisa</p>
+                        <p className="text-sm font-bold text-[#26302B]">
+                          {formatIDR(computeSisa(highlightRow.totalPemasukan, expensesByMonth.get(highlightRow.month) ?? 0))}
+                        </p>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -798,6 +837,8 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                       <th className="p-2.5 font-semibold text-right">Jumlah Transaksi</th>
                       <th className="p-2.5 font-semibold text-right">Rata-rata</th>
                       {hasPenjualanDataMonthly && <th className="p-2.5 font-semibold text-right">Jumlah Penjualan</th>}
+                      {hasExpenseDataMonthly && <th className="p-2.5 font-semibold text-right">Pengeluaran</th>}
+                      {hasExpenseDataMonthly && <th className="p-2.5 font-semibold text-right">Sisa</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -830,6 +871,14 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                         <td className="p-2.5 text-right">{row.jumlahTransaksi}</td>
                         <td className="p-2.5 text-right">{row.rataRata == null ? '-' : formatIDR(row.rataRata)}</td>
                         {hasPenjualanDataMonthly && <td className="p-2.5 text-right">{row.jumlahPenjualan}</td>}
+                        {hasExpenseDataMonthly && (
+                          <td className="p-2.5 text-right text-[#A8412E]">{formatIDR(expensesByMonth.get(row.month) ?? 0)}</td>
+                        )}
+                        {hasExpenseDataMonthly && (
+                          <td className="p-2.5 text-right font-bold text-[#26302B]">
+                            {formatIDR(computeSisa(row.totalPemasukan, expensesByMonth.get(row.month) ?? 0))}
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -974,6 +1023,20 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                           <p className="text-sm font-bold text-[#A65C2A]">{formatIDR(hariSelectedRow.totalKeringanan)}</p>
                         </div>
                       )}
+                      {hasExpenseDataHarian && (
+                        <>
+                          <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                            <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Pengeluaran</p>
+                            <p className="text-sm font-bold text-[#A8412E]">{formatIDR(hariExpensesByDay.get(hariSelectedRow.date) ?? 0)}</p>
+                          </div>
+                          <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                            <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Sisa</p>
+                            <p className="text-sm font-bold text-[#26302B]">
+                              {formatIDR(computeSisa(hariSelectedRow.totalPemasukan, hariExpensesByDay.get(hariSelectedRow.date) ?? 0))}
+                            </p>
+                          </div>
+                        </>
+                      )}
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 gap-3">
@@ -985,6 +1048,18 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                         <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Uang Diterima (kas)</p>
                         <p className="text-sm font-bold text-[#2B4739]">{formatIDR(hariTotalUangDiterima)}</p>
                       </div>
+                      {hasExpenseDataHarian && (
+                        <>
+                          <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                            <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Pengeluaran</p>
+                            <p className="text-sm font-bold text-[#A8412E]">{formatIDR(hariTotalPengeluaran)}</p>
+                          </div>
+                          <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                            <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Sisa</p>
+                            <p className="text-sm font-bold text-[#26302B]">{formatIDR(computeSisa(hariTotalPemasukan, hariTotalPengeluaran))}</p>
+                          </div>
+                        </>
+                      )}
                     </div>
                   )}
 
@@ -1034,6 +1109,12 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                                   <div className="flex justify-between"><span className="text-[#6E6853]">Jumlah Transaksi</span><span>{row.jumlahTransaksi}</span></div>
                                   {hasPenjualanDataHarian && <div className="flex justify-between"><span className="text-[#6E6853]">Jumlah Penjualan</span><span>{row.jumlahPenjualan}</span></div>}
                                   <div className="flex justify-between"><span className="text-[#6E6853]">Rata-rata</span><span>{row.rataRata == null ? '-' : formatIDR(row.rataRata)}</span></div>
+                                  {hasExpenseDataHarian && (
+                                    <div className="flex justify-between"><span className="text-[#6E6853]">Pengeluaran</span><span className="text-[#A8412E]">{formatIDR(hariExpensesByDay.get(row.date) ?? 0)}</span></div>
+                                  )}
+                                  {hasExpenseDataHarian && (
+                                    <div className="flex justify-between font-bold"><span className="text-[#26302B]">Sisa</span><span>{formatIDR(computeSisa(row.totalPemasukan, hariExpensesByDay.get(row.date) ?? 0))}</span></div>
+                                  )}
                                 </div>
                               )}
                             </div>
@@ -1071,6 +1152,8 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                               <th className="p-2.5 font-semibold text-right">Jumlah Transaksi</th>
                               <th className="p-2.5 font-semibold text-right">Rata-rata</th>
                               {hasPenjualanDataHarian && <th className="p-2.5 font-semibold text-right">Jumlah Penjualan</th>}
+                              {hasExpenseDataHarian && <th className="p-2.5 font-semibold text-right">Pengeluaran</th>}
+                              {hasExpenseDataHarian && <th className="p-2.5 font-semibold text-right">Sisa</th>}
                             </tr>
                           </thead>
                           <tbody>
@@ -1105,6 +1188,14 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                                 <td className="p-2.5 text-right">{row.jumlahTransaksi}</td>
                                 <td className="p-2.5 text-right">{row.rataRata == null ? '-' : formatIDR(row.rataRata)}</td>
                                 {hasPenjualanDataHarian && <td className="p-2.5 text-right">{row.jumlahPenjualan}</td>}
+                                {hasExpenseDataHarian && (
+                                  <td className="p-2.5 text-right text-[#A8412E]">{formatIDR(hariExpensesByDay.get(row.date) ?? 0)}</td>
+                                )}
+                                {hasExpenseDataHarian && (
+                                  <td className="p-2.5 text-right font-bold text-[#26302B]">
+                                    {formatIDR(computeSisa(row.totalPemasukan, hariExpensesByDay.get(row.date) ?? 0))}
+                                  </td>
+                                )}
                               </tr>
                             ))}
                           </tbody>

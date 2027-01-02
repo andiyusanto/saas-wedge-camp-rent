@@ -198,6 +198,50 @@ export function buildCancelForfeitByDay(
   return byDay;
 }
 
+// ----------------------------------------------------------------
+// Catat Pengeluaran (brief D#21, 2 Jan 2027, migration 106) -- BEDA dari
+// buildCashReceivedByMonth/Day dan buildCancelForfeitByMonth/Day di atas:
+// `expenses.expense_date` sudah kolom DATE (bukan timestamptz), jadi
+// TIDAK PERLU konversi zona rental sama sekali -- string "YYYY-MM-DD" apa
+// adanya sudah tanggal kalender yang dimaksud staf saat mencatat, beda
+// dari paid_at/cancel_forfeit_at yang timestamp UTC. `pengeluaran` di
+// Laporan MURNI INFORMASI (total uang keluar tercatat), TIDAK ikut rumus
+// totalPemasukan apa pun (baris itu soal pemasukan, bukan kas bersih) --
+// "Sisa" dihitung terpisah lewat computeSisa() di bawah, dipanggil di
+// LaporanScreen.tsx sebagai baris tambahan, BUKAN field MonthlyReportRow/
+// DailyReportRow (supaya tidak menyentuh seluruh call site kedua tipe
+// itu untuk fitur yang murni informasi tambahan, pola sama
+// buildCashReceivedByMonth yang juga berdiri sendiri sebagai Map).
+export function buildExpensesByMonth(
+  expensesInYear: { amount: number; expense_date: string }[],
+): Map<number, number> {
+  const byMonth = new Map<number, number>();
+  for (const e of expensesInYear) {
+    const month = Number(e.expense_date.slice(5, 7));
+    byMonth.set(month, (byMonth.get(month) ?? 0) + e.amount);
+  }
+  return byMonth;
+}
+
+export function buildExpensesByDay(
+  expensesInMonth: { amount: number; expense_date: string }[],
+): Map<string, number> {
+  const byDay = new Map<string, number>();
+  for (const e of expensesInMonth) {
+    byDay.set(e.expense_date, (byDay.get(e.expense_date) ?? 0) + e.amount);
+  }
+  return byDay;
+}
+
+// "Sisa" = Total Pemasukan - Pengeluaran (brief D#21) -- SENGAJA TIDAK
+// di-clamp ke 0, pola sama computeRemainingBalance()/"Lebih Bayar"
+// (formatters.ts): vendor yang pengeluarannya melebihi pemasukan bulan/
+// hari itu harus melihat angka negatif apa adanya, bukan disamakan diam-
+// diam dengan Rp0.
+export function computeSisa(totalPemasukan: number, pengeluaran: number): number {
+  return totalPemasukan - pengeluaran;
+}
+
 // Rincian Uang Diterima per cara bayar (brief 2 Jan 2027, poin 4 -- "Jangan
 // tambahkan rincian ini ke tampilan bulanan", HANYA dipakai Per Hari).
 // `method` mentah dari booking_payments.method / sale_payments.method /
