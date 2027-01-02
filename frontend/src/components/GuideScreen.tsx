@@ -170,6 +170,7 @@ const TOC: { id: string; num: string; title: string }[] = [
   // sekarang dipakai Langganan supaya urutan Panduan sinkron dengan Navbar.
   { id: 'g-toko', num: '8d', title: 'Toko Online' },
   { id: 'g-langganan', num: '9', title: 'Langganan' },
+  { id: 'g-langganan-hadiah', num: '9a', title: 'Hadiah' },
   { id: 'g-langganan-referral', num: '9b', title: 'Ajak Rental Lain' },
   { id: 'g-langganan-ulasan', num: '9c', title: 'Ulasan untuk Sewalog' },
   { id: 'g-catatan', num: 'A', title: 'Catatan Penting' },
@@ -429,9 +430,12 @@ export function GuideScreen({ businessName }: { businessName: string }) {
 
       <Section id="g-transaksi-aktif" num="3" title="Transaksi Aktif" kicker="Daftar transaksi yang masih berjalan — dari belum diambil sampai selesai dikembalikan.">
         <p>
-          Empat kartu ringkasan di atas: Sewa Terlambat, Jaminan Ditahan, Sedang Disewa, dan Tunggakan Denda. Tekan
-          filter di bawahnya untuk melihat transaksi per status, misalnya <Ui>Siap Diambil</Ui> (belum diambil
-          pelanggan) atau <Ui>Sedang Disewa</Ui> (sudah diambil, masih berjalan).
+          Empat kartu ringkasan di atas, urut dari kiri: <Ui>Transaksi Aktif</Ui> (angka besar = seluruh transaksi
+          yang masih berjalan, sama persis filter <Ui>Semua</Ui>, dengan dua baris kecil "N disewa" dan "N siap
+          diambil" di bawahnya), <Ui>Sewa Terlambat</Ui>/<Ui>Belum Kembali</Ui>, <Ui>Tunggakan Denda</Ui>, dan{' '}
+          <Ui>Jaminan Ditahan</Ui> paling akhir. Tekan filter di bawahnya untuk melihat transaksi per status,
+          misalnya <Ui>Siap Diambil</Ui> (belum diambil pelanggan) atau <Ui>Sedang Disewa</Ui> (sudah diambil,
+          masih berjalan).
         </p>
         <Note>
           Jaminan untuk transaksi <Ui>Siap Diambil</Ui> belum sungguhan diterima. Barang dan identitasnya belum
@@ -545,8 +549,10 @@ export function GuideScreen({ businessName }: { businessName: string }) {
 
         <p className="font-bold text-xs mt-2">Pelanggan mau ganti atau tambah alat sebelum diambil?</p>
         <p>
-          Tekan <Ui>Ubah Alat</Ui>. Tombol ini cuma muncul untuk transaksi <Ui>Siap Diambil</Ui> — tanggalnya tidak
-          ikut berubah di sini. Pakai untuk menambah, mengurangi jumlah, atau menghapus alat sebelum barang diambil.
+          Tekan <Ui>Ubah Alat</Ui>. Tombol ini muncul untuk transaksi <Ui>Siap Diambil</Ui>, dan juga untuk{' '}
+          <Ui>Sedang Disewa</Ui> kalau barangnya diambil lebih awal (hari ini belum melewati tanggal Mulai Sewa) —
+          tanggalnya tidak ikut berubah di sini. Pakai untuk menambah, mengurangi jumlah, atau menghapus alat
+          sebelum/sesaat setelah barang diambil.
           Alat yang sudah ada tetap pakai harga saat transaksi dibuat, alat baru pakai harga katalog sekarang, dan
           stoknya dicek ulang otomatis. Minimal satu alat harus tetap tersisa — kalau mau membatalkan seluruh
           pesanan, pakai tombol <Ui>Batalkan</Ui> sebagai gantinya. Semua perubahan tercatat di{' '}
@@ -794,7 +800,8 @@ export function GuideScreen({ businessName }: { businessName: string }) {
               Cari alat lewat kotak pencarian (nama, varian, ukuran, atau warna) kalau katalogmu sudah banyak, lalu
               centang satu atau lebih alat — bisa lebih dari satu alat dalam satu transaksi. Varian, ukuran, atau
               warna alat, kalau diisi, ditampilkan di bawah nama alat supaya tidak salah pilih antar varian yang
-              mirip.
+              mirip. Foto kecil alat/paket/barang jual (kalau ada) ikut tampil di samping nama — tekan fotonya untuk
+              memperbesar, supaya lebih cepat mengenali alat yang namanya mirip.
             </>,
             <>
               Pilih <Ui>Mulai Sewa</Ui> dan <Ui>Tanggal Kembali</Ui>. Total harga terhitung otomatis, termasuk harga
@@ -2007,6 +2014,32 @@ export function GuideScreen({ businessName }: { businessName: string }) {
       </Section>
 
       <Section
+        id="g-langganan-hadiah"
+        num="9a"
+        title="Hadiah"
+        kicker="Kadang tim Sewalog mengirim hadiah hari tambahan masa aktif — klaim sendiri lewat kartu ini."
+      >
+        <p>
+          Kartu <Ui>Hadiah</Ui> di tab <Ui>Langganan</Ui> cuma muncul kalau ada hadiah yang BELUM kamu klaim. Hadiah
+          ini dikirim manual oleh tim Sewalog (misalnya sebagai bagian dari program apresiasi pengguna) — bukan
+          otomatis dari aktivitas tertentu, dan bukan pengganti klaim bonus <Ui>Ajak Rental Lain</Ui> di bagian 9b.
+        </p>
+        <Steps
+          items={[
+            <>Kalau ada hadiah, kartunya tampil dengan catatan singkat dan jumlah hari tambahan (mis. "+10 hari masa
+              aktif").</>,
+            <>Tekan <Ui>Klaim</Ui> — masa aktif usahamu langsung bertambah sesuai jumlah hari itu, dan tanggal aktif
+              sampai yang baru langsung tampil di kartu yang sama.</>,
+          ]}
+        />
+        <Note>
+          Tanpa angka Rupiah sama sekali — murni hari tambahan. Boleh diklaim kapan saja, termasuk saat usaha sedang
+          Hanya-baca (klaim langsung mengaktifkannya lagi), dan menekan <Ui>Klaim</Ui> dua kali tidak menambah hari
+          dua kali.
+        </Note>
+      </Section>
+
+      <Section
         id="g-langganan-referral"
         num="9b"
         title="Ajak Rental Lain"
@@ -2047,7 +2080,15 @@ export function GuideScreen({ businessName }: { businessName: string }) {
       >
         <p>
           Kartu <Ui>Ulasan untuk Sewalog</Ui> di tab <Ui>Langganan</Ui> punya kotak teks (maks 1.000 karakter) dan
-          bintang 1–5 (opsional) — bisa diubah kapan saja lewat tombol <Ui>Simpan Ulasan</Ui>.
+          bintang 1–5 (opsional) — bisa diubah kapan saja lewat tombol <Ui>Simpan Ulasan</Ui>. Kalau menulis/mengubah
+          teksnya, minimal <strong>50 karakter</strong> (sesudah spasi dirapikan) sebelum bisa disimpan — penghitung
+          N/50 tampil di bawah kotak teks. Ganti bintang saja, tanpa mengubah teks, tidak kena batas ini walau teks
+          lamanya di bawah 50 karakter.
+        </p>
+        <p>
+          Menulis ulasan asli (minimal 50 karakter) bisa dapat hadiah +10 hari masa aktif, dicek dan dikirim manual
+          oleh tim Sewalog lewat kartu <Ui>Hadiah</Ui> (<SectionLink id="g-langganan-hadiah">bagian 9a</SectionLink>)
+          — bukan otomatis begitu disimpan.
         </p>
         <p>Setiap kali menyimpan, kamu wajib memilih salah satu izin publikasi:</p>
         <FieldsTable
