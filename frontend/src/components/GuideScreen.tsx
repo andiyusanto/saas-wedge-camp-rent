@@ -1697,6 +1697,15 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           bukan cuma hari pertama.
         </p>
         <Note>
+          Kalau ada isian yang belum kamu simpan (termasuk toggle <Ui>Aktifkan Etalase Online</Ui> itu sendiri),
+          muncul bar kecil di bagian bawah bertuliskan "Ada perubahan yang belum disimpan" dengan tombol
+          <Ui>Simpan</Ui> — dan kalau kamu coba pindah tab atau menutup halaman tanpa menekan Simpan dulu, akan
+          muncul konfirmasi supaya perubahanmu tidak hilang tanpa sadar. Kalau slug/link Etalase-nya sudah pernah
+          disimpan tapi togglenya sedang OFF, muncul pengingat "Etalase belum aktif — pelanggan belum bisa membuka
+          link ini" tepat di bawah toggle — supaya tidak ada yang mengira link-nya sudah bisa dibuka padahal belum
+          disimpan aktif.
+        </Note>
+        <Note>
           Supaya Etalase-mu muncul di pencarian Google, isi minimal satu alat, paket, atau barang jual aktif —
           halaman yang masih kosong ("Katalog alat belum ditambahkan") sengaja ditandai agar tidak diindeks
           Google, karena belum ada isi yang berguna bagi pencari.
