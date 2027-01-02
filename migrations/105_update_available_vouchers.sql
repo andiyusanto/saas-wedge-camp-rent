@@ -40,6 +40,9 @@
 --   select proname, prosecdef from pg_proc
 --   where proname = 'update_available_vouchers_to_current_settings';
 --   -- harus 1 baris, prosecdef = true
+--   select has_function_privilege('anon', 'update_available_vouchers_to_current_settings(uuid)', 'execute') as anon_exec,
+--          has_function_privilege('authenticated', 'update_available_vouchers_to_current_settings(uuid)', 'execute') as authenticated_exec;
+--   -- harus 1 baris, anon_exec = false, authenticated_exec = true
 
 alter table customer_vouchers
   add column if not exists updated_at timestamptz,
@@ -65,7 +68,7 @@ begin
     from businesses
     where id = p_business_id;
 
-  if v_biz is null then
+  if not found then
     raise exception 'Usaha tidak ditemukan.' using errcode = 'P0002';
   end if;
 
@@ -90,5 +93,5 @@ begin
 end;
 $$;
 
-revoke all on function update_available_vouchers_to_current_settings(uuid) from public;
+revoke all on function update_available_vouchers_to_current_settings(uuid) from public, anon;
 grant execute on function update_available_vouchers_to_current_settings(uuid) to authenticated;
