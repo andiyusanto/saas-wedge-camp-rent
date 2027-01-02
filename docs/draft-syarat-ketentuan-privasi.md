@@ -140,7 +140,7 @@ keluhan dapat disampaikan ke WhatsApp 0896-4945-4000 atau support@sewalog.com.
 
 # Kebijakan Privasi Sewalog
 
-*Berlaku sejak: 25 Oktober 2026 — terakhir diperbarui: 7 Desember 2026*
+*Berlaku sejak: 25 Oktober 2026 — terakhir diperbarui: 2 Januari 2027*
 
 ## 1. Siapa kami
 
@@ -206,9 +206,9 @@ dipublikasikan atas nama usahamu dan tidak dibagikan ke pihak lain.
   untuk diterbitkan (lihat Syarat & Ketentuan Bagian 5).
 - Tim Sewalog dapat melihat ringkasan penggunaan seperti pada Bagian 3.
   Data penyewa dan rincian transaksi hanya kami buka bila diperlukan
-  untuk pemeliharaan sistem atau atas permintaanmu.
-- Rental yang mengajakmu dapat melihat nama usahamu dan apakah kamu sudah
-  mulai berlangganan.
+  untuk pemeliharaan sistem atau atas permintaan pemilik rental.
+- Rental yang mengajak rental lain bisa melihat nama usaha rental yang
+  diajak, dan apakah rental itu sudah mulai berlangganan.
 - Catatan internal dan penanda "Waspada" yang dibuat rental tentang
   pelanggannya hanya untuk tim rental itu sendiri — tidak terlihat oleh
   rental lain maupun pelanggan yang bersangkutan.
