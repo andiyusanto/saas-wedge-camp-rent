@@ -993,10 +993,11 @@ export function LandingPage() {
               </span>
               <h2 className="text-2xl font-bold text-[#26302B] mb-3">Etalase Online Buat Pelanggan Kamu</h2>
               <p className="text-sm text-[#6E6853] mb-4 max-w-md">
-                Selain buat kelola internal, Sewalog otomatis buatkan halaman katalog online yang bisa kamu bagikan
-                ke pelanggan — foto alat dan paket, pilih per kategori, cek ketersediaan langsung, sampai pelanggan
-                bisa kirim pesanan dari halaman ini. Kamu yang konfirmasi; info rekening/QRIS/tunai kamu sendiri
-                baru tampil ke pelanggan setelah itu — Sewalog tidak pernah memegang uangnya.
+                Sewalog juga punya halaman katalog online yang bisa kamu bagikan ke pelanggan. Tinggal aktifkan.
+                Pelanggan bisa lihat foto alat dan paket, pilih per kategori, dan cek ketersediaan langsung. Kalau
+                kamu nyalakan Pesanan Online, pelanggan juga bisa kirim pesanan dari halaman ini. Kamu yang
+                konfirmasi. Setelah itu baru info bayar kamu tampil ke pelanggan: rekening, QRIS, atau tunai.
+                Uangnya langsung ke kamu. Sewalog tidak pernah memegangnya.
               </p>
               <p className="text-sm text-[#6E6853] mb-4 max-w-md">
                 Pelanggan juga bisa ikut beli barang jual di pesanan yang sama, lihat lokasi kamu di Google Maps,
