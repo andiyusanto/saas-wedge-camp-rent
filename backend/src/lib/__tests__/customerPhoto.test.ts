@@ -1,7 +1,9 @@
-// Unit test sanitizeCustomerPhotoKey() (brief Wasup 1 Des 2026, Bagian 3).
+// Unit test sanitizeCustomerPhotoKey() (brief Wasup 1 Des 2026, Bagian 3)
+// dan canEditCustomerPhotoForStatus() (brief E#30, foto penyewa
+// menyusul, 2 Jan 2027).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitizeCustomerPhotoKey } from '../customerPhoto.js';
+import { sanitizeCustomerPhotoKey, canEditCustomerPhotoForStatus } from '../customerPhoto.js';
 
 const businessId = 'a8d1e327-5e1a-4d5e-b657-489c93a46e36';
 
@@ -42,4 +44,20 @@ test('string kosong -> ditolak', () => {
 
 test('key tanpa prefix sama sekali -> ditolak', () => {
   assert.equal(sanitizeCustomerPhotoKey(businessId, 'items/some-other-path.jpg'), null);
+});
+
+test('canEditCustomerPhotoForStatus: dipesan/aktif/telat diizinkan', () => {
+  assert.equal(canEditCustomerPhotoForStatus('dipesan'), true);
+  assert.equal(canEditCustomerPhotoForStatus('aktif'), true);
+  assert.equal(canEditCustomerPhotoForStatus('telat'), true);
+});
+
+test('canEditCustomerPhotoForStatus: selesai/dibatalkan ditolak', () => {
+  assert.equal(canEditCustomerPhotoForStatus('selesai'), false);
+  assert.equal(canEditCustomerPhotoForStatus('dibatalkan'), false);
+});
+
+test('canEditCustomerPhotoForStatus: status tidak dikenal ditolak (whitelist, bukan blacklist)', () => {
+  assert.equal(canEditCustomerPhotoForStatus('entah'), false);
+  assert.equal(canEditCustomerPhotoForStatus(''), false);
 });

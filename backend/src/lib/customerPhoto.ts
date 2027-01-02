@@ -10,3 +10,14 @@ export function sanitizeCustomerPhotoKey(businessId: string, key: unknown): stri
   const expectedPrefix = `customers/${businessId}/`;
   return typeof key === 'string' && key.startsWith(expectedPrefix) && !key.includes('..') ? key : null;
 }
+
+// Foto menyusul (brief E#30, 2 Jan 2027, keputusan
+// research/keputusan/2026-12-21-foto-penyewa-menyusul-januari.md) --
+// dipakai POST /bookings/:id/customer-photo untuk menambah/mengganti
+// foto pada transaksi yang SUDAH tercatat, di luar dialog Catat
+// Transaksi/Tandai Barang Diambil. Whitelist eksplisit (bukan "selain
+// selesai/dibatalkan") supaya status baru yang mungkin ditambah nanti
+// tidak diam-diam ikut diizinkan tanpa ditinjau ulang.
+export function canEditCustomerPhotoForStatus(status: string): boolean {
+  return status === 'dipesan' || status === 'aktif' || status === 'telat';
+}

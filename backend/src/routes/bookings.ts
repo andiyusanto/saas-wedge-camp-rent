@@ -10,7 +10,7 @@ import { mergeDuplicateSaleItemRequests } from '../lib/saleItems.js';
 import { validateDpPaid, validateExtraCharges, validateManualDiscount, normalizeBookingNote } from '../lib/validation.js';
 import { sanitizePaymentPlan } from '../lib/paymentPlan.js';
 import { findCustomerIdByPhone } from '../lib/customerPhoneMatch.js';
-import { sanitizeCustomerPhotoKey } from '../lib/customerPhoto.js';
+import { sanitizeCustomerPhotoKey, canEditCustomerPhotoForStatus } from '../lib/customerPhoto.js';
 
 const router = Router();
 
@@ -642,6 +642,87 @@ router.get('/bookings/:id/customer-photo', async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
   }
+});
+
+// Foto menyusul (brief E#30, 2 Jan 2027, keputusan
+// research/keputusan/2026-12-21-foto-penyewa-menyusul-januari.md) --
+// Varisha: foto sebelumnya cuma bisa diambil di Catat Transaksi/Tandai
+// Barang Diambil, lupa sekali berarti transaksi itu TIDAK PERNAH dapat
+// foto lagi. Tombol "Tambah foto"/"Ganti foto" di kartu Transaksi Aktif
+// (owner MAUPUN karyawan) memanggil endpoint kecil ini, TERPISAH dari
+// /pickup -- TIDAK menyentuh status/picked_up_at/jaminan/pembayaran sama
+// sekali, murni satu kolom.
+//
+// is_member_of ditegakkan lewat RLS (createRequestClient, scoped ke JWT
+// pemanggil) -- sama pola PATCH /bookings/:id/note & GET
+// /customer-photo di atas: booking milik business lain TIDAK AKAN
+// PERNAH kelihatan dari .maybeSingle() di bawah (404, bukan "ditolak"
+// secara eksplisit), jadi non-member tidak bisa membaca ATAU menulis
+// booking yang bukan miliknya.
+//
+// business_id DIULANG di filter UPDATE (sesuai brief poin 3) sebagai
+// defense-in-depth -- berlebihan di atas RLS yang sudah membatasi
+// booking.business_id ke business caller sendiri, tapi murah dan
+// konsisten dengan pola "jangan andalkan satu lapis saja" di komentar
+// GET /customer-photo.
+//
+// TIDAK ada cek business_is_writable (pola migration 044, sama seperti
+// /pickup di atas: melengkapi transaksi berjalan, bukan "kerja baru").
+// TANPA migration -- kolom customer_photo_key sudah ada sejak migration
+// 050, endpoint ini cuma jalur tulis baru untuknya.
+//
+// Foto lama yang diganti TIDAK dihapus dari R2 (sesi ini tidak boleh
+// menghapus data R2) -- file lama tertinggal di bucket, tidak lagi
+// direferensikan oleh booking mana pun setelah kolomnya ditimpa.
+router.post('/bookings/:id/customer-photo', async (req, res) => {
+  if (!req.headers.authorization) {
+    res.status(401).json({ error: 'Belum login' });
+    return;
+  }
+
+  const { id } = req.params;
+  const { customer_photo_key } = (req.body ?? {}) as { customer_photo_key?: unknown };
+  const supabase = createRequestClient(req);
+
+  const { data: booking, error: bookingError } = await supabase
+    .from('bookings')
+    .select('id, business_id, status')
+    .eq('id', id)
+    .maybeSingle();
+
+  if (bookingError || !booking) {
+    res.status(404).json({ error: 'Transaksi tidak ditemukan' });
+    return;
+  }
+
+  if (!canEditCustomerPhotoForStatus(booking.status)) {
+    res.status(400).json({ error: 'Transaksi ini sudah selesai/dibatalkan — foto penyewa tidak bisa diubah lagi.' });
+    return;
+  }
+
+  const safeKey = sanitizeCustomerPhotoKey(booking.business_id, customer_photo_key);
+  if (safeKey === null) {
+    res.status(400).json({ error: 'Foto tidak valid, coba unggah ulang.' });
+    return;
+  }
+
+  const { data: updated, error: updateError } = await supabase
+    .from('bookings')
+    .update({ customer_photo_key: safeKey })
+    .eq('id', id)
+    .eq('business_id', booking.business_id)
+    .select('id');
+
+  if (updateError) {
+    res.status(400).json({ error: updateError.message });
+    return;
+  }
+  if (!updated || updated.length !== 1) {
+    res.status(404).json({ error: 'Transaksi tidak ditemukan' });
+    return;
+  }
+
+  res.json({ id, has_customer_photo: true });
 });
 
 router.post('/bookings/:id/pickup', async (req, res) => {

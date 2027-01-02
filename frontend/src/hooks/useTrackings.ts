@@ -478,6 +478,24 @@ export function useTrackings(session: Session | null) {
     }
   }
 
+  // Foto menyusul (brief E#30, 2 Jan 2027) -- tambah/ganti foto penyewa
+  // di luar dialog Catat Transaksi/Tandai Barang Diambil, lewat endpoint
+  // kecil POST /bookings/:id/customer-photo (TIDAK menyentuh
+  // status/jaminan/pembayaran sama sekali).
+  async function updateCustomerPhoto(bookingId: string, customerPhotoKey: string) {
+    if (!session) return { error: 'Belum login' };
+    try {
+      await apiFetch(session, `/api/bookings/${bookingId}/customer-photo`, {
+        method: 'POST',
+        body: JSON.stringify({ customer_photo_key: customerPhotoKey }),
+      });
+      await refresh();
+      return { error: null };
+    } catch (err) {
+      { console.error('useTrackings', err); return { error: toFriendlyErrorMessage(err, 'save') }; }
+    }
+  }
+
   return {
     bookings: data?.bookings ?? [],
     toleranceHours: data?.tolerance_hours ?? 6,
@@ -498,5 +516,6 @@ export function useTrackings(session: Session | null) {
     rescheduleBooking,
     extendBooking,
     updateBookingItems,
+    updateCustomerPhoto,
   };
 }

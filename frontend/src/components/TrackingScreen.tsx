@@ -41,6 +41,8 @@ import { UbahAlatModal } from './UbahAlatModal';
 import { PickupConfirmModal } from './PickupConfirmModal';
 import { InvoiceModal } from './InvoiceModal';
 import { NoteEditModal } from './NoteEditModal';
+import { CustomerPhotoEditModal } from './CustomerPhotoEditModal';
+import { invalidateCachedCustomerPhotoUrl } from '../lib/customerPhotoCache';
 import { PaymentModal } from './PaymentModal';
 import { computeRemainingBalance } from '../utils/formatters';
 import { sumHeldMoneyDeposits } from '../utils/depositSummary';
@@ -184,6 +186,7 @@ export function TrackingScreen({
     rescheduleBooking,
     extendBooking,
     updateBookingItems,
+    updateCustomerPhoto,
   } = useTrackings(session);
   const {
     requests: pendingRequests,
@@ -237,6 +240,7 @@ export function TrackingScreen({
   const [extraChargeTarget, setExtraChargeTarget] = useState<TrackingBooking | null>(null);
   // Catatan Transaksi (migration 095)
   const [noteTarget, setNoteTarget] = useState<TrackingBooking | null>(null);
+  const [customerPhotoTarget, setCustomerPhotoTarget] = useState<TrackingBooking | null>(null);
   const [invoiceData, setInvoiceData] = useState<ReceiptData | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   // Ingatkan via WhatsApp (brief 1 Des 2026) -- target + jenis sekaligus,
@@ -878,6 +882,7 @@ export function TrackingScreen({
                   onCatatPembayaran={() => setPaymentTarget(b)}
                   onAddExtraCharge={() => setExtraChargeTarget(b)}
                   onEditNote={() => setNoteTarget(b)}
+                  onEditCustomerPhoto={() => setCustomerPhotoTarget(b)}
                   onDeleteExtraCharge={(chargeId) => runAction(() => deleteExtraCharge(chargeId))}
                   onReminder={(kind) => setReminderTarget({ booking: b, kind })}
                   showReminderJadwalKembali={isDueTodayOrTomorrowInTz(b)}
@@ -899,6 +904,22 @@ export function TrackingScreen({
           initialNote={noteTarget.note}
           onSaved={async () => {
             await refresh();
+          }}
+        />
+      )}
+
+      {customerPhotoTarget && (
+        <CustomerPhotoEditModal
+          isOpen
+          onClose={() => setCustomerPhotoTarget(null)}
+          session={session}
+          businessId={business.id}
+          bookingId={customerPhotoTarget.id}
+          bookingNumber={customerPhotoTarget.booking_number ?? ''}
+          hasExistingPhoto={customerPhotoTarget.has_customer_photo}
+          updateCustomerPhoto={updateCustomerPhoto}
+          onSaved={async () => {
+            invalidateCachedCustomerPhotoUrl(customerPhotoTarget.id);
           }}
         />
       )}
@@ -1622,6 +1643,7 @@ function BookingCard({
   onCatatPembayaran,
   onAddExtraCharge,
   onEditNote,
+  onEditCustomerPhoto,
   onDeleteExtraCharge,
   onReminder,
   showReminderJadwalKembali,
@@ -1640,6 +1662,7 @@ function BookingCard({
   onCatatPembayaran: () => void;
   onAddExtraCharge: () => void;
   onEditNote: () => void;
+  onEditCustomerPhoto: () => void;
   onDeleteExtraCharge: (chargeId: string) => void;
   // Ingatkan via WhatsApp (brief 1 Des 2026) -- dua tombol berbeda,
   // gating 'telat' (b.is_overdue) dihitung di sini (sudah ada di data
@@ -1731,6 +1754,11 @@ function BookingCard({
             {b.has_customer_photo && <CustomerPhotoThumbnail session={session} bookingId={b.id} />}
             <h4 className="font-bold text-sm text-[#26302B]">{b.customer?.name}</h4>
           </div>
+          {/* Foto menyusul (brief E#30, 2 Jan 2027) -- owner & karyawan
+              boleh, terpisah dari dialog Tandai Barang Diambil. */}
+          <button type="button" onClick={onEditCustomerPhoto} className="text-[11px] font-bold text-[#2B4739] underline">
+            {b.has_customer_photo ? 'Ganti foto' : '+ Tambah foto penyewa'}
+          </button>
           {b.customer?.phone && (
             <p className="text-[#6E6853] flex items-center gap-1">
               <Phone className="w-3.5 h-3.5 text-[#2B4739]" />
