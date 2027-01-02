@@ -342,6 +342,16 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
   );
   const [hariSelectedDate, setHariSelectedDate] = useState<string | null>(null);
   useEffect(() => setHariSelectedDate(null), [hariYear, hariMonth]);
+  // Tambahan brief C#17b (2 Jan 2027) -- ketuk satu batang hari
+  // menampilkan rincian hari ITU (dailyRows sudah punya datanya per hari,
+  // bukan rumus baru). dailyRows menyembunyikan hari tanpa data sama
+  // sekali (lihat caption di atas), jadi hari kosong yang "diketuk" di
+  // hariChartDays (yang mengisi SEMUA slot, termasuk kosong) tidak akan
+  // ketemu di sini -- wajar, kartu otomatis balik ke total bulan (null).
+  const hariSelectedRow = useMemo(
+    () => (hariSelectedDate ? dailyRows.find((r) => r.date === hariSelectedDate) ?? null : null),
+    [hariSelectedDate, dailyRows],
+  );
 
   const hasBarangJualDataHarian = dailyRows.some((r) => r.pendapatanBarang + r.pendapatanJasa > 0);
   const hasJasaDataHarian = dailyRows.some((r) => r.pendapatanJasa > 0);
@@ -535,7 +545,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
     if (byCustomerType.length === 0 && byStaff.length === 0 && byWaivedStaff.length === 0) return null;
     return (
       <div className="bg-[#FBFAF4] p-4 rounded-2xl border border-[#DBD5C1] space-y-4">
-        <h3 className="text-sm font-bold text-[#26302B]">Rincian Keringanan — {periodLabel}</h3>
+        <h3 className="text-sm font-bold text-[#26302B]">Rincian Diskon & Potongan — {periodLabel}</h3>
         {byCustomerType.length > 0 && (
           <div className="space-y-1.5">
             <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Per Jenis Pelanggan</p>
@@ -719,11 +729,29 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                   </div>
                   {hasKeringananDataMonthly && (
                     <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
-                      <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Total Keringanan</p>
+                      <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Total Diskon & Potongan</p>
                       <p className="text-sm font-bold text-[#A65C2A]">{formatIDR(highlightRow.totalKeringanan)}</p>
                     </div>
                   )}
                 </div>
+              )}
+
+              {/* Tambahan brief C#17b (2 Jan 2027) -- pindah ke tampilan
+                  Per Hari dengan bulan+tahun bulan terpilih ini otomatis
+                  terpilih. Ketuk BATANG saja (tanpa tombol ini) tetap
+                  cuma memilih bulan, TIDAK berpindah tampilan. */}
+              {highlightRow && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHariYear(year);
+                    setHariMonth(highlightRow.month);
+                    setTampilan('hari');
+                  }}
+                  className="text-xs font-bold text-[#2B4739] hover:underline"
+                >
+                  Lihat per hari {MONTH_NAMES_FULL[highlightRow.month - 1]} →
+                </button>
               )}
 
               <p className="text-[10px] text-[#6E6853] italic">
@@ -738,7 +766,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
               </p>
               {hasKeringananDataMonthly && (
                 <p className="text-[10px] text-[#6E6853] italic">
-                  "Total Keringanan" = Diskon Member + Voucher + Potongan Sewa + Potongan Penjualan dijumlahkan —
+                  "Total Diskon & Potongan" = Diskon Member + Voucher + Potongan Sewa + Potongan Penjualan dijumlahkan —
                   murni informasi, Total Pemasukan TIDAK berkurang karenanya (sudah bersih di masing-masing
                   transaksi). "Denda Dibebaskan" TIDAK ikut dihitung di sini, selalu tampil terpisah. Rincian per
                   jenis pelanggan dan per staf ada di bawah tabel.
@@ -757,7 +785,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                       {hasVoucherDataMonthly && <th className="p-2.5 font-semibold text-right">Voucher</th>}
                       {hasManualDiscountDataMonthly && <th className="p-2.5 font-semibold text-right">Potongan</th>}
                       {hasManualDiscountPenjualanMonthly && <th className="p-2.5 font-semibold text-right">Potongan Penjualan</th>}
-                      {hasKeringananDataMonthly && <th className="p-2.5 font-semibold text-right">Total Keringanan</th>}
+                      {hasKeringananDataMonthly && <th className="p-2.5 font-semibold text-right">Total Diskon & Potongan</th>}
                       <th className="p-2.5 font-semibold text-right">Denda Telat</th>
                       <th className="p-2.5 font-semibold text-right">Denda Rusak/Hilang</th>
                       {hasBiayaLainDataMonthly && <th className="p-2.5 font-semibold text-right">Biaya Lain</th>}
@@ -853,22 +881,14 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                 <p className="text-sm text-[#6E6853]">Memuat...</p>
               ) : (
                 <>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
-                      <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Total Pemasukan — {MONTH_NAMES_FULL[hariMonth - 1]} {hariYear}</p>
-                      <p className="text-sm font-bold text-[#26302B]">{formatIDR(hariTotalPemasukan)}</p>
-                    </div>
-                    <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
-                      <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Uang Diterima (kas)</p>
-                      <p className="text-sm font-bold text-[#2B4739]">{formatIDR(hariTotalUangDiterima)}</p>
-                    </div>
-                  </div>
-
                   {/* Grafik batang bertumpuk 5 warna (brief 2 Jan 2027) --
                       satu batang per hari di bulan ini, SEMUA hari tampil
                       sebagai slot (termasuk yang kosong, poin 1 brief) --
                       beda dari kartu/tabel di bawah yang menyembunyikan
-                      hari kosong. */}
+                      hari kosong. Urutan dipindah (tambahan brief C#17b,
+                      2 Jan 2027): filter -> grafik -> kartu, SAMA seperti
+                      Per Bulan di atas (sebelumnya kartu ada SEBELUM
+                      grafik). */}
                   <div className="bg-[#FBFAF4] p-4 sm:p-5 rounded-2xl border border-[#DBD5C1]">
                     <h3 className="text-sm font-bold text-[#26302B] flex items-center gap-2 mb-3">
                       <BarChart3 className="w-4 h-4 text-[#2B4739]" />
@@ -878,7 +898,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                       bars={hariChartBars}
                       visibleSegments={hariVisibleSegments}
                       selectedKey={hariSelectedDate}
-                      onSelectKey={setHariSelectedDate}
+                      onSelectKey={(key) => setHariSelectedDate((prev) => (prev === key ? null : key))}
                     />
                   </div>
 
@@ -889,6 +909,84 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                     pembayaran BENAR-BENAR dicatat — dua basis ini tidak harus sama, sama seperti catatan Per Bulan
                     di atas.
                   </p>
+
+                  {/* Kartu ringkasan (tambahan brief C#17b, 2 Jan 2027) --
+                      ketuk satu batang hari -> tampilkan rincian hari itu
+                      (judul "— {hari}", rincian per kategori, pola sama
+                      kartu highlightRow Per Bulan di atas). Ketuk lagi
+                      batang yang sama, atau tidak ada pilihan -> kembali
+                      ke total SEBULAN (dua kartu ringkas, perilaku lama). */}
+                  {hariSelectedRow ? (
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                        <p className="text-[10px] text-[#6E6853] font-semibold uppercase">
+                          Total Pemasukan — {formatDateIndo(hariSelectedRow.date, true)}
+                        </p>
+                        <p className="text-sm font-bold text-[#26302B]">{formatIDR(hariSelectedRow.totalPemasukan)}</p>
+                      </div>
+                      <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                        <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Pendapatan Sewa</p>
+                        <p className="text-sm font-bold text-[#26302B]">{formatIDR(hariSelectedRow.pendapatanSewa)}</p>
+                      </div>
+                      {hasBarangJualDataHarian && (
+                        <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                          <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Penjualan Barang</p>
+                          <p className="text-sm font-bold text-[#26302B]">{formatIDR(hariSelectedRow.pendapatanBarang)}</p>
+                        </div>
+                      )}
+                      {hasJasaDataHarian && (
+                        <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                          <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Pendapatan Jasa</p>
+                          <p className="text-sm font-bold text-[#26302B]">{formatIDR(hariSelectedRow.pendapatanJasa)}</p>
+                        </div>
+                      )}
+                      {hasBiayaLainDataHarian && (
+                        <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                          <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Biaya Lain</p>
+                          <p className="text-sm font-bold text-[#26302B]">{formatIDR(hariSelectedRow.biayaLain)}</p>
+                        </div>
+                      )}
+                      {hasPembatalanHangusDataHarian && (
+                        <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                          <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Pendapatan dari Pembatalan</p>
+                          <p className="text-sm font-bold text-[#26302B]">{formatIDR(hariSelectedRow.pembatalanHangus)}</p>
+                        </div>
+                      )}
+                      <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                        <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Denda Telat + Rusak/Hilang</p>
+                        <p className="text-sm font-bold text-[#26302B]">
+                          {formatIDR(hariSelectedRow.dendaTelat + hariSelectedRow.dendaKerusakan)}
+                        </p>
+                      </div>
+                      <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                        <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Sudah Diterima / Belum Lunas</p>
+                        <p className="text-sm font-bold text-[#26302B]">
+                          {formatIDR(hariSelectedRow.sudahDiterima)} / {formatIDR(hariSelectedRow.piutang)}
+                        </p>
+                      </div>
+                      <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                        <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Uang Diterima (kas)</p>
+                        <p className="text-sm font-bold text-[#26302B]">{formatIDR(hariSelectedRow.uangDiterima)}</p>
+                      </div>
+                      {hasKeringananDataHarian && (
+                        <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                          <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Total Diskon & Potongan</p>
+                          <p className="text-sm font-bold text-[#A65C2A]">{formatIDR(hariSelectedRow.totalKeringanan)}</p>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                        <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Total Pemasukan — {MONTH_NAMES_FULL[hariMonth - 1]} {hariYear}</p>
+                        <p className="text-sm font-bold text-[#26302B]">{formatIDR(hariTotalPemasukan)}</p>
+                      </div>
+                      <div className="bg-[#FBFAF4] p-3 rounded-xl border border-[#DBD5C1]">
+                        <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Uang Diterima (kas)</p>
+                        <p className="text-sm font-bold text-[#2B4739]">{formatIDR(hariTotalUangDiterima)}</p>
+                      </div>
+                    </div>
+                  )}
 
                   {dailyRows.length === 0 ? (
                     <p className="text-sm text-[#6E6853] italic">Tidak ada transaksi maupun uang masuk di bulan ini.</p>
@@ -920,7 +1018,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                                   {hasVoucherDataHarian && <div className="flex justify-between"><span className="text-[#6E6853]">Voucher</span><span className="text-[#A65C2A]">{formatIDR(row.voucher)}</span></div>}
                                   {hasManualDiscountDataHarian && <div className="flex justify-between"><span className="text-[#6E6853]">Potongan</span><span className="text-[#A65C2A]">{formatIDR(row.potongan)}</span></div>}
                                   {hasManualDiscountPenjualanHarian && <div className="flex justify-between"><span className="text-[#6E6853]">Potongan Penjualan</span><span className="text-[#A65C2A]">{formatIDR(row.potonganPenjualan)}</span></div>}
-                                  {hasKeringananDataHarian && <div className="flex justify-between font-bold"><span className="text-[#26302B]">Total Keringanan</span><span className="text-[#A65C2A]">{formatIDR(row.totalKeringanan)}</span></div>}
+                                  {hasKeringananDataHarian && <div className="flex justify-between font-bold"><span className="text-[#26302B]">Total Diskon & Potongan</span><span className="text-[#A65C2A]">{formatIDR(row.totalKeringanan)}</span></div>}
                                   <div className="flex justify-between"><span className="text-[#6E6853]">Denda Telat</span><span>{formatIDR(row.dendaTelat)}</span></div>
                                   <div className="flex justify-between"><span className="text-[#6E6853]">Denda Rusak/Hilang</span><span>{formatIDR(row.dendaKerusakan)}</span></div>
                                   {hasBiayaLainDataHarian && <div className="flex justify-between"><span className="text-[#6E6853]">Biaya Lain</span><span>{formatIDR(row.biayaLain)}</span></div>}
@@ -956,7 +1054,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                               {hasVoucherDataHarian && <th className="p-2.5 font-semibold text-right">Voucher</th>}
                               {hasManualDiscountDataHarian && <th className="p-2.5 font-semibold text-right">Potongan</th>}
                               {hasManualDiscountPenjualanHarian && <th className="p-2.5 font-semibold text-right">Potongan Penjualan</th>}
-                              {hasKeringananDataHarian && <th className="p-2.5 font-semibold text-right">Total Keringanan</th>}
+                              {hasKeringananDataHarian && <th className="p-2.5 font-semibold text-right">Total Diskon & Potongan</th>}
                               <th className="p-2.5 font-semibold text-right">Denda Telat</th>
                               <th className="p-2.5 font-semibold text-right">Denda Rusak/Hilang</th>
                               {hasBiayaLainDataHarian && <th className="p-2.5 font-semibold text-right">Biaya Lain</th>}

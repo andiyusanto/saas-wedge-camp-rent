@@ -586,7 +586,7 @@ export async function downloadLaporanExcel(args: {
     (args.keringananByStaff && args.keringananByStaff.length > 0) ||
     (args.waivedFeeByStaff && args.waivedFeeByStaff.length > 0);
   if (hasKeringananData) {
-    const keringananSheet = workbook.addWorksheet('Keringanan');
+    const keringananSheet = workbook.addWorksheet('Diskon & Potongan');
 
     if (args.keringananByCustomerType && args.keringananByCustomerType.length > 0) {
       const headerRow = keringananSheet.addRow(['Rincian per Jenis Pelanggan']);
@@ -627,7 +627,7 @@ export async function downloadLaporanExcel(args: {
     keringananSheet.getColumn(1).width = 28;
     for (let c = 2; c <= 6; c++) keringananSheet.getColumn(c).width = 20;
     const noteKeringanan = keringananSheet.addRow([
-      `Sheet ini untuk periode ${args.keringananPeriodLabel ?? ''}. Semua nilai di sini MURNI INFORMASI (sudah net di Total Pemasukan/harga transaksi masing-masing, tidak dijumlahkan lagi). Denda Dibebaskan TIDAK ikut "Total Keringanan" di Laporan Bulanan/Per Hari, ditampilkan terpisah di sini.`,
+      `Sheet ini untuk periode ${args.keringananPeriodLabel ?? ''}. Semua nilai di sini MURNI INFORMASI (sudah net di Total Pemasukan/harga transaksi masing-masing, tidak dijumlahkan lagi). Denda Dibebaskan TIDAK ikut "Total Diskon & Potongan" di Laporan Bulanan/Per Hari, ditampilkan terpisah di sini.`,
     ]);
     noteKeringanan.getCell(1).font = { italic: true, color: { argb: 'FFA65C2A' } };
     keringananSheet.mergeCells(noteKeringanan.number, 1, noteKeringanan.number, 6);
