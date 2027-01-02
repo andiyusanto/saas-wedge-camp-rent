@@ -869,6 +869,7 @@ function App() {
             writable={subscription?.writable ?? true}
             lateFeeMode={business.late_fee_mode}
             minRentalDays={business.min_rental_days}
+            maxRentalDays={business.max_rental_days}
             businessTimezone={business.timezone}
           />
         )}

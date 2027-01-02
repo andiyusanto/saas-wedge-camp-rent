@@ -803,6 +803,7 @@ export function ItemsScreen({
   writable = true,
   lateFeeMode,
   minRentalDays,
+  maxRentalDays,
   businessTimezone,
 }: {
   businessId: string;
@@ -818,6 +819,10 @@ export function ItemsScreen({
   // panjang paket (N) lebih presisi daripada menghitung 0 beruntun saja.
   lateFeeMode: 'bertahap_12jam' | 'per_hari_24jam' | 'per_jam' | 'tanpa_denda' | 'custom_tiers';
   minRentalDays: number | null;
+  // Brief form Paket "Harga sendiri" (E#33, Januari 2027) -- dikirim
+  // sampai ke BundlesScreen/BundleFormModal buat pratinjau "Total N hari"
+  // dan peringatan skema Paket (min=max=N). Tidak dipakai langsung di sini.
+  maxRentalDays: number | null;
   // Perbaikan bug tanggal dari timestamp UTC (brief 18 Des 2026) -- data
   // alat milik rental ini, dipakai menampilkan "Ditambahkan/Diperbarui"
   // di zona RENTAL, bukan WIB/browser.
@@ -963,7 +968,7 @@ export function ItemsScreen({
       )}
 
       {catalogTab === 'paket' ? (
-        <BundlesScreen businessId={businessId} writable={writable} session={session} />
+        <BundlesScreen businessId={businessId} writable={writable} session={session} minRentalDays={minRentalDays} maxRentalDays={maxRentalDays} />
       ) : catalogTab === 'barang_jual' ? (
         <BarangJualScreen businessId={businessId} writable={writable} session={session} />
       ) : loading ? (

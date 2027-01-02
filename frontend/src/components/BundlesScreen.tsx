@@ -6,7 +6,7 @@ import { ImagePreviewModal } from './ImagePreviewModal';
 import { useItems } from '../hooks/useItems';
 import { useBundles } from '../hooks/useBundles';
 import type { Bundle, BundleComponentInput, BundleInput } from '../hooks/useBundles';
-import { formatIDR, resolveBundleOwnTiers, tierColumnStatusText } from '../utils/formatters';
+import { formatIDR, resolveBundleOwnTiers, tierColumnStatusText, computePackageTierRates, computeItemRentalPrice } from '../utils/formatters';
 import { resolveBundleImageUrl } from '../utils/bundleImage';
 import type { TierColumnKey } from '../utils/formatters';
 import { resizeImageToDataUrl } from '../utils/imageResize';
@@ -50,12 +50,16 @@ function BundleFormModal({
   businessId,
   session,
   initial,
+  minRentalDays = null,
+  maxRentalDays = null,
   onClose,
   onSaved,
 }: {
   businessId: string;
   session: Session;
   initial: Bundle | 'new';
+  minRentalDays?: number | null;
+  maxRentalDays?: number | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -63,6 +67,10 @@ function BundleFormModal({
   const { addBundle, updateBundle } = useBundles(businessId);
   const isNew = initial === 'new';
   const [uploadingImage, setUploadingImage] = useState(false);
+  // Tombol "Paket N hari" + pratinjau Total N hari (E#33, Januari 2027) --
+  // reuse computePackageTierRates() yang sama dengan ItemsScreen.tsx,
+  // murni tampilan form, tidak mengubah rumus harga sama sekali.
+  const [templateOverRate, setTemplateOverRate] = useState('');
 
   const [form, setForm] = useState<BundleInput>(() =>
     isNew
@@ -107,6 +115,41 @@ function BundleFormModal({
       return { ...prev, components };
     });
   }
+
+  // Pratinjau "Total N hari" + peringatan skema Paket (E#33, keputusan
+  // research/keputusan/2026-12-18-form-paket-harga-sendiri-januari.md)
+  // -- N pakai min_rental_days usaha kalau ada (itu "paket resmi"-nya),
+  // selain itu tampilkan 1-3 hari supaya vendor tetap dapat gambaran.
+  const previewNs = minRentalDays && minRentalDays >= 1 ? [minRentalDays] : [1, 2, 3];
+  const previewRows =
+    form.pricing_mode === 'sendiri' && form.price_per_day && form.price_per_day > 0
+      ? previewNs.map((n) => ({ n, total: computeItemRentalPrice(resolveBundleOwnTiers(form), n) }))
+      : [];
+
+  // Peringatan non-blocking (bukan error, Simpan tetap bisa ditekan) --
+  // cuma muncul kalau usaha punya skema Paket tetap (min = max = N) dan
+  // Hari 2..N masih kosong (field RAW, bukan hasil resolve -- kosong
+  // berarti belum diisi sama sekali, beda dari sengaja diisi 0).
+  const packageN =
+    minRentalDays && maxRentalDays && minRentalDays === maxRentalDays && minRentalDays >= 2 ? minRentalDays : null;
+  const tierFieldByDay: Record<number, keyof BundleInput> = {
+    2: 'day2_rate',
+    3: 'day3_rate',
+    4: 'day4_rate',
+    5: 'day5_rate',
+  };
+  const packageScopeWarning =
+    form.pricing_mode === 'sendiri' && packageN
+      ? (() => {
+          const cappedN = Math.min(packageN, 5);
+          const stillEmpty = Array.from({ length: cappedN - 1 }, (_, i) => i + 2).every(
+            (day) => form[tierFieldByDay[day]] === null,
+          );
+          if (!stillEmpty) return null;
+          const total = computeItemRentalPrice(resolveBundleOwnTiers(form), packageN);
+          return `Hari 2-${packageN} masih ikut ${formatIDR(form.price_per_day ?? 0)}, total ${packageN} hari jadi ${formatIDR(total)}. Isi 0 kalau sudah termasuk paket.`;
+        })()
+      : null;
 
   async function handleUploadImage(file: File) {
     setUploadingImage(true);
@@ -388,6 +431,58 @@ function BundleFormModal({
                     );
                   })}
                 </div>
+                <label className="pl-6 block text-[10px] text-[#6E6853]">
+                  Tarif lewat paket (Rp/hari, opsional) — dipakai tombol "Paket N hari" di bawah sebagai tarif Hari
+                  6+ dan hari setelah paket kalau pelanggan sewa lebih lama.
+                  <MoneyInput
+                    value={templateOverRate}
+                    onChange={setTemplateOverRate}
+                    placeholder="mis. 20000"
+                    className="mt-1 w-full px-3 py-2 rounded-lg bg-white border border-[#DBD5C1] text-[#26302B] text-base"
+                  />
+                </label>
+                <div className="pl-6 flex flex-wrap gap-2">
+                  {([2, 3, 4, 5] as const).map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => {
+                        const over = Number(templateOverRate.trim() === '' ? '0' : templateOverRate);
+                        const tiers = computePackageTierRates(over, n);
+                        setForm((p) => ({
+                          ...p,
+                          day2_rate: tiers.day2_rate,
+                          day3_rate: tiers.day3_rate,
+                          day4_rate: tiers.day4_rate,
+                          day5_rate: tiers.day5_rate,
+                          extra_day_rate: tiers.extra_day_rate,
+                        }));
+                      }}
+                      className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-white border border-[#DBD5C1] text-[#2B4739] hover:bg-[#E8EFEA]"
+                    >
+                      Paket {n} hari
+                    </button>
+                  ))}
+                </div>
+                <p className="pl-6 text-[10px] text-[#6E6853]">
+                  Isi "Hari 1" dengan harga paket dan "Tarif lewat paket" di atas (kalau ada), lalu klik salah satu
+                  tombol ini — hari ke-2 sampai tombol yang dipilih jadi Rp0 (sudah termasuk paket), hari setelahnya
+                  (termasuk "Hari 6+") otomatis terisi tarif lewat paket tadi.
+                </p>
+                {previewRows.length > 0 && (
+                  <div className="pl-6 text-xs text-[#26302B]">
+                    {previewRows.map(({ n, total }) => (
+                      <p key={n}>
+                        Total {n} hari = <strong>{formatIDR(total)}</strong>
+                      </p>
+                    ))}
+                  </div>
+                )}
+                {packageScopeWarning && (
+                  <p className="pl-6 text-[11px] text-[#A65C2A] font-semibold bg-[#FAF0EE] border border-[#A65C2A]/40 rounded-lg px-2.5 py-1.5">
+                    {packageScopeWarning}
+                  </p>
+                )}
               </>
             )}
           </div>
@@ -414,10 +509,18 @@ export function BundlesScreen({
   businessId,
   session,
   writable = true,
+  minRentalDays = null,
+  maxRentalDays = null,
 }: {
   businessId: string;
   session: Session;
   writable?: boolean;
+  // Form Paket "Harga sendiri" (E#33, Januari 2027, keputusan
+  // research/keputusan/2026-12-18-form-paket-harga-sendiri-januari.md)
+  // -- dipakai BundleFormModal buat pratinjau "Total N hari" dan
+  // peringatan kalau skema usaha Paket (min=max=N).
+  minRentalDays?: number | null;
+  maxRentalDays?: number | null;
 }) {
   const { items } = useItems(businessId);
   const { bundles, inactiveBundles, loading, setBundleActive } = useBundles(businessId);
@@ -570,6 +673,8 @@ export function BundlesScreen({
           businessId={businessId}
           session={session}
           initial={modalBundle}
+          minRentalDays={minRentalDays}
+          maxRentalDays={maxRentalDays}
           onClose={() => setModalBundle(null)}
           onSaved={() => setModalBundle(null)}
         />
