@@ -18,6 +18,7 @@ import type { ItemDayRates, BundleComponent } from '../lib/pricing.js';
 import { resolveBankAccountsForDisplay } from '../lib/paymentSnapshot.js';
 import { buildSocialLinks, type SocialLink } from '../lib/socialLinks.js';
 import { socialIconSvg } from '../lib/socialIcons.js';
+import { isEtalaseCatalogEmpty } from '../lib/etalaseCatalog.js';
 
 const router = Router();
 
@@ -1492,6 +1493,23 @@ export function renderPage(
       ? `${bundlesHtml}\n${itemsHtml}\n${saleItemsHtml}`
       : `<p style="color:#6E6853;">Katalog alat belum ditambahkan.</p>`;
 
+  // SEO (brief 2 Jan 2027, grup A-B) -- Etalase yang BENAR-BENAR kosong
+  // (tidak ada alat/paket/barang jual aktif sama sekali) tidak layak
+  // diindeks Google (isi halaman cuma "Katalog alat belum ditambahkan").
+  // isEtalaseCatalogEmpty() (lib/etalaseCatalog.ts) adalah definisi
+  // TUNGGAL "berisi"/"kosong", dipakai bareng sitemap.xml -- supaya
+  // kriteria noindex di sini dan kriteria masuk-sitemap di sana TIDAK
+  // PERNAH berbeda. Etalase berisi tetap "index, follow" seperti
+  // sebelumnya (tidak berubah). `follow` tetap disertakan walau noindex
+  // (link internal, mis. ke Etalase lain, tetap boleh diikuti crawler).
+  const robotsContent = isEtalaseCatalogEmpty({
+    itemsCount: page.items.length,
+    bundlesCount: bundles.length,
+    saleItemsCount: saleItems.length,
+  })
+    ? 'noindex, follow'
+    : 'index, follow';
+
   return `<!doctype html>
 <html lang="id">
 <head>
@@ -1501,7 +1519,7 @@ export function renderPage(
 
 <title>${escapeHtml(title)}</title>
 <meta name="description" content="${escapeHtml(description)}" />
-<meta name="robots" content="index, follow" />
+<meta name="robots" content="${robotsContent}" />
 <link rel="canonical" href="${escapeHtml(pageUrl)}" />
 <link rel="icon" href="${escapeHtml(faviconUrl(page.logo_url))}" />
 
