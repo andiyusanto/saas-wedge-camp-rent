@@ -969,7 +969,7 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                     Hari tanpa transaksi maupun uang masuk disembunyikan, terbaru di atas. Nilai sewa/denda/biaya
                     lain/diskon/voucher mengikuti Mulai Sewa, Penjualan Barang/Jasa mengikuti tanggal dicatat, "Uang
                     Diterima" (termasuk rincian cara bayar di bawah, untuk mencocokkan laci/QRIS) mengikuti tanggal
-                    pembayaran benar-benar dicatat — dua basis ini tidak harus sama, sama seperti catatan Bulanan
+                    pembayaran benar-benar dicatat — jadi dua angka ini bisa berbeda, sama seperti catatan Bulanan
                     di atas.
                   </p>
 

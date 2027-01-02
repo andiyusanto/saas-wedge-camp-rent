@@ -579,7 +579,7 @@ export async function downloadLaporanExcel(args: {
       for (const key of numericKeysHari) r.getCell(key).numFmt = '#,##0';
     }
     const noteHari = hariSheet.addRow([
-      `Sheet ini untuk bulan ${args.dailyMonthLabel ?? ''}. Nilai sewa/denda/biaya lain/diskon/voucher mengikuti Mulai Sewa, Penjualan Barang/Jasa mengikuti tanggal dicatat, Uang Diterima (termasuk rincian cara bayar) mengikuti tanggal pembayaran — dua basis ini tidak harus sama, jumlah seluruh hari di sini sama persis dengan baris bulan ini di Laporan Bulanan.`,
+      `Sheet ini untuk bulan ${args.dailyMonthLabel ?? ''}. Nilai sewa/denda/biaya lain/diskon/voucher mengikuti Mulai Sewa, Penjualan Barang/Jasa mengikuti tanggal dicatat, Uang Diterima (termasuk rincian cara bayar) mengikuti tanggal pembayaran — jadi dua angka ini bisa berbeda, jumlah seluruh hari di sini sama persis dengan baris bulan ini di Laporan Bulanan.`,
     ]);
     noteHari.getCell(1).font = { italic: true, color: { argb: 'FFA65C2A' } };
     hariSheet.mergeCells(noteHari.number, 1, noteHari.number, 10);
