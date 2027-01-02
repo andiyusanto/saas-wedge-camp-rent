@@ -294,6 +294,70 @@ router.get('/robots.txt', (req, res, next) => {
   );
 });
 
+// sitemap.xml (brief SEO 2 Jan 2027, poin 2) -- daftar Etalase yang
+// published DAN berisi (definisi SAMA persis dengan noindex di atas,
+// lihat migration 103 is_etalase_empty_sql/lib/etalaseCatalog.ts),
+// dikecualikan business demo/internal. Dipanggil lewat anon client
+// (RPC list_public_etalase_slugs, SECURITY DEFINER) -- TIDAK PERNAH
+// query tabel langsung/service-role key, dan RPC-nya sendiri cuma
+// mengembalikan slug+updated_at (tidak ada data sensitif).
+//
+// Cache in-memory ~1 jam supaya crawler tidak memicu panggilan
+// Supabase di setiap hit -- cukup sederhana karena proses Express ini
+// cuma satu Web Service (bukan multi-instance/serverless), jadi tidak
+// perlu cache terdistribusi.
+let sitemapCache: { xml: string; builtAt: number } | null = null;
+const SITEMAP_CACHE_MS = 60 * 60 * 1000;
+
+async function buildSitemapXml(): Promise<string> {
+  const supabase = createAnonClient();
+  const { data, error } = await supabase.rpc('list_public_etalase_slugs');
+  if (error) {
+    throw new Error(`list_public_etalase_slugs gagal: ${error.message}`);
+  }
+  const rows = (data ?? []) as { slug: string; updated_at: string | null }[];
+  const urlEntries = rows
+    .map((row) => {
+      const loc = `https://${TOKO_PUBLIC_HOST}/${row.slug}`;
+      const lastmodTag = row.updated_at ? `<lastmod>${escapeHtml(row.updated_at.slice(0, 10))}</lastmod>` : '';
+      return `<url><loc>${escapeHtml(loc)}</loc>${lastmodTag}</url>`;
+    })
+    .join('');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urlEntries}</urlset>`;
+}
+
+router.get('/sitemap.xml', (req, res, next) => {
+  if (!TOKO_PUBLIC_HOST || req.hostname !== TOKO_PUBLIC_HOST) {
+    next();
+    return;
+  }
+  const now = Date.now();
+  if (sitemapCache && now - sitemapCache.builtAt < SITEMAP_CACHE_MS) {
+    res.type('application/xml').set('Cache-Control', 'public, max-age=3600').send(sitemapCache.xml);
+    return;
+  }
+  buildSitemapXml()
+    .then((xml) => {
+      sitemapCache = { xml, builtAt: now };
+      res.type('application/xml').set('Cache-Control', 'public, max-age=3600').send(xml);
+    })
+    .catch((err) => {
+      // Gagal ambil dari Supabase -- sajikan cache lama kalau ada (lebih
+      // baik sitemap sedikit basi daripada 500 ke Googlebot), kalau tidak
+      // ada sama sekali, sitemap kosong (bukan error) supaya crawler
+      // tidak menganggap seluruh situs bermasalah.
+      if (sitemapCache) {
+        res.type('application/xml').set('Cache-Control', 'public, max-age=60').send(sitemapCache.xml);
+        return;
+      }
+      console.error('[sitemap.xml] gagal membangun sitemap:', err);
+      res
+        .type('application/xml')
+        .set('Cache-Control', 'public, max-age=60')
+        .send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>');
+    });
+});
+
 // Jalur publik utama produksi: root path di custom domain toko.sewalog.com
 // (mis. "toko.sewalog.com/jawa-timur-outdoor"). Digerbangi ketat oleh host
 // supaya TIDAK aktif di api.sewalog.com/domain lain — request root-path
