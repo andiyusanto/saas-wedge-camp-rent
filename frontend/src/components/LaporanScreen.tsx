@@ -27,6 +27,9 @@ import {
 } from '../utils/reportAggregation';
 import type { MonthlyReportRow, DailyReportRow, PerAlatReportResult } from '../utils/reportAggregation';
 import { downloadLaporanExcel } from '../utils/historyExport';
+import { ReportStackedBarChart } from './ReportStackedBarChart';
+import { buildChartSegmentValues, getVisibleChartSegments, fillDailyChartDays, isSparseDailyAxisLabel } from '../utils/reportChartSegments';
+import type { ChartBar } from './ReportStackedBarChart';
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const MONTH_NAMES_FULL = [
@@ -183,6 +186,23 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
   useEffect(() => setHighlightMonth(defaultHighlightMonth), [year]); // eslint-disable-line react-hooks/exhaustive-deps
   const highlightRow = monthlyRows.find((r) => r.month === highlightMonth);
 
+  // Grafik batang bertumpuk 5 warna (brief 2 Jan 2027) -- dibangun dari
+  // monthlyRows yang SUDAH DIHITUNG (bukan rumus baru), lihat
+  // utils/reportChartSegments.ts.
+  const monthlySegmentValues = useMemo(() => monthlyRows.map((r) => buildChartSegmentValues(r)), [monthlyRows]);
+  const monthlyVisibleSegments = useMemo(() => getVisibleChartSegments(monthlySegmentValues), [monthlySegmentValues]);
+  const monthlyChartBars: ChartBar[] = useMemo(
+    () =>
+      monthlyRows.map((r, i) => ({
+        key: String(r.month),
+        axisLabel: MONTH_NAMES[r.month - 1],
+        tooltipTitle: `${MONTH_NAMES_FULL[r.month - 1]} ${year}`,
+        values: monthlySegmentValues[i],
+        total: r.totalPemasukan,
+      })),
+    [monthlyRows, monthlySegmentValues, year],
+  );
+
   // ---------------- A2. Laporan Per Hari (brief 2 Jan 2027) ----------------
   // Pilihan tampilan Per Bulan (sudah ada di atas) / Per Hari -- dua
   // tampilan berbagi tab "bulanan" yang sama (bukan tab ketiga baru),
@@ -268,6 +288,35 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
     setDailyRowsForExport(dailyRows);
     setDailyMonthLabelForExport(`${MONTH_NAMES_FULL[hariMonth - 1]} ${hariYear}`);
   }, [tampilan, hariLoading, dailyRows, hariMonth, hariYear]);
+
+  // Grafik batang bertumpuk 5 warna (brief 2 Jan 2027) -- BEDA dari
+  // dailyRows di atas (yang menyembunyikan hari kosong untuk kartu/
+  // tabel): fillDailyChartDays() mengisi SEMUA hari di bulan ini supaya
+  // grafik tetap punya slot untuk hari tanpa data (poin 1 brief).
+  const hariChartDays = useMemo(() => fillDailyChartDays(dailyRows, hariYear, hariMonth), [dailyRows, hariYear, hariMonth]);
+  const hariSegmentValues = useMemo(() => hariChartDays.map((r) => buildChartSegmentValues(r)), [hariChartDays]);
+  const hariVisibleSegments = useMemo(() => getVisibleChartSegments(hariSegmentValues), [hariSegmentValues]);
+  const lastDayOfHariMonth = useMemo(() => new Date(Date.UTC(hariYear, hariMonth, 0)).getUTCDate(), [hariYear, hariMonth]);
+  const hariChartBars: ChartBar[] = useMemo(
+    () =>
+      hariChartDays.map((r, i) => {
+        const day = Number(r.date.slice(8, 10));
+        return {
+          key: r.date,
+          axisLabel: String(day),
+          tooltipTitle: formatDateIndo(r.date, true),
+          values: hariSegmentValues[i],
+          total: r.totalPemasukan,
+          // HP: label dijarangkan (poin 3 brief) -- grafik bulanan di
+          // atas TIDAK dijarangkan sama sekali (alwaysShowAxisLabel
+          // default true di komponennya).
+          alwaysShowAxisLabel: isSparseDailyAxisLabel(day, lastDayOfHariMonth),
+        };
+      }),
+    [hariChartDays, hariSegmentValues, lastDayOfHariMonth],
+  );
+  const [hariSelectedDate, setHariSelectedDate] = useState<string | null>(null);
+  useEffect(() => setHariSelectedDate(null), [hariYear, hariMonth]);
 
   const hasBarangJualDataHarian = dailyRows.some((r) => r.pendapatanBarang + r.pendapatanJasa > 0);
   const hasJasaDataHarian = dailyRows.some((r) => r.pendapatanJasa > 0);
@@ -483,35 +532,21 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
             <p className="text-sm text-[#6E6853]">Memuat...</p>
           ) : (
             <>
-              {/* Grafik batang SVG sederhana -- tanpa library chart baru. */}
+              {/* Grafik batang bertumpuk 5 warna (brief 2 Jan 2027) --
+                  menggantikan grafik satu-warna lama, tanpa library chart
+                  baru (masih buatan sendiri, pola sama sebelumnya). */}
               <div className="bg-[#FBFAF4] p-4 sm:p-5 rounded-2xl border border-[#DBD5C1]">
                 <h3 className="text-sm font-bold text-[#26302B] flex items-center gap-2 mb-3">
                   <BarChart3 className="w-4 h-4 text-[#2B4739]" />
                   <span>Total Pemasukan per Bulan {year}</span>
                 </h3>
-                <div className="flex items-end gap-1.5 h-36">
-                  {monthlyRows.map((row) => {
-                    const heightPct = (row.totalPemasukan / maxTotalPemasukan) * 100;
-                    const isHighlighted = row.month === highlightMonth;
-                    return (
-                      <button
-                        key={row.month}
-                        type="button"
-                        onClick={() => setHighlightMonth(row.month)}
-                        className="flex-1 flex flex-col items-center gap-1 group"
-                        title={`${MONTH_NAMES[row.month - 1]}: ${formatIDR(row.totalPemasukan)}`}
-                      >
-                        <div className="w-full flex items-end h-28 rounded-t bg-[#F1EEE2]">
-                          <div
-                            className={`w-full rounded-t transition ${isHighlighted ? 'bg-[#2B4739]' : 'bg-[#2B4739]/40 group-hover:bg-[#2B4739]/70'}`}
-                            style={{ height: `${Math.max(2, heightPct)}%` }}
-                          />
-                        </div>
-                        <span className={`text-[9px] font-bold ${isHighlighted ? 'text-[#2B4739]' : 'text-[#6E6853]'}`}>{MONTH_NAMES[row.month - 1]}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <ReportStackedBarChart
+                  bars={monthlyChartBars}
+                  visibleSegments={monthlyVisibleSegments}
+                  selectedKey={String(highlightMonth)}
+                  onSelectKey={(key) => setHighlightMonth(Number(key))}
+                  maxTotalOverride={maxTotalPemasukan}
+                />
               </div>
 
               {highlightRow && (
@@ -695,6 +730,24 @@ export function LaporanScreen({ businessId, businessTimezone }: { businessId: st
                       <p className="text-[10px] text-[#6E6853] font-semibold uppercase">Uang Diterima (kas)</p>
                       <p className="text-sm font-bold text-[#2B4739]">{formatIDR(hariTotalUangDiterima)}</p>
                     </div>
+                  </div>
+
+                  {/* Grafik batang bertumpuk 5 warna (brief 2 Jan 2027) --
+                      satu batang per hari di bulan ini, SEMUA hari tampil
+                      sebagai slot (termasuk yang kosong, poin 1 brief) --
+                      beda dari kartu/tabel di bawah yang menyembunyikan
+                      hari kosong. */}
+                  <div className="bg-[#FBFAF4] p-4 sm:p-5 rounded-2xl border border-[#DBD5C1]">
+                    <h3 className="text-sm font-bold text-[#26302B] flex items-center gap-2 mb-3">
+                      <BarChart3 className="w-4 h-4 text-[#2B4739]" />
+                      <span>Total Pemasukan per Hari — {MONTH_NAMES_FULL[hariMonth - 1]} {hariYear}</span>
+                    </h3>
+                    <ReportStackedBarChart
+                      bars={hariChartBars}
+                      visibleSegments={hariVisibleSegments}
+                      selectedKey={hariSelectedDate}
+                      onSelectKey={setHariSelectedDate}
+                    />
                   </div>
 
                   <p className="text-[10px] text-[#6E6853] italic">
