@@ -11,10 +11,12 @@
 -- TIDAK menyentuh rumus Total Pemasukan/totalPemasukan sama sekali,
 -- "Sisa" dihitung murni di frontend (reportAggregation.ts).
 --
--- RLS: select member (pola items/customers 044) -- menu owner-only DI
--- UI (App.tsx/Navbar.tsx), bukan di RLS, supaya karyawan tetap bisa
--- membaca (mis. kalau nanti dibuka) tanpa migration baru. Insert/update
--- member DIGERBANG business_is_writable (pola PERSIS
+-- RLS: OWNER-ONLY (is_owner_of), bukan member -- menu Catat Pengeluaran
+-- owner-only (sesuai brief), dan ini data keuangan pemilik: kalau RLS
+-- cuma digerbang is_member_of, karyawan bisa membaca/menulis pengeluaran
+-- lewat API langsung walau menunya disembunyikan di UI. Kalau nanti
+-- diputuskan karyawan boleh mencatat, policy dilonggarkan lewat migration
+-- terpisah. Insert/update TAMBAH business_is_writable (pola PERSIS
 -- members_insert_own_items/members_update_own_items, migration 044) --
 -- TANPA policy delete fisik sama sekali: pengeluaran salah catat
 -- DIHAPUS LEWAT UPDATE (deleted_at/deleted_by), bukan DELETE SQL --
@@ -51,21 +53,21 @@ create index if not exists idx_expenses_business_date on expenses (business_id, 
 
 alter table expenses enable row level security;
 
-drop policy if exists members_select_expenses on expenses;
-create policy members_select_expenses
+drop policy if exists owner_select_expenses on expenses;
+create policy owner_select_expenses
   on expenses for select
-  using (is_member_of(business_id));
+  using (is_owner_of(business_id));
 
-drop policy if exists members_insert_expenses on expenses;
-create policy members_insert_expenses
+drop policy if exists owner_insert_expenses on expenses;
+create policy owner_insert_expenses
   on expenses for insert
-  with check (is_member_of(business_id) and business_is_writable(business_id));
+  with check (is_owner_of(business_id) and business_is_writable(business_id));
 
-drop policy if exists members_update_expenses on expenses;
-create policy members_update_expenses
+drop policy if exists owner_update_expenses on expenses;
+create policy owner_update_expenses
   on expenses for update
-  using (is_member_of(business_id))
-  with check (is_member_of(business_id) and business_is_writable(business_id));
+  using (is_owner_of(business_id))
+  with check (is_owner_of(business_id) and business_is_writable(business_id));
 
 -- TANPA policy delete -- tidak ada jalur DELETE fisik sama sekali,
 -- konsisten dengan komentar di atas.
@@ -74,6 +76,7 @@ create or replace function force_expense_actor_to_auth_uid()
 returns trigger
 language plpgsql
 security invoker
+set search_path = public
 as $$
 begin
   if tg_op = 'insert' or tg_op = 'INSERT' then
@@ -84,10 +87,12 @@ begin
       new.deleted_by := null;
     end if;
   elsif tg_op = 'update' or tg_op = 'UPDATE' then
-    -- Jejak penciptaan baris tidak boleh ditimpa lewat UPDATE apa pun.
+    -- Jejak penciptaan baris tidak boleh ditimpa lewat UPDATE apa pun,
+    -- dan baris tidak boleh dipindah ke business lain lewat UPDATE.
     new.created_by := old.created_by;
     new.created_at := old.created_at;
     new.created_by_name := old.created_by_name;
+    new.business_id := old.business_id;
     if new.deleted_at is not null and old.deleted_at is null then
       new.deleted_by := auth.uid();
     elsif new.deleted_at is null then
@@ -116,3 +121,6 @@ create trigger force_expense_actor
 --   -- RLS tetap berlaku di atas grant table-level Supabase biasa (pola semua tabel lain), tidak perlu revoke khusus
 --   select tgname from pg_trigger where tgrelid = 'expenses'::regclass and not tgisinternal;
 --   -- harus 1 baris: force_expense_actor
+--   select policyname, cmd, qual, with_check from pg_policies where tablename = 'expenses' order by policyname;
+--   -- harus 3 baris (owner_select_expenses/owner_insert_expenses/owner_update_expenses),
+--   -- qual/with_check semuanya memakai is_owner_of(...), TANPA baris delete
