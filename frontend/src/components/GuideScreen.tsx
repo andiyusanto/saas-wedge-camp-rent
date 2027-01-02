@@ -1424,15 +1424,15 @@ export function GuideScreen({ businessName }: { businessName: string }) {
         <h4 className="text-sm font-bold text-[#26302B] pt-2">Laporan</h4>
         <p>
           Sub-tab <Ui>Laporan</Ui> di samping <Ui>Transaksi</Ui> — murni dari data yang sudah tersimpan, <strong>BUKAN</strong>{' '}
-          laporan keuangan/neraca lengkap (tidak ada input pengeluaran). Ada dua bagian: <Ui>Pemasukan per Bulan</Ui>{' '}
-          dan <Ui>Laporan per Alat</Ui>, masing-masing punya tombol <Ui>Unduh Excel</Ui> sendiri (terpisah dari
+          laporan keuangan/neraca lengkap (tidak ada input pengeluaran). Ada dua bagian: <Ui>Pemasukan</Ui>{' '}
+          dan <Ui>Per Alat</Ui>, masing-masing punya tombol <Ui>Unduh Excel</Ui> sendiri (terpisah dari
           tombol Unduh Excel tab Transaksi, letaknya di dekat pemilih tahun/periode masing-masing bagian) yang
           berisi kedua sheet laporan sekaligus.
         </p>
         <Steps
           items={[
             <>
-              <Ui>Pemasukan per Bulan</Ui>: pilih tahun, lihat grafik batang 12 bulan — tekan salah satu batang untuk
+              <Ui>Pemasukan</Ui>: pilih tahun, lihat grafik batang 12 bulan — tekan salah satu batang untuk
               lihat rincian bulan itu: pendapatan sewa, denda telat, denda rusak/hilang, belum lunas, jumlah
               transaksi, rata-rata per transaksi, dan naik/turun (%) dibanding bulan sebelumnya. Angka{' '}
               <Ui>Uang Diterima</Ui> di sini dihitung dari bulan uangnya dicatat masuk — bukan bulan Mulai Sewa
@@ -1442,7 +1442,7 @@ export function GuideScreen({ businessName }: { businessName: string }) {
               ini ikut berkurang di bulan pengembaliannya dicatat.
             </>,
             <>
-              <Ui>Laporan per Alat</Ui>: pilih periode (bulan/tahun/rentang tanggal bebas), lihat tabel per alat
+              <Ui>Per Alat</Ui>: pilih periode (bulan/tahun/rentang tanggal bebas), lihat tabel per alat
               (kolom pertama Kategori, lalu Nama Alat) — berapa kali disewa, total unit-hari, pendapatan, dan persen
               keterpakaian. Bisa diurutkan berdasarkan Pendapatan/Keterpakaian/Jumlah Sewa/Kategori. Alat aktif yang
               tidak pernah disewa di periode itu ditampilkan
@@ -1453,33 +1453,33 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           ]}
         />
         <Note>
-          Di <Ui>Pemasukan per Bulan</Ui> ada pilihan tampilan <Ui>Per Bulan</Ui>/<Ui>Per Hari</Ui> — <Ui>Per Hari</Ui>{' '}
+          Di <Ui>Pemasukan</Ui> ada pilihan tampilan <Ui>Bulanan</Ui>/<Ui>Harian</Ui> — <Ui>Harian</Ui>{' '}
           memecah bulan yang dipilih jadi satu baris per hari (hari tanpa transaksi maupun uang masuk disembunyikan,
-          terbaru di atas), kolom dan aturannya sama persis dengan <Ui>Per Bulan</Ui>: nilai sewa/denda/biaya
+          terbaru di atas), kolom dan aturannya sama persis dengan <Ui>Bulanan</Ui>: nilai sewa/denda/biaya
           lain/diskon/voucher ikut tanggal <Ui>Mulai Sewa</Ui>, Penjualan Barang/Jasa ikut tanggal dicatat, sedangkan{' '}
           <Ui>Uang Diterima</Ui> ikut tanggal pembayaran benar-benar dicatat — dua angka ini bisa beda per hari,
-          persis seperti catatan di <Ui>Per Bulan</Ui>. Tambahan khusus <Ui>Per Hari</Ui>: <Ui>Uang Diterima</Ui>{' '}
+          persis seperti catatan di <Ui>Bulanan</Ui>. Tambahan khusus <Ui>Harian</Ui>: <Ui>Uang Diterima</Ui>{' '}
           dirinci per cara bayar (Tunai/Transfer/QRIS/Tidak tercatat) supaya gampang dicocokkan dengan uang di laci
-          kasir atau mutasi QRIS harian — rincian ini tidak ada di tampilan <Ui>Per Bulan</Ui>. Di HP, tiap hari
+          kasir atau mutasi QRIS harian — rincian ini tidak ada di tampilan <Ui>Bulanan</Ui>. Di HP, tiap hari
           tampil sebagai kartu yang bisa diketuk untuk dibuka/ditutup; di layar lebar, tampil sebagai tabel penuh.
-          Ekspor <Ui>Unduh Excel</Ui> menambahkan sheet <Ui>Per Hari</Ui> kalau kamu sempat membuka tampilan ini.
-          Urutan kartu ringkasan di <Ui>Per Hari</Ui> sama seperti <Ui>Per Bulan</Ui> (grafik dulu, baru kartu) — ketuk
+          Ekspor <Ui>Unduh Excel</Ui> menambahkan sheet <Ui>Harian</Ui> kalau kamu sempat membuka tampilan ini.
+          Urutan kartu ringkasan di <Ui>Harian</Ui> sama seperti <Ui>Bulanan</Ui> (grafik dulu, baru kartu) — ketuk
           salah satu batang hari untuk lihat rincian hari itu di kartu, ketuk lagi (atau tidak ada yang dipilih) untuk
-          kembali ke total sebulan. Di <Ui>Per Bulan</Ui>, saat satu bulan terpilih ada tombol{' '}
-          <Ui>Lihat per hari {'{Bulan}'} →</Ui> yang langsung pindah ke tampilan <Ui>Per Hari</Ui> dengan bulan itu.
+          kembali ke total sebulan. Di <Ui>Bulanan</Ui>, saat satu bulan terpilih ada tombol{' '}
+          <Ui>Lihat per hari {'{Bulan}'} →</Ui> yang langsung pindah ke tampilan <Ui>Harian</Ui> dengan bulan itu.
         </Note>
         <Note>
-          Grafik di <Ui>Per Bulan</Ui> dan <Ui>Per Hari</Ui> berwarna sesuai jenis pemasukan — Sewa (hijau), Barang
+          Grafik di <Ui>Bulanan</Ui> dan <Ui>Harian</Ui> berwarna sesuai jenis pemasukan — Sewa (hijau), Barang
           (cokelat), Jasa (biru keabu-abuan), Denda (merah, telat + rusak/hilang digabung), Lainnya (abu-abu kecokelatan,
           biaya lain + pendapatan dari pembatalan digabung) — warna yang tidak ada datanya di periode itu tidak
           ditampilkan di legenda. Arahkan atau ketuk salah satu batang untuk melihat rincian tiap warna; di grafik{' '}
-          <Ui>Per Hari</Ui>, label tanggal di HP cuma tampil untuk tanggal 1/5/10/15/20/25/akhir bulan supaya tidak
+          <Ui>Harian</Ui>, label tanggal di HP cuma tampil untuk tanggal 1/5/10/15/20/25/akhir bulan supaya tidak
           penuh, tapi SEMUA hari tetap ada batangnya (hari kosong tampil sebagai batang kosong, bukan hilang).
         </Note>
         <Note>
-          Kolom <Ui>Penjualan Barang</Ui> dan <Ui>Pendapatan Jasa</Ui> di <Ui>Pemasukan per Bulan</Ui> dipisah dua
+          Kolom <Ui>Penjualan Barang</Ui> dan <Ui>Pendapatan Jasa</Ui> di <Ui>Pemasukan</Ui> dipisah dua
           kolom berbeda (Pendapatan Jasa cuma muncul kalau usahamu punya Order Jasa) — masing-masing cuma tampil
-          kalau pernah ada datanya di tahun itu. Di <Ui>Laporan per Alat</Ui>, ringkasan Penjualan Barang juga ikut
+          kalau pernah ada datanya di tahun itu. Di <Ui>Per Alat</Ui>, ringkasan Penjualan Barang juga ikut
           memecah subtotal Barang vs Jasa, dan file Excel-nya mengikuti pemisahan yang sama. <Ui>Total Pemasukan</Ui>{' '}
           sendiri TIDAK berubah rumusnya — tetap menjumlahkan sewa + barang jual + jasa + denda, tidak dihitung
           dobel. Kalau ada potongan harga di penjualan barang/jasa, nilainya dibagi proporsional antara barang dan
@@ -1495,10 +1495,10 @@ export function GuideScreen({ businessName }: { businessName: string }) {
           Potongan Sewa + Potongan Penjualan dijumlahkan jadi satu angka — murni informasi untuk melihat seberapa
           besar potongan harga yang sudah diberikan, <Ui>Total Pemasukan</Ui> TIDAK berkurang karenanya
           (masing-masing komponennya sudah bersih di harga transaksi). <Ui>Denda Dibebaskan</Ui> TIDAK ikut dihitung
-          di kolom ini, tetap tampil terpisah seperti sebelumnya. Di bawah tabel <Ui>Pemasukan per Bulan</Ui>/
-          <Ui>Per Hari</Ui> ada kartu <Ui>Rincian Diskon & Potongan</Ui> (cuma muncul kalau ada datanya) untuk
-          periode yang sedang dilihat — per tahun di tampilan <Ui>Per Bulan</Ui>, per bulan di tampilan{' '}
-          <Ui>Per Hari</Ui>: rincian per <Ui>Jenis Pelanggan</Ui> (dari Jenis Pelanggan yang tersimpan saat transaksi
+          di kolom ini, tetap tampil terpisah seperti sebelumnya. Di bawah tabel <Ui>Pemasukan</Ui>/
+          <Ui>Harian</Ui> ada kartu <Ui>Rincian Diskon & Potongan</Ui> (cuma muncul kalau ada datanya) untuk
+          periode yang sedang dilihat — per tahun di tampilan <Ui>Bulanan</Ui>, per bulan di tampilan{' '}
+          <Ui>Harian</Ui>: rincian per <Ui>Jenis Pelanggan</Ui> (dari Jenis Pelanggan yang tersimpan saat transaksi
           dibuat, tanpa jenis masuk "Umum"; potongan di Jual Cepat masuk bucket terpisah "Penjualan (tanpa jenis
           pelanggan)" — BUKAN "Umum" — karena penjualan tidak menyimpan jenis pelanggan sama sekali), dan
           dua rincian per staf: <Ui>Potongan Manual per Staf</Ui> dan <Ui>Denda Telat Dibebaskan per Staf</Ui>{' '}
@@ -1514,13 +1514,13 @@ export function GuideScreen({ businessName }: { businessName: string }) {
         </Note>
         <Note>
           Pendapatan per alat dihitung dari rincian/subtotal tiap alat di transaksi — bisa sedikit berbeda dari
-          total transaksi yang tampil di tab Pemasukan per Bulan kalau vendor pernah mengubah total harga transaksi
+          total transaksi yang tampil di tab Pemasukan kalau vendor pernah mengubah total harga transaksi
           secara manual (mis. lewat diskon khusus yang tidak tercermin di harga per alat).
         </Note>
         <Note>
           Kalau kamu mencatat pengeluaran di tab <Ui>Catat Pengeluaran</Ui> (<SectionLink id="g-pengeluaran">bagian 6b</SectionLink>),
           baris <Ui>Pengeluaran</Ui> dan <Ui>Sisa</Ui> (= Total Pemasukan − Pengeluaran) ikut muncul di kartu ringkasan dan
-          tabel <Ui>Per Bulan</Ui>/<Ui>Per Hari</Ui>, berdasarkan tanggal pengeluaran dicatat — murni informasi, tidak mengubah{' '}
+          tabel <Ui>Bulanan</Ui>/<Ui>Harian</Ui>, berdasarkan tanggal pengeluaran dicatat — murni informasi, tidak mengubah{' '}
           <Ui>Total Pemasukan</Ui> sama sekali. Kalau <Ui>Sisa</Ui> negatif (pengeluaran lebih besar dari pemasukan periode
           itu), angkanya tetap ditampilkan apa adanya, tidak disamakan dengan Rp0. Ekspor <Ui>Unduh Excel</Ui> menambahkan
           sheet <Ui>Pengeluaran</Ui> (daftar tiap pengeluaran + total) kalau ada datanya di tahun yang dipilih.
