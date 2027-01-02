@@ -1127,7 +1127,10 @@ export function GuideScreen({ businessName }: { businessName: string }) {
               minimal 2) dari katalog beserta jumlah masing-masing.</>,
             <>Pilih <Ui>Cara Harga Paket</Ui>: <Ui>Ikuti harga alat</Ui> (total otomatis dari harga katalog tiap
               alat komponen, bisa ditambah potongan opsional persen atau nominal Rp per hari) atau{' '}
-              <Ui>Harga paket sendiri</Ui> (nominal tetap per hari, bisa bertingkat sama seperti harga alat biasa).</>,
+              <Ui>Harga paket sendiri</Ui> (nominal tetap per hari, bisa bertingkat sama seperti harga alat biasa —
+              isi <Ui>Hari 1</Ui> dengan harga paket, lalu tekan salah satu tombol <Ui>Paket N hari</Ui> untuk
+              langsung mengisi hari-hari setelahnya; ada baris <Ui>Total N hari</Ui> di bawahnya yang menampilkan
+              total sewanya).</>,
             <>Simpan — paket langsung bisa dipilih di Catat Transaksi (<SectionLink id="g-catat">bagian 4</SectionLink>).</>,
           ]}
         />
